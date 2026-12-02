@@ -1,0 +1,162 @@
+# SnapLoom
+
+[简体中文](README.md) | English
+
+![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?style=flat-square)
+![.NET](https://img.shields.io/badge/.NET-8.0-512BD4?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v1.5.0-00A8FF?style=flat-square)
+![License](https://img.shields.io/badge/License-GPL--3.0-22C55E?style=flat-square)
+
+**SnapLoom** is an open-source, **100% local offline**, ultra-fast and low-memory screenshot & desktop visual studio for **Windows** (**v1.5.0**).  
+Built around crisp native screenshot ergonomics and pixel-accurate high-DPI alignment, SnapLoom unifies a **Multi-Capture Staging Queue** (paste multiple images at once via `Ctrl+V`, smart collage, or Coding Agent `@path` export), **Dual-Mode Scrolling Capture**, **Dual-Track Multi-Language Offline OCR & Smart Redaction**, a **Live Pinboard Studio**, and a **Zero-Dependency Native Dark Settings Center** — with zero ads, zero telemetry, zero login, and zero bundled heavy model bloat.
+
+---
+
+## Key Features (v1.5.0)
+
+### 1. Ultra-Fast Capture, High-DPI 1:1 Alignment & Vector Annotations
+- **Sub-50ms Warm Activation**: Resides quietly in the system tray with a customizable global hotkey (default `F1`); median GDI `SRCCOPY` capture `< 30ms` and warm overlay wake-up `~11ms`.
+- **Per-Monitor High-DPI 1:1 Precision**: Per-monitor `PerMonitorV2` overlay windows with `Math.BitIncrement` logical bounds guard eliminate 150% DPI 1px edge gaps and blur; physical `PixelRect` serves as the single source of truth.
+- **DWM Window Snapping & Pixel Magnifier**: Automatically snaps to visible top-level windows in Z-order (excluding drop shadows) without distracting full-screen outlines on empty desktop; pixel loupe supports `HEX` / `RGB` toggling and one-key copy.
+- **7 Grouped Annotation Tools + Select Tool (`V`)**:
+  - **Select (`V`)**: Pick and edit existing vector annotations (move, recolor, restyle, `Delete`) while preserving exact Z-order;
+  - **Shapes (`1`)**: Rectangle, rounded rectangle, and ellipse (stroke or fill, `Shift` constrains proportions);
+  - **Lines (`2`)**: Arrow and straight line supporting single-drag segments and multi-point **polylines / polyline arrows** (`Shift` locks 45°, `Backspace` removes last vertex);
+  - **Pen (`3`) · Highlighter (`4`) · Mosaic (`5`) · Text (`6`) · Eraser (`7`)**: Dual brush/rectangle modes for highlighter, mosaic, and eraser; eraser supports non-penetrating protection, localized damage locking, and full-object erase; full operation-level `Ctrl+Z` / `Ctrl+Y` undo/redo.
+
+### 2. Multi-Capture Staging Queue
+- **Uninterrupted Multi-Shot Capture**: Press `Space` in capture selection, click **Enqueue** after scrolling capture, or press `Space` on a live pin to stage images to disk and immediately restore focus. A non-activating **floating queue dock** appears on the screen edge with drag-to-reorder, per-item deletion, and quick clear.
+- **3 One-Click Delivery Modes**:
+  1. **Multi-Image Clipboard (`CF_HDROP`)**: Native Win32 `OpenClipboard` delivery so one `Ctrl+V` pastes all N separate images into WeChat, Feishu/Lark, web AI chats, or desktop apps.
+  2. **Smart Collage**: Automatically renders high-resolution composites in **Vertical**, **Horizontal**, or **2-Column Grid** layouts with optional `① ② ③` step badges.
+  3. **Copy Paths for Coding Agents**: Copies local absolute paths as a **newline list** or **`@path1 @path2`** mentions ready for CLI/IDE coding agents.
+
+### 3. Dual-Mode Robust Scrolling Capture
+- **Click-Through Frame & Non-Activating Controls**: Press `L` (or click the scrolling icon) to unfreeze the screen into a scrolling session with an outward hollow click-through border (`WDA_EXCLUDEFROMCAPTURE` prevents self-capture) and a non-activating live preview/control panel.
+- **Automatic + Manual Dual Modes**: Native Win32 `SendInput` auto-scrolling with real-time overlap stitching, plus full manual mouse-wheel or scrollbar capture for virtualized lists, terminals, and remote desktops.
+- **3 Speed Presets & Safety Guards**: Switch between `Slow / Normal / Fast` live (persisted across sessions); automatically excludes scrollbars and sticky headers/footers, brakes automatically when moving the mouse away, pauses at page bottom, and caps total dimensions against OOM. Send results directly to the staging queue, pinboard, file, or clipboard.
+
+### 4. Dual-Track Multi-Language Offline OCR & Zero-Popup Smart Redaction
+- **Dual-Track Engine with Shared `runtime\` (Zero Main-Package Bloat)**:
+  - **Built-In System Fallback (`Windows.Media.Ocr`)**: Zero bundled models or `onnxruntime.dll` — offline text extraction works out of the box.
+  - **Out-of-Process High-Accuracy OCR (`OcrWorker`)**: Stores a single shared runtime (`onnxruntime.dll` fetched on demand via HTTP `206 Range` + orientation classifier) under `%LOCALAPPDATA%\ScreenshotApp\ocr-packs\runtime\`. Includes two Apache-2.0 official packs — **`PP-OCRv6 Tiny` (ZH/EN fast, ~6–13 MB)** and **`PP-OCRv5 Mobile` (ZH/JA/EN/Hant, ~21–27 MB)** — plus zero-code community `pack.json` plugin discovery and generic $N$-column table layout reconstruction. The isolated worker auto-exits after `45s` idle (guarded by Win32 Job Object), keeping main-process idle RAM delta at **`0.00 MB`**.
+- **5-Layer Anti-False-Positive Local Smart Redaction (`M`)**:
+  - Detects API keys/secrets/passwords, emails, Mainland China mobile numbers, non-loopback IPv4 addresses, 18-digit resident IDs, and optional strict account/ops fields — 100% offline.
+  - Hover any auto-redacted block for a non-leaking category badge and click once to dismiss it (`Ctrl+Z` restores); hold `Alt` to peek at underlying text in preview while **export baking strictly ignores peek state** to guarantee zero accidental leaks.
+
+### 5. Live Pinboard & Desktop Visual Studio
+- **Fluid Floating Controls**: Pin from selection or clipboard (`F3`), adjust opacity with `Ctrl+Wheel`, toggle click-through (`T`, with global safety escape `Alt+F3`), double-click to collapse into a compact thumbnail capsule, rotate 90° (`R`), and flip horizontally (`H`).
+- **Same-Edge Aggregation & Preview Drawer**: Dock pins to physical outer monitor edges (never snapping to multi-monitor seams), hover the aggregated edge handle to reveal a thumbnail drawer, and save/restore local workspace snapshots (auto-restore defaults to off for privacy).
+- **In-Place Editing, Dual-Pin Diff & Pixel Ruler**:
+  - Press `E` for **non-destructive in-place vector annotation & smart redaction** on any live pin;
+  - Press `D` to open the **Dual-Pin Compare Window** featuring **Curtain Wipe / Pixel Diff Heatmap / Overlay Blend**;
+  - Press `M` for **pixel distance measurement & color sampling**; press `O` for instant offline OCR extraction.
+
+### 6. Native Dark Settings Center & Low-Memory Footprint
+- **Zero Third-Party UI Packages & Lazy Lifecycle**: 6 clean tabs — General & Hotkey Recorder, Staging Queue & Scrolling, Live Pinboard Studio, Smart Redaction & Privacy, Offline OCR Engine (visual pack cards, progress bar & cancel, verify/repair, uninstall, local directory import), and About & Open Source. Created lazily on demand and fully unsubscribed/destroyed on close (`0.00 MB` idle delta).
+- **Deterministic Resource Hygiene**: Releases all GDI / DIBSection handles on session exit (`LiveDIBs = 0`), reclaims warm overlays after configurable idle minutes, and supports seamless elevated ↔ standard restart with hotkey handoff and per-user startup registration.
+
+---
+
+## Keyboard Shortcuts
+
+| Context | Shortcut / Action | Description |
+| :--- | :--- | :--- |
+| **Global** | `F1` (customizable) / `F3` | Start screen capture / Pin clipboard image to desktop |
+| **Global** | `Shift+F3` / `Alt+F3` | Toggle visibility of all pins / Disable click-through on all pins |
+| **Global** | Left-click / Right-click tray icon | Capture immediately / Open slim tray menu (Pinboard, OCR Engine, Settings, Privilege Switch, Exit) |
+| **Selection** | Hover click / Drag / `Arrows` (`Ctrl` ×10) | DWM window snap / Free region / `1px` and `10px` fine nudging |
+| **Color Picker** | `C` / `Shift` (before selection) | Copy pixel color & exit / Toggle `HEX` and `RGB` |
+| **Delivery** | Double-click / `Enter` / `Ctrl+C` / `Space` / `Ctrl+S` / `F3` | Copy image / Enqueue to staging queue / Save PNG / Pin in place |
+| **Redaction & OCR** | `M` / `O` (selection active) | `M` one-click offline smart redaction; `O` offline OCR text extraction to clipboard |
+| **Redaction Tweak** | Click auto-redacted block / Hold `Alt` | Dismiss single block (`Ctrl+Z` restores); hold `Alt` to peek at preview (exports remain 100% redacted) |
+| **Scrolling** | `L` (selection active) | Launch dual-mode scrolling capture (`Slow/Normal/Fast`, auto-brake, enqueue/pin/save/copy) |
+| **Annotations** | `V` · `1`–`7` | `V` Select · `1` Shapes · `2` Line/Polyline · `3` Pen · `4` Highlighter · `5` Mosaic · `6` Text · `7` Eraser |
+| **Annot. Helpers** | `Shift` / `Backspace` / `Delete` / `Ctrl+Z` & `Ctrl+Y` | Constrain shape/angle / Pop polyline vertex / Delete selected / Undo & Redo |
+| **Cancel** | Right-click / `Esc` | Right-click steps back cleanly; `Esc` exits capture immediately |
+| **Live Pin** | Drag / Wheel / `Ctrl+Wheel` / `Ctrl+0` / Double-click | Move / Zoom / Opacity / Reset 100% / Collapse or expand thumbnail |
+| **Live Pin Pro** | `T` / `R` / `H` / `E` / `M` / `D` / `O` / `Space` | Click-through / Rotate 90° / Flip H / In-place annotate & redact / Pixel ruler / Dual-pin diff / OCR / Enqueue |
+| **Live Pin Output** | `Ctrl+C` / `Ctrl+S` / Middle-click & `Esc` & `×` | Copy pin / Save PNG / Close pin |
+
+---
+
+## Architecture Overview
+
+```text
+src/
+├── ScreenshotApp.Platform.Abstractions   # Pure net8.0 contracts (IOcrService, OcrEngineMode, PixelRect) — zero Windows/WPF deps
+├── ScreenshotApp.Core                    # Pure net8.0 + SkiaSharp: selection, vector annotations, smart redaction & N-col OCR layout, scrolling stitcher, queue/collage, pinboard & settings models
+├── ScreenshotApp.Platform.Windows        # net8.0-windows10.0.19041.0: GDI capture, dual-track OCR router & 206 Range pack manager, DWM snap, OpenClipboard, SendInput, hotkeys, tray, startup, elevation
+├── ScreenshotApp.OcrWorker               # Pure net8.0 isolated high-accuracy OCR worker (published to ocr-worker\, shares runtime\, 45s idle exit)
+└── ScreenshotApp.App.Windows             # Zero-dependency native WPF shell: PerMonitorV2 overlay, scrolling frame/panel, queue dock, live pinboard/diff/ruler/shelf, dark settings center
+tests/
+├── ScreenshotApp.Core.Tests              # Pure Core algorithms & state machine unit tests
+├── ScreenshotApp.Platform.Windows.Tests  # Windows platform & atomic OCR pack management tests
+└── ScreenshotApp.App.Windows.Tests       # WPF STA interaction, live pinboard & settings center tests
+```
+
+---
+
+## Build, Verification & Portable Packaging
+
+### Prerequisites
+- Windows 10 / 11 (`x64` or `ARM64`)
+- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (`8.0.400+`)
+- PowerShell 7 (`pwsh`)
+
+### Run Locally
+```powershell
+dotnet run --project src/ScreenshotApp.App.Windows/ScreenshotApp.App.Windows.csproj
+```
+
+### Full Quality Gate (Architecture Guard + 0-Warning Build + Unit Tests + Format Check)
+```powershell
+pwsh -File ./check.ps1
+```
+
+### Publish Portable Build & Verify Zero Bloat
+```powershell
+# Default: runs check.ps1 -> publishes framework-dependent win-x64 build + SnapLoom-v1.5.0-win-x64-fd.zip
+pwsh -File ./publish.ps1
+
+# Directory & bloat-gate verification only (skip zip and check.ps1)
+pwsh -File ./publish.ps1 -NoZip -SkipChecks
+
+# Self-contained portable archive (bundles .NET 8 runtime)
+pwsh -File ./publish.ps1 -SelfContained
+```
+
+> `publish.ps1` enforces a strict release bloat & isolation gate: **0 `onnxruntime.dll`, 0 `.onnx`, 0 `.so`**, and zero `OcrWorker` assemblies leaked into the main app directory.
+
+---
+
+## Community Offline OCR Packs (`pack.json` Zero-Code Plugins)
+
+Once any official pack is installed (providing the shared runtime at `%LOCALAPPDATA%\ScreenshotApp\ocr-packs\runtime\`), you can add Korean, Russian, European, or custom PP-OCR ONNX models without writing code:
+
+1. Open **Settings → Offline OCR Engine → Open Packs Directory** (`%LOCALAPPDATA%\ScreenshotApp\ocr-packs\packs\`).
+2. Create a subdirectory (e.g. `packs\korean-v5\`) with your `det`/`rec` ONNX models, dictionary file, and `pack.json`.
+3. Click **Refresh Pack List** to discover and activate it immediately:
+
+```json
+{
+  "id": "korean-v5",
+  "displayName": "Korean PP-OCRv5",
+  "languages": "ko,en",
+  "preset": "PPOCRv5",
+  "detFile": "ch_PP-OCRv5_det_mobile.onnx",
+  "recFile": "korean_PP-OCRv5_rec_mobile.onnx",
+  "dictFile": "korean_dict.txt"
+}
+```
+
+> Security rules: `id` must match `[a-z0-9_-]{1,48}` and avoid reserved IDs (`v6-tiny`, `v5-mobile`, `runtime`); `preset` must be `"PPOCRv6Tiny"` or `"PPOCRv5"`; model file names must not contain path separators or `..`.
+
+---
+
+## License & Contributing
+
+- **License**: Released under the **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)**. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for open-source dependency and optional model notices.
+- **Repository**: https://github.com/w15189410799-svg/SnapLoom
+- **Issues**: https://github.com/w15189410799-svg/SnapLoom/issues
+- **Contributing**: PRs and issues are welcome — please read [CONTRIBUTING.md](CONTRIBUTING.md) first.

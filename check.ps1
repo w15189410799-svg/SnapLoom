@@ -1,0 +1,44 @@
+#!/usr/bin/env pwsh
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$repoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+Push-Location $repoRoot
+
+try {
+    Write-Host "==> [1/4] Checking architecture isolation rules..." -ForegroundColor Cyan
+    $pureProjects = @(
+        'src/ScreenshotApp.Core/ScreenshotApp.Core.csproj',
+        'src/ScreenshotApp.Platform.Abstractions/ScreenshotApp.Platform.Abstractions.csproj'
+    )
+    foreach ($proj in $pureProjects) {
+        $content = Get-Content -Raw $proj
+        if ($content -match 'net8\.0-windows|UseWPF|UseWindowsForms|ScreenshotApp\.Platform\.Windows') {
+            throw "Architecture boundary violated in $proj : pure core/abstractions must not depend on Windows/WPF."
+        }
+    }
+    Write-Host "    Architecture isolation OK." -ForegroundColor Green
+
+    Write-Host "==> [2/4] Building solution (dotnet build)..." -ForegroundColor Cyan
+    dotnet build ScreenshotApp.sln --nologo
+    if ($LASTEXITCODE -ne 0) {
+        throw "dotnet build failed with exit code $LASTEXITCODE."
+    }
+
+    Write-Host "==> [3/4] Running unit tests (dotnet test)..." -ForegroundColor Cyan
+    dotnet test ScreenshotApp.sln --no-build --nologo --verbosity normal
+    if ($LASTEXITCODE -ne 0) {
+        throw "dotnet test failed with exit code $LASTEXITCODE."
+    }
+
+    Write-Host "==> [4/4] Verifying code formatting (dotnet format --verify-no-changes)..." -ForegroundColor Cyan
+    dotnet format ScreenshotApp.sln --verify-no-changes --no-restore --verbosity minimal
+    if ($LASTEXITCODE -ne 0) {
+        throw "dotnet format check failed. Run 'dotnet format ScreenshotApp.sln' to fix formatting issues."
+    }
+
+    Write-Host "`nALL CHECKS PASSED." -ForegroundColor Green
+}
+finally {
+    Pop-Location
+}

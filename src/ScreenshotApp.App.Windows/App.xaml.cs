@@ -1,0 +1,902 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using ScreenshotApp.App.Windows.Overlay;
+using ScreenshotApp.App.Windows.Pinning;
+using ScreenshotApp.App.Windows.Queue;
+using ScreenshotApp.App.Windows.Scrolling;
+using ScreenshotApp.Core.Configuration;
+using ScreenshotApp.Core.Delivery;
+using ScreenshotApp.Core.Imaging;
+using ScreenshotApp.Core.Lifecycle;
+using ScreenshotApp.Core.Ocr;
+using ScreenshotApp.Core.Queue;
+using ScreenshotApp.Platform.Abstractions.Primitives;
+using ScreenshotApp.Platform.Abstractions.Services;
+using ScreenshotApp.Platform.Windows.Capture;
+using ScreenshotApp.Platform.Windows.Clipboard;
+using ScreenshotApp.Platform.Windows.Diagnostics;
+using ScreenshotApp.Platform.Windows.Dpi;
+using ScreenshotApp.Platform.Windows.Hotkeys;
+using ScreenshotApp.Platform.Windows.Input;
+using ScreenshotApp.Platform.Windows.Monitors;
+using ScreenshotApp.Platform.Windows.Ocr;
+using ScreenshotApp.Platform.Windows.Tray;
+using ScreenshotApp.Platform.Windows.Windows;
+
+namespace ScreenshotApp.App.Windows;
+
+public partial class App : Application, IDisposable
+{
+    private const string SingleInstanceMutexName = @"Local\ScreenshotApp_Windows_SingleInstance";
+
+    private Mutex? _singleInstanceMutex;
+    private Win32HotkeyService? _hotkeyService;
+    private IDisposable? _activeHotkeyRegistration;
+    private IDisposable? _pinHotkeyRegistration;
+    private Win32ClipboardService? _clipboardService;
+    private OcrEngineRouter? _ocrService;
+    private Win32TrayIcon? _trayIcon;
+    private OverlayCoordinator? _overlayCoordinator;
+    private ScrollingCaptureCoordinator? _scrollingCaptureCoordinator;
+    private PinWindowManager? _pinWindowManager;
+    private QueueDockManager? _queueDockManager;
+
+    private HotkeyBinding _currentHotkey = HotkeyBinding.DefaultF1;
+    private string? _lastSaveDirectory;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+        _ = DpiAwarenessScope.TrySetProcessPerMonitorV2();
+        DispatcherUnhandledException += OnAppDispatcherUnhandledException;
+
+        if (!TryAcquireSingleInstanceMutex(e.Args))
+        {
+            Shutdown(0);
+            return;
+        }
+
+        AppConfigLoadResult configLoadResult = InitializeConfigurationAndStartup(e.Args, out OverlayLifecycleOptions lifecycleOptions);
+
+        Win32MonitorService monitorService = new();
+        GdiScreenCaptureService captureService = new(GdiCaptureOptions.Default);
+        Win32WindowDetector windowDetector = new(monitorService);
+
+        _clipboardService = new Win32ClipboardService();
+        InitializeOcrSubsystem();
+        InitializePinWorkspaceSubsystem();
+        _pinWindowManager = new PinWindowManager(
+            monitorService,
+            copyImageAction: CopyImageToClipboard,
+            saveImageAction: SaveImageAsPng,
+            operationFailedHandler: OnPinOperationFailed,
+            ocrService: _ocrService,
+            copyTextAction: CopyTextToClipboard,
+            ocrCompletedHandler: OnPinOcrCompleted,
+            pushToQueueAction: TryEnqueuePinImage,
+            privacyPreferencesProvider: () => _appConfig.Privacy);
+
+        DiskQueueImageStore queueStore = new(DiskQueueImageStore.GetDefaultCacheDirectory());
+        StagingQueueController stagingQueue = new(queueStore);
+        QueueDeliveryService deliveryService = new(stagingQueue, queueStore, _clipboardService);
+        _queueDockManager = new QueueDockManager(
+            stagingQueue,
+            deliveryService,
+            monitorService,
+            Dispatcher,
+            initialPreferences: _appConfig.Queue);
+        _queueDockManager.ContinueCaptureRequested += OnTriggerCaptureRequested;
+        _queueDockManager.DeliveryCompleted += OnQueueDeliveryCompleted;
+        _queueDockManager.PreferencesChanged += OnQueuePreferencesChanged;
+        _queueDockManager.PruneCacheSafe();
+
+        _overlayCoordinator = new OverlayCoordinator(
+            monitorService,
+            captureService,
+            windowDetector,
+            lifecycleOptions,
+            Dispatcher,
+            initialAnnotationPreferences: _appConfig.Annotation,
+            ocrService: _ocrService,
+            initialPrivacyPreferences: _appConfig.Privacy);
+
+        _overlayCoordinator.BeforeScreenCapture += OnBeforeScreenCapture;
+        _overlayCoordinator.CaptureSessionEnded += OnCaptureSessionEnded;
+        _overlayCoordinator.StagingQueueCountProvider = () => _queueDockManager?.QueueCount ?? 0;
+        _overlayCoordinator.CanStartCaptureGuard = () => _scrollingCaptureCoordinator is not { IsSessionActive: true };
+        _overlayCoordinator.CopyTextToClipboard = CopyTextToClipboard;
+        _overlayCoordinator.SelectionCompleted += OnSelectionCompleted;
+        _overlayCoordinator.ScrollingCaptureRequested += OnScrollingCaptureRequested;
+        _overlayCoordinator.ColorPicked += OnColorPicked;
+        _overlayCoordinator.OcrTextExtracted += OnOcrTextExtracted;
+        _overlayCoordinator.SmartRedactionOcrCompleted += OnOverlaySmartRedactionOcrCompleted;
+        _overlayCoordinator.WarmPoolDestroyed += OnWarmPoolDestroyed;
+        _overlayCoordinator.OperationFailed += OnOverlayOperationFailed;
+        _overlayCoordinator.PreferencesChanged += OnOverlayPreferencesChanged;
+
+        Win32ScrollInputService scrollInputService = new();
+        _scrollingCaptureCoordinator = new ScrollingCaptureCoordinator(
+            monitorService,
+            captureService,
+            scrollInputService,
+            dispatcher: Dispatcher,
+            initialPreferences: _appConfig.Scrolling);
+        _scrollingCaptureCoordinator.CanStartSessionGuard = () => _overlayCoordinator is not { IsSessionActive: true };
+        _scrollingCaptureCoordinator.BeforeScrollingCapture += OnBeforeScrollingCapture;
+        _scrollingCaptureCoordinator.ScrollingSessionEnded += OnScrollingSessionEnded;
+        _scrollingCaptureCoordinator.ScrollingCompleted += OnScrollingCompleted;
+        _scrollingCaptureCoordinator.OperationFailed += OnScrollingOperationFailed;
+        _scrollingCaptureCoordinator.PreferencesChanged += OnScrollingPreferencesChanged;
+
+        _hotkeyService = new Win32HotkeyService(HandleBackgroundCallbackError);
+
+        _trayIcon = new Win32TrayIcon(
+            tooltip: "ScreenshotApp",
+            contextMenuFactory: BuildTrayContextMenu,
+            callbackExceptionHandler: HandleBackgroundCallbackError);
+        _trayIcon.LeftClick += OnTriggerCaptureRequested;
+
+        HotkeyRegistrationMode startupHotkeyMode = ResolveStartupHotkeyRegistrationMode(_isRestartHandoff);
+        TryBindHotkey(
+            _currentHotkey,
+            showSuccessBalloon: false,
+            persistOnSuccess: false,
+            showFailureBalloon: false,
+            registrationMode: startupHotkeyMode);
+        TryBindPinHotkey(
+            showSuccessBalloon: false,
+            showFailureBalloon: false,
+            registrationMode: startupHotkeyMode);
+        TryBindLivePinHotkeys(startupHotkeyMode);
+
+        (string Title, string Message, TrayBalloonIcon Icon)? startupNotice = BuildStartupNotification(
+            _isRestartHandoff,
+            _isProcessElevated,
+            _currentHotkey,
+            _captureHotkeyState,
+            _pinHotkeyState);
+        _isRestartHandoff = false;
+
+        if (startupNotice is { } notice)
+        {
+            _trayIcon.ShowBalloonTip(notice.Title, notice.Message, notice.Icon);
+        }
+        else if (configLoadResult.RecoveredFromCorruption && !string.IsNullOrWhiteSpace(configLoadResult.WarningMessage))
+        {
+            _trayIcon.ShowBalloonTip("配置已恢复默认", configLoadResult.WarningMessage, TrayBalloonIcon.Warning);
+        }
+
+        ScheduleAutoRestorePinWorkspaceIfEnabled();
+    }
+
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        PersistPinWorkspaceBeforeShutdownOnce();
+        base.OnSessionEnding(e);
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        PersistPinWorkspaceBeforeShutdownOnce();
+        Dispose();
+        Debug.Assert(GdiResourceTracker.LiveDIBs == 0, $"Expected LiveDIBs=0 on exit, got {GdiResourceTracker.LiveDIBs}.");
+        base.OnExit(e);
+    }
+
+    private void RequestApplicationShutdown()
+    {
+        PersistPinWorkspaceBeforeShutdownOnce();
+        Shutdown(0);
+    }
+
+    public void Dispose()
+    {
+        CloseSettingsWindowIfOpen();
+        DispatcherUnhandledException -= OnAppDispatcherUnhandledException;
+
+        _activeHotkeyRegistration?.Dispose();
+        _activeHotkeyRegistration = null;
+
+        _pinHotkeyRegistration?.Dispose();
+        _pinHotkeyRegistration = null;
+
+        DisposeLivePinHotkeys();
+
+        _hotkeyService?.Dispose();
+        _hotkeyService = null;
+
+        if (_scrollingCaptureCoordinator is not null)
+        {
+            _scrollingCaptureCoordinator.CanStartSessionGuard = null;
+            _scrollingCaptureCoordinator.BeforeScrollingCapture -= OnBeforeScrollingCapture;
+            _scrollingCaptureCoordinator.ScrollingSessionEnded -= OnScrollingSessionEnded;
+            _scrollingCaptureCoordinator.ScrollingCompleted -= OnScrollingCompleted;
+            _scrollingCaptureCoordinator.OperationFailed -= OnScrollingOperationFailed;
+            _scrollingCaptureCoordinator.PreferencesChanged -= OnScrollingPreferencesChanged;
+            _scrollingCaptureCoordinator.Dispose();
+            _scrollingCaptureCoordinator = null;
+        }
+
+        if (_overlayCoordinator is not null)
+        {
+            _overlayCoordinator.BeforeScreenCapture -= OnBeforeScreenCapture;
+            _overlayCoordinator.CaptureSessionEnded -= OnCaptureSessionEnded;
+            _overlayCoordinator.StagingQueueCountProvider = null;
+            _overlayCoordinator.CanStartCaptureGuard = null;
+            _overlayCoordinator.CopyTextToClipboard = null;
+            _overlayCoordinator.SelectionCompleted -= OnSelectionCompleted;
+            _overlayCoordinator.ScrollingCaptureRequested -= OnScrollingCaptureRequested;
+            _overlayCoordinator.ColorPicked -= OnColorPicked;
+            _overlayCoordinator.OcrTextExtracted -= OnOcrTextExtracted;
+            _overlayCoordinator.SmartRedactionOcrCompleted -= OnOverlaySmartRedactionOcrCompleted;
+            _overlayCoordinator.WarmPoolDestroyed -= OnWarmPoolDestroyed;
+            _overlayCoordinator.OperationFailed -= OnOverlayOperationFailed;
+            _overlayCoordinator.PreferencesChanged -= OnOverlayPreferencesChanged;
+            _overlayCoordinator.Dispose();
+            _overlayCoordinator = null;
+        }
+
+        if (_queueDockManager is not null)
+        {
+            _queueDockManager.ContinueCaptureRequested -= OnTriggerCaptureRequested;
+            _queueDockManager.DeliveryCompleted -= OnQueueDeliveryCompleted;
+            _queueDockManager.PreferencesChanged -= OnQueuePreferencesChanged;
+            _queueDockManager.Dispose();
+            _queueDockManager = null;
+        }
+
+        _pinWindowManager?.Dispose();
+        _pinWindowManager = null;
+
+        _clipboardService?.Dispose();
+        _clipboardService = null;
+
+        DisposeOcrPackSubsystem();
+
+        _ocrService?.Dispose();
+        _ocrService = null;
+
+        if (_trayIcon is not null)
+        {
+            _trayIcon.LeftClick -= OnTriggerCaptureRequested;
+            _trayIcon.Dispose();
+            _trayIcon = null;
+        }
+
+        ReleaseSingleInstanceMutex();
+
+        GC.SuppressFinalize(this);
+    }
+
+    private void OnCaptureHotkeyTriggered()
+    {
+        if (TryForwardRecordedGlobalHotkey(_currentHotkey))
+        {
+            return;
+        }
+
+        OnTriggerCaptureRequested();
+    }
+
+    private void OnPinHotkeyTriggered()
+    {
+        if (TryForwardRecordedGlobalHotkey(HotkeyBinding.DefaultPinF3))
+        {
+            return;
+        }
+
+        OnPinFromClipboardRequested();
+    }
+
+    private void OnTriggerCaptureRequested()
+    {
+        if (_isRecordingCaptureHotkey)
+        {
+            return;
+        }
+
+        if (_scrollingCaptureCoordinator is { IsSessionActive: true })
+        {
+            _trayIcon?.ShowBalloonTip(
+                "长截图进行中",
+                "请先在悬浮控制条中完成或取消当前滚动长截图。",
+                TrayBalloonIcon.Info);
+            return;
+        }
+
+        if (_overlayCoordinator is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _ = _overlayCoordinator.StartCaptureSession();
+        }
+        catch (Exception ex)
+        {
+            HandleBackgroundCallbackError(ex);
+            _trayIcon?.ShowBalloonTip("截屏失败", ex.Message, TrayBalloonIcon.Error);
+        }
+    }
+
+    private void OnPinFromClipboardRequested()
+    {
+        if (_isRecordingCaptureHotkey || _scrollingCaptureCoordinator is { IsSessionActive: true })
+        {
+            return;
+        }
+
+        bool inOverlaySession = _overlayCoordinator is { IsSessionActive: true };
+        Debug.WriteLine($"[PinClipboard] F3 triggered (Elevated={_isProcessElevated}, InOverlaySession={inOverlaySession}).");
+
+        if (inOverlaySession)
+        {
+            // 全局热键 F3 注册成功后会被系统直接转为 WM_HOTKEY，截屏态内由协调器直接执行选区原位贴图。
+            _overlayCoordinator!.HandlePinSelection();
+            return;
+        }
+
+        if (_clipboardService is null || _pinWindowManager is null)
+        {
+            return;
+        }
+
+        try
+        {
+            ClipboardImageReadResult readResult = _clipboardService.TryGetImageWithDiagnostics();
+            if (!readResult.Succeeded || readResult.ImageData is null)
+            {
+                Debug.WriteLine(
+                    $"[PinClipboard] TryGetImage failed: Kind={readResult.FailureKind}, Formats=[{string.Join(", ", readResult.AvailableFormats)}], Detail={readResult.DiagnosticDetail}");
+                (string title, string message) = FormatClipboardPinFailureNotice(readResult);
+                _trayIcon?.ShowBalloonTip(title, message, TrayBalloonIcon.Info);
+                return;
+            }
+
+            CapturedImage? image = ImageCodec.TryFromClipboard(readResult.ImageData, out string? decodeFailure);
+            if (image is null)
+            {
+                Debug.WriteLine(
+                    $"[PinClipboard] ImageCodec.TryFromClipboard failed: Source={readResult.ImageData.SourceFormat}, Formats=[{string.Join(", ", readResult.AvailableFormats)}], Reason={decodeFailure}");
+                (string title, string message) = FormatClipboardPinFailureNotice(readResult, decodeFailure);
+                _trayIcon?.ShowBalloonTip(title, message, TrayBalloonIcon.Warning);
+                return;
+            }
+
+            _ = _pinWindowManager.PinFromClipboard(image);
+        }
+        catch (Exception ex)
+        {
+            HandleBackgroundCallbackError(ex);
+            _trayIcon?.ShowBalloonTip("贴图失败", ex.Message, TrayBalloonIcon.Error);
+        }
+    }
+
+    private bool TryBindHotkey(
+        HotkeyBinding binding,
+        bool showSuccessBalloon,
+        bool persistOnSuccess,
+        bool showFailureBalloon = true,
+        HotkeyRegistrationMode registrationMode = HotkeyRegistrationMode.Manual)
+    {
+        if (_hotkeyService is null)
+        {
+            return false;
+        }
+
+        IDisposable? previousRegistration = _activeHotkeyRegistration;
+        HotkeyBinding previousBinding = _currentHotkey;
+        bool previouslyRegistered = IsCaptureHotkeyRegistered;
+
+        previousRegistration?.Dispose();
+        _activeHotkeyRegistration = null;
+        _captureHotkeyState = HotkeyBindState.Unbound;
+
+        try
+        {
+            _activeHotkeyRegistration = RegisterHotkeyWithMode(
+                binding.Modifiers,
+                binding.VirtualKey,
+                binding.DisplayName,
+                OnCaptureHotkeyTriggered,
+                registrationMode);
+
+            _currentHotkey = binding;
+            _captureHotkeyState = HotkeyBindState.Bound;
+            RefreshTrayTooltip();
+
+            if (persistOnSuccess)
+            {
+                PersistHotkeyChange(binding);
+            }
+
+            if (showSuccessBalloon)
+            {
+                _trayIcon?.ShowBalloonTip(
+                    "全局热键已更新",
+                    $"按 {binding.DisplayName} 或单击托盘图标即可极速截屏。",
+                    TrayBalloonIcon.Info);
+            }
+
+            return true;
+        }
+        catch (HotkeyRegistrationException ex)
+        {
+            // 按用户确认策略：热键冲突时不擅自改键，托盘气泡提示冲突并保持常驻（可点击托盘图标截屏）。
+            if (previouslyRegistered && previousBinding != binding)
+            {
+                try
+                {
+                    _activeHotkeyRegistration = _hotkeyService.Register(
+                        previousBinding.Modifiers,
+                        previousBinding.VirtualKey,
+                        OnCaptureHotkeyTriggered);
+                    _currentHotkey = previousBinding;
+                    _captureHotkeyState = HotkeyBindState.Bound;
+                }
+                catch (HotkeyRegistrationException rollbackEx)
+                {
+                    _currentHotkey = binding;
+                    _captureHotkeyState = HotkeyBindState.Failed(rollbackEx.IsConflict, rollbackEx.NativeErrorCode);
+                }
+            }
+            else
+            {
+                _currentHotkey = binding;
+                _captureHotkeyState = HotkeyBindState.Failed(ex.IsConflict, ex.NativeErrorCode);
+            }
+
+            RefreshTrayTooltip();
+
+            if (showFailureBalloon)
+            {
+                string message = ex.IsConflict
+                    ? $"热键 {binding.DisplayName} 已被其他软件占用，未自动修改热键。您可单击托盘图标截屏，或右键菜单切换其他热键。"
+                    : $"热键 {binding.DisplayName} 注册失败（Win32 错误 {ex.NativeErrorCode}），您可单击托盘图标截屏。";
+
+                _trayIcon?.ShowBalloonTip("全局热键冲突", message, TrayBalloonIcon.Warning);
+            }
+
+            return false;
+        }
+    }
+
+    private bool TryBindPinHotkey(
+        bool showSuccessBalloon = false,
+        bool showFailureBalloon = true,
+        HotkeyRegistrationMode registrationMode = HotkeyRegistrationMode.Manual)
+    {
+        if (_hotkeyService is null)
+        {
+            return false;
+        }
+
+        _pinHotkeyRegistration?.Dispose();
+        _pinHotkeyRegistration = null;
+        _pinHotkeyState = HotkeyBindState.Unbound;
+
+        HotkeyBinding pinBinding = HotkeyBinding.DefaultPinF3;
+        try
+        {
+            _pinHotkeyRegistration = RegisterHotkeyWithMode(
+                pinBinding.Modifiers,
+                pinBinding.VirtualKey,
+                pinBinding.DisplayName,
+                OnPinHotkeyTriggered,
+                registrationMode);
+            _pinHotkeyState = HotkeyBindState.Bound;
+            RefreshTrayTooltip();
+
+            if (showSuccessBalloon)
+            {
+                _trayIcon?.ShowBalloonTip(
+                    "贴图热键已绑定",
+                    $"已成功绑定全局贴图热键 {pinBinding.DisplayName}（若前台为管理员窗口需开启管理员模式）。",
+                    TrayBalloonIcon.Info);
+            }
+
+            return true;
+        }
+        catch (HotkeyRegistrationException ex)
+        {
+            _pinHotkeyState = HotkeyBindState.Failed(ex.IsConflict, ex.NativeErrorCode);
+            RefreshTrayTooltip();
+
+            if (showFailureBalloon)
+            {
+                string message = ex.IsConflict
+                    ? $"贴图热键 {pinBinding.DisplayName} 已被其他软件占用，未自动修改热键。您仍可在截屏内按 F3 或通过托盘菜单贴图，释放冲突后可点菜单重新注册。"
+                    : $"贴图热键 {pinBinding.DisplayName} 注册失败（Win32 错误 {ex.NativeErrorCode}），您可在托盘菜单点击重新注册。";
+
+                _trayIcon?.ShowBalloonTip("贴图热键冲突", message, TrayBalloonIcon.Warning);
+            }
+
+            return false;
+        }
+    }
+
+    private List<TrayMenuItem> BuildTrayContextMenu()
+    {
+        return CreateSlimTrayMenuItems(
+            _currentHotkey,
+            _captureHotkeyState,
+            _pinHotkeyState,
+            BuildLivePinTrayMenuItems(),
+            _queueDockManager?.QueueCount ?? 0,
+            BuildPinWorkspaceTrayMenuItem(),
+            BuildOcrTrayMenuItem(),
+            BuildPrivilegeTrayMenuItem(),
+            onTriggerCapture: OnTriggerCaptureRequested,
+            onPinFromClipboard: OnPinFromClipboardRequested,
+            onRebindPinHotkey: () => _ = TryBindPinHotkey(showSuccessBalloon: true, showFailureBalloon: true),
+            onShowQueueDock: () => _queueDockManager?.ShowAndRecenterDock(),
+            onClearQueue: () => _queueDockManager?.ClearQueue(),
+            onOpenSettings: () => OpenSettingsWindow(),
+            onExit: RequestApplicationShutdown);
+    }
+
+    internal static List<TrayMenuItem> CreateSlimTrayMenuItems(
+        HotkeyBinding captureHotkey,
+        HotkeyBindState captureState,
+        HotkeyBindState pinState,
+        IReadOnlyList<TrayMenuItem> livePinItems,
+        int queuedItems,
+        TrayMenuItem pinWorkspaceItem,
+        TrayMenuItem ocrItem,
+        TrayMenuItem privilegeItem,
+        Action onTriggerCapture,
+        Action onPinFromClipboard,
+        Action onRebindPinHotkey,
+        Action onShowQueueDock,
+        Action onClearQueue,
+        Action onOpenSettings,
+        Action onExit)
+    {
+        List<TrayMenuItem> menu =
+        [
+            TrayMenuItem.Command(FormatCaptureActionMenuLabel(captureHotkey, captureState), onTriggerCapture),
+            TrayMenuItem.Command(FormatPinActionMenuLabel(pinState), onPinFromClipboard)
+        ];
+
+        if (!pinState.IsRegistered)
+        {
+            menu.Add(TrayMenuItem.Command(
+                $"重新注册贴图热键 ({HotkeyBinding.DefaultPinF3.DisplayName})",
+                onRebindPinHotkey));
+        }
+
+        menu.AddRange(livePinItems);
+
+        if (queuedItems > 0)
+        {
+            menu.Add(TrayMenuItem.Command($"定位悬浮队列胶囊 ({queuedItems})", onShowQueueDock));
+            menu.Add(TrayMenuItem.Command($"清空连拍队列 ({queuedItems})", onClearQueue));
+        }
+
+        menu.Add(TrayMenuItem.Separator());
+        menu.Add(TrayMenuItem.Command("设置...", onOpenSettings));
+        menu.Add(pinWorkspaceItem);
+        menu.Add(ocrItem);
+        menu.Add(privilegeItem);
+        menu.Add(TrayMenuItem.Separator());
+        menu.Add(TrayMenuItem.Command("退出", onExit));
+        return menu;
+    }
+
+    private void RefreshTrayTooltip()
+    {
+        string tooltip = FormatTrayTooltip(
+            _isProcessElevated,
+            _currentHotkey,
+            _captureHotkeyState,
+            _pinHotkeyState);
+        _trayIcon?.UpdateTooltip(tooltip);
+        NotifySettingsWindowStateChanged();
+    }
+
+    private void OnSelectionCompleted(SelectionCompletedInfo args)
+    {
+        Debug.Assert(GdiResourceTracker.LiveDIBs == 0, $"Expected LiveDIBs=0 after overlay exit, got {GdiResourceTracker.LiveDIBs}.");
+
+        try
+        {
+            switch (args.Outcome)
+            {
+                case SelectionOutcomeKind.CopyToClipboard:
+                    _ = CopyImageToClipboard(args.Image);
+                    break;
+
+                case SelectionOutcomeKind.SaveAsPng:
+                    SaveImageAsPng(args.Image, owner: null);
+                    break;
+
+                case SelectionOutcomeKind.PinToScreen:
+                    _ = _pinWindowManager?.PinAtSelection(args.Image, args.InitialPinAnnotations);
+                    break;
+
+                case SelectionOutcomeKind.EnqueueToStaging:
+                    EnqueueCapturedImage(args.Image);
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            HandleBackgroundCallbackError(ex);
+            _trayIcon?.ShowBalloonTip("操作失败", ex.Message, TrayBalloonIcon.Error);
+        }
+    }
+
+    private void OnBeforeScreenCapture()
+    {
+        _queueDockManager?.SuspendForCapture();
+    }
+
+    private void OnCaptureSessionEnded()
+    {
+        if (_scrollingCaptureCoordinator is not { IsSessionActive: true })
+        {
+            _queueDockManager?.ResumeAfterCapture();
+        }
+
+        NotifySettingsWindowStateChanged();
+    }
+
+    private void OnScrollingCaptureRequested(PixelRect selectionRect)
+    {
+        if (_scrollingCaptureCoordinator is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _ = _scrollingCaptureCoordinator.StartSession(selectionRect);
+        }
+        catch (Exception ex)
+        {
+            HandleBackgroundCallbackError(ex);
+            _trayIcon?.ShowBalloonTip("滚动长截图启动失败", ex.Message, TrayBalloonIcon.Error);
+        }
+    }
+
+    private void OnBeforeScrollingCapture()
+    {
+        _queueDockManager?.SuspendForCapture();
+    }
+
+    private void OnScrollingSessionEnded()
+    {
+        if (_overlayCoordinator is not { IsSessionActive: true })
+        {
+            _queueDockManager?.ResumeAfterCapture();
+        }
+    }
+
+    private void OnScrollingCompleted(ScrollingCaptureCompletedInfo args)
+    {
+        Debug.Assert(GdiResourceTracker.LiveDIBs == 0, $"Expected LiveDIBs=0 after scrolling capture exit, got {GdiResourceTracker.LiveDIBs}.");
+
+        if (args.StitchResult.Image is not { } image)
+        {
+            return;
+        }
+
+        try
+        {
+            switch (args.ExportKind)
+            {
+                case ScrollingCaptureExportKind.CopyToClipboard:
+                    _ = CopyImageToClipboard(image);
+                    break;
+
+                case ScrollingCaptureExportKind.SaveAsPng:
+                    SaveImageAsPng(image, owner: null);
+                    break;
+
+                case ScrollingCaptureExportKind.PinToScreen:
+                    _ = _pinWindowManager?.PinFitted(image, args.SelectionRect);
+                    break;
+
+                case ScrollingCaptureExportKind.EnqueueToStaging:
+                    EnqueueCapturedImage(image);
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            HandleBackgroundCallbackError(ex);
+            _trayIcon?.ShowBalloonTip("长截图导出失败", ex.Message, TrayBalloonIcon.Error);
+        }
+    }
+
+    private void OnScrollingOperationFailed(Exception ex)
+    {
+        HandleBackgroundCallbackError(ex);
+        _trayIcon?.ShowBalloonTip("长截图采集异常", ex.Message, TrayBalloonIcon.Warning);
+    }
+
+    private void EnqueueCapturedImage(CapturedImage image)
+    {
+        if (_queueDockManager is null)
+        {
+            return;
+        }
+
+        if (!_queueDockManager.TryEnqueue(image, out _))
+        {
+            _trayIcon?.ShowBalloonTip(
+                "连拍队列已满",
+                $"当前队列已达上限（{_queueDockManager.MaxItems} 张），请先在悬浮队列胶囊中交付或清空后再继续入队。",
+                TrayBalloonIcon.Warning);
+        }
+    }
+
+    private void OnQueueDeliveryCompleted(QueueDeliveryResult result)
+    {
+        if (!result.Succeeded)
+        {
+            _trayIcon?.ShowBalloonTip(
+                "队列交付失败",
+                result.FailureReason ?? "剪贴板当前被占用，请稍后重试。",
+                TrayBalloonIcon.Warning);
+            return;
+        }
+
+        // 若启用了「交付后清空」，胶囊会立即收起，此时补发一次托盘气泡提示确认已写入剪贴板。
+        if (_queueDockManager is { IsDockVisible: false })
+        {
+            string summary = result.Kind switch
+            {
+                QueueDeliveryKind.FileDropList => $"已复制 {result.DeliveredItemCount} 张独立原图，按 Ctrl+V 一次粘贴。",
+                QueueDeliveryKind.SmartCollage => $"已复制 {result.DeliveredItemCount} 张智能拼图，按 Ctrl+V 粘贴。",
+                QueueDeliveryKind.FormattedPaths => $"已复制 {result.DeliveredItemCount} 条图片路径，可直接粘贴给 AI。",
+                _ => "已写入剪贴板。"
+            };
+
+            _trayIcon?.ShowBalloonTip("队列交付完成", summary, TrayBalloonIcon.Info);
+        }
+    }
+
+    private bool CopyImageToClipboard(CapturedImage image)
+    {
+        if (_clipboardService is null)
+        {
+            return false;
+        }
+
+        byte[] pngBytes = ImageCodec.EncodePng(image);
+        bool copied = _clipboardService.SetImage(
+            image.GetPixelBytes(),
+            image.Width,
+            image.Height,
+            image.Stride,
+            pngBytes);
+
+        if (!copied)
+        {
+            _trayIcon?.ShowBalloonTip("复制失败", "剪贴板当前被其他程序占用，请稍后重试。", TrayBalloonIcon.Warning);
+        }
+
+        return copied;
+    }
+
+    private bool CopyTextToClipboard(string text)
+    {
+        if (_clipboardService is null || string.IsNullOrEmpty(text))
+        {
+            return false;
+        }
+
+        return _clipboardService.SetText(text);
+    }
+
+    private void OnOcrTextExtracted(OcrTextExtractedInfo args)
+    {
+        Debug.Assert(GdiResourceTracker.LiveDIBs == 0, $"Expected LiveDIBs=0 after OCR overlay exit, got {GdiResourceTracker.LiveDIBs}.");
+        _trayIcon?.ShowBalloonTip(
+            "已提取文字",
+            FormatSelectionOcrExtractedTrayMessage(args.CharacterCount),
+            TrayBalloonIcon.Info);
+    }
+
+    private void SaveImageAsPng(CapturedImage image, Window? owner)
+    {
+        string initialDir = !string.IsNullOrWhiteSpace(_lastSaveDirectory) && Directory.Exists(_lastSaveDirectory)
+            ? _lastSaveDirectory
+            : Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+
+        SaveFileDialog dialog = new()
+        {
+            Title = "保存截图为 PNG",
+            Filter = "PNG 图像 (*.png)|*.png",
+            DefaultExt = ".png",
+            AddExtension = true,
+            OverwritePrompt = true,
+            FileName = ImageFileNaming.CreateDefaultPngFileName(DateTimeOffset.Now),
+            InitialDirectory = Directory.Exists(initialDir) ? initialDir : string.Empty
+        };
+
+        bool? result = owner is { IsVisible: true }
+            ? dialog.ShowDialog(owner)
+            : dialog.ShowDialog();
+
+        if (result != true || string.IsNullOrWhiteSpace(dialog.FileName))
+        {
+            return;
+        }
+
+        byte[] pngBytes = ImageCodec.EncodePng(image);
+        File.WriteAllBytes(dialog.FileName, pngBytes);
+
+        string? directory = Path.GetDirectoryName(dialog.FileName);
+        if (!string.IsNullOrWhiteSpace(directory))
+        {
+            _lastSaveDirectory = directory;
+            PersistLastSaveDirectory(directory);
+        }
+
+        _trayIcon?.ShowBalloonTip(
+            "截图已保存",
+            Path.GetFileName(dialog.FileName),
+            TrayBalloonIcon.Info);
+    }
+
+    private void OnPinOperationFailed(Exception ex)
+    {
+        HandleBackgroundCallbackError(ex);
+        _trayIcon?.ShowBalloonTip("贴图操作失败", ex.Message, TrayBalloonIcon.Error);
+    }
+
+    private void OnColorPicked(ColorPickedInfo args)
+    {
+        if (_clipboardService is null)
+        {
+            return;
+        }
+
+        bool copied = _clipboardService.SetText(args.FormattedColor);
+        if (copied)
+        {
+            _trayIcon?.ShowBalloonTip(
+                "已复制色值",
+                $"{args.FormattedColor} @ ({args.PhysicalX}, {args.PhysicalY})",
+                TrayBalloonIcon.Info);
+        }
+        else
+        {
+            _trayIcon?.ShowBalloonTip(
+                "色值复制失败",
+                $"剪贴板被占用，未能写入 {args.FormattedColor}。",
+                TrayBalloonIcon.Warning);
+        }
+    }
+
+    private void OnOverlayOperationFailed(Exception ex)
+    {
+        HandleBackgroundCallbackError(ex);
+        _trayIcon?.ShowBalloonTip("截屏处理失败", ex.Message, TrayBalloonIcon.Error);
+    }
+
+    private void OnAppDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        HandleBackgroundCallbackError(e.Exception);
+        _trayIcon?.ShowBalloonTip("操作发生异常", e.Exception.Message, TrayBalloonIcon.Error);
+        e.Handled = true;
+    }
+
+    private void OnWarmPoolDestroyed()
+    {
+        Debug.WriteLine($"[Overlay] Idle warm windows destroyed -> Cold state. LiveDIBs={GdiResourceTracker.LiveDIBs}");
+        NotifySettingsWindowStateChanged();
+    }
+
+    private static void HandleBackgroundCallbackError(Exception ex)
+    {
+        Debug.WriteLine($"[ScreenshotApp] Unhandled callback error: {ex}");
+    }
+}

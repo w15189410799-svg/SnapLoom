@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>ScreenshotApp.App.Windows</RootNamespace>
+    <AssemblyName>ScreenshotApp.App.Windows</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>1.5.0</Version>
+    <Product>SnapLoom</Product>
+    <Description>SnapLoom — Windows ultra-fast screenshot, multi-capture staging queue, scrolling capture, offline OCR/redaction and live pinboard studio.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SkiaSharp" Version="2.88.9" />
+    <PackageReference Include="SkiaSharp.Views.WPF" Version="2.88.9" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ScreenshotApp.Core\ScreenshotApp.Core.csproj" />
+    <ProjectReference Include="..\ScreenshotApp.Platform.Abstractions\ScreenshotApp.Platform.Abstractions.csproj" />
+    <ProjectReference Include="..\ScreenshotApp.Platform.Windows\ScreenshotApp.Platform.Windows.csproj" />
+    <ProjectReference Include="..\ScreenshotApp.OcrWorker\ScreenshotApp.OcrWorker.csproj"
+                      ReferenceOutputAssembly="false"
+                      Private="false"
+                      SkipGetTargetFrameworkProperties="true"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishReadyToRun" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ScreenshotApp.App.Windows.Tests" />
+  </ItemGroup>
+
+  <Target Name="CopyOcrWorkerToSubdirectory" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <_OcrWorkerOutputDir>$(MSBuildThisFileDirectory)..\ScreenshotApp.OcrWorker\bin\$(Configuration)\net8.0\</_OcrWorkerOutputDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <_OcrWorkerRootFiles Include="$(_OcrWorkerOutputDir)*.*" />
+      <_OcrWorkerRuntimeFiles Include="$(_OcrWorkerOutputDir)runtimes\**\*.*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_OcrWorkerRootFiles)"
+          DestinationFiles="@(_OcrWorkerRootFiles->'$(TargetDir)ocr-worker\%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_OcrWorkerRuntimeFiles)"
+          DestinationFiles="@(_OcrWorkerRuntimeFiles->'$(TargetDir)ocr-worker\runtimes\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+  </Target>
+</Project>

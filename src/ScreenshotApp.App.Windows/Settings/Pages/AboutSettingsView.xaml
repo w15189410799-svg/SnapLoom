@@ -1,0 +1,117 @@
+<UserControl x:Class="ScreenshotApp.App.Windows.Settings.Pages.AboutSettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Foreground="#FFF1F5F9"
+             FontFamily="Segoe UI, Microsoft YaHei UI">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/ScreenshotApp.App.Windows;component/Resources/VectorIcons.xaml" />
+        <ResourceDictionary Source="/ScreenshotApp.App.Windows;component/Settings/SettingsStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+
+  <StackPanel>
+    <!-- 1. 顶部品牌卡 -->
+    <Border Style="{StaticResource SettingsCardStyle}" BorderBrush="#4000A8FF">
+      <StackPanel>
+        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <TextBlock x:Name="BrandNameText"
+                     Text="SnapLoom"
+                     FontSize="20"
+                     FontWeight="Bold"
+                     Foreground="{StaticResource SettingsTextPrimaryBrush}"
+                     VerticalAlignment="Center"
+                     Margin="0,0,10,0" />
+          <Border Style="{StaticResource SettingsBadgeBorderStyle}"
+                  Background="{StaticResource SettingsAccentSoftBrush}"
+                  BorderBrush="#4D00A8FF"
+                  BorderThickness="1"
+                  Margin="0,0,8,0">
+            <TextBlock x:Name="AboutVersionBadgeText"
+                       Text="v1.5.0"
+                       FontSize="11"
+                       FontWeight="SemiBold"
+                       Foreground="{StaticResource SettingsAccentBrush}" />
+          </Border>
+          <Border Style="{StaticResource SettingsBadgeBorderStyle}"
+                  Background="{StaticResource SettingsSuccessBgBrush}"
+                  BorderBrush="#5522C55E"
+                  BorderThickness="1">
+            <TextBlock x:Name="LicenseBadgeText"
+                       Text="GNU GPL-3.0 开源软件"
+                       FontSize="11"
+                       FontWeight="SemiBold"
+                       Foreground="#FF4ADE80" />
+          </Border>
+        </WrapPanel>
+
+        <TextBlock Text="面向 Windows 的极速低内存多图连拍、长截图、离线 OCR / 脱敏与活贴图视觉工作台。"
+                   Style="{StaticResource SettingsHintTextStyle}"
+                   Margin="0,8,0,0" />
+      </StackPanel>
+    </Border>
+
+    <!-- 2. 隐私与轻量承诺卡片 -->
+    <Border Style="{StaticResource SettingsCardStyle}">
+      <StackPanel>
+        <TextBlock Text="隐私与轻量工程承诺" Style="{StaticResource SettingsCardTitleStyle}" Margin="0,0,0,8" />
+        <TextBlock Text="• 100% 本地离线处理：截屏、滚动拼接、OCR 文字提取与敏感信息脱敏全部在本机完成，绝不上传图片或剪贴板内容。"
+                   Style="{StaticResource SettingsHintTextStyle}" Margin="0,0,0,4" />
+        <TextBlock Text="• 零遥测上报与零强制登录：无广告弹窗、无后台埋点、无账号绑定，配置与数据完全归您掌控。"
+                   Style="{StaticResource SettingsHintTextStyle}" Margin="0,0,0,4" />
+        <TextBlock Text="• 静默常驻零模型体积增量：主程序零第三方 UI 包、零内置重型模型，独立推理子进程空闲自动退出且退出后 LiveDIBs = 0。"
+                   Style="{StaticResource SettingsHintTextStyle}" />
+      </StackPanel>
+    </Border>
+
+    <!-- 3. 开源链接与快捷操作卡片 -->
+    <Border Style="{StaticResource SettingsCardStyle}">
+      <StackPanel>
+        <TextBlock Text="开源社区与快捷操作" Style="{StaticResource SettingsCardTitleStyle}" Margin="0,0,0,6" />
+        <TextBlock x:Name="RepositoryUrlText"
+                   Text="https://github.com/w15189410799-svg/SnapLoom"
+                   FontFamily="Consolas, Segoe UI"
+                   FontSize="11.5"
+                   Foreground="{StaticResource SettingsTextSecondaryBrush}"
+                   Margin="0,0,0,10" />
+
+        <WrapPanel Orientation="Horizontal">
+          <Button x:Name="OpenRepositoryButton"
+                  Content="访问 GitHub 仓库 (w15189410799-svg/SnapLoom)"
+                  Style="{StaticResource SettingsPrimaryButtonStyle}"
+                  Margin="0,0,8,6"
+                  Click="OnOpenRepositoryClick" />
+          <Button x:Name="OpenIssuesButton"
+                  Content="提交问题 / 建议 (Issues)"
+                  Style="{StaticResource SettingsSecondaryButtonStyle}"
+                  Margin="0,0,8,6"
+                  Click="OnOpenIssuesClick" />
+          <Button x:Name="OpenConfigDirectoryButton"
+                  Content="打开本地配置目录"
+                  Style="{StaticResource SettingsSecondaryButtonStyle}"
+                  Margin="0,0,0,6"
+                  Click="OnOpenConfigDirectoryClick" />
+        </WrapPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- 4. 核心第三方开源致谢卡片 -->
+    <Border Style="{StaticResource SettingsCardStyle}">
+      <StackPanel>
+        <TextBlock Text="核心第三方开源致谢" Style="{StaticResource SettingsCardTitleStyle}" Margin="0,0,0,8" />
+        <TextBlock Text="• .NET 8 / WPF — MIT License（Windows 桌面运行时与原生界面框架）"
+                   Style="{StaticResource SettingsHintTextStyle}" Margin="0,0,0,4" />
+        <TextBlock Text="• SkiaSharp — MIT / Skia BSD-3-Clause（高性能 2D 矢量标注、拼图与图像烘焙引擎）"
+                   Style="{StaticResource SettingsHintTextStyle}" Margin="0,0,0,4" />
+        <TextBlock Text="• ONNX Runtime — MIT License（按需外置下载的跨平台本地神经网络推理引擎）"
+                   Style="{StaticResource SettingsHintTextStyle}" Margin="0,0,0,4" />
+        <TextBlock Text="• RapidOcrNet — Apache-2.0 License（独立 OcrWorker 子进程离线文字检测与识别封装）"
+                   Style="{StaticResource SettingsHintTextStyle}" Margin="0,0,0,4" />
+        <TextBlock Text="• PaddleOCR 模型 (PP-OCRv5 / PP-OCRv6) — Apache-2.0 License（按需下载的多语离线权重）"
+                   Style="{StaticResource SettingsHintTextStyle}" />
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

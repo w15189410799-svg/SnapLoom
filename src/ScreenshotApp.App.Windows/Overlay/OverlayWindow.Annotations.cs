@@ -1,0 +1,505 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using ScreenshotApp.Core.Annotations;
+
+namespace ScreenshotApp.App.Windows.Overlay;
+
+/// <summary>
+/// 覆盖层窗口的 7 大类标注工具条、动态主图标、二级子模式属性栏状态同步与事件处理（按职责拆分为 partial class）。
+/// </summary>
+public sealed partial class OverlayWindow
+{
+    internal bool IsShapeSubModeHostVisible => ShapeSubModeHost.Visibility == Visibility.Visible;
+
+    internal bool IsLineSubModeHostVisible => LineSubModeHost.Visibility == Visibility.Visible;
+
+    internal bool IsRegionDrawModeHostVisible => RegionDrawModeHost.Visibility == Visibility.Visible;
+
+    internal IReadOnlyList<Button> ShapeSubModeButtons =>
+    [
+        ShapeRectButton,
+        ShapeRoundedRectButton,
+        ShapeEllipseButton,
+        ShapeStrokeModeButton,
+        ShapeFillModeButton
+    ];
+
+    internal IReadOnlyList<Button> LineSubModeButtons =>
+    [
+        LineArrowButton,
+        LineStraightButton
+    ];
+
+    internal IReadOnlyList<Button> RegionDrawModeButtons =>
+    [
+        RegionBrushModeButton,
+        RegionRectModeButton
+    ];
+
+    internal Button EraserObjectSubModeButton => EraserObjectModeButton;
+
+    private void SyncAnnotationToolbarState(AnnotationSessionState annotations)
+    {
+        Style normalStyle = (Style)FindResource("ToolbarActionButtonStyle");
+        Style activeStyle = (Style)FindResource("ToolbarToolActiveButtonStyle");
+        Style strokeIconStyle = (Style)FindResource("VectorStrokeIcon16Style");
+        Style fillIconStyle = (Style)FindResource("VectorFillIcon16Style");
+
+        AnnotationToolGroup activeGroup = annotations.ActiveToolGroup;
+
+        SelectToolButton.Style = activeGroup == AnnotationToolGroup.Select ? activeStyle : normalStyle;
+        ShapeGroupButton.Style = activeGroup == AnnotationToolGroup.Shape ? activeStyle : normalStyle;
+        LineGroupButton.Style = activeGroup == AnnotationToolGroup.Line ? activeStyle : normalStyle;
+        PenToolButton.Style = activeGroup == AnnotationToolGroup.Pen ? activeStyle : normalStyle;
+        HighlighterToolButton.Style = activeGroup == AnnotationToolGroup.Highlighter ? activeStyle : normalStyle;
+        MosaicToolButton.Style = activeGroup == AnnotationToolGroup.Mosaic ? activeStyle : normalStyle;
+        TextToolButton.Style = activeGroup == AnnotationToolGroup.Text ? activeStyle : normalStyle;
+        EraserToolButton.Style = activeGroup == AnnotationToolGroup.Eraser ? activeStyle : normalStyle;
+
+        SyncDynamicGroupIconsAndTooltips(annotations, strokeIconStyle, fillIconStyle);
+
+        UndoButton.IsEnabled = annotations.CanUndo;
+        RedoButton.IsEnabled = annotations.CanRedo;
+        SyncOcrToolbarBusyState();
+
+        int queueCount = _coordinator.CurrentStagingQueueCount;
+        if (queueCount > 0)
+        {
+            EnqueueCountText.Text = queueCount.ToString(CultureInfo.InvariantCulture);
+            EnqueueCountBadge.Visibility = Visibility.Visible;
+            EnqueueButton.ToolTip = string.Create(
+                CultureInfo.InvariantCulture,
+                $"加入连拍队列并继续截屏 (Space · 当前已存 {queueCount} 张)");
+        }
+        else
+        {
+            EnqueueCountText.Text = string.Empty;
+            EnqueueCountBadge.Visibility = Visibility.Collapsed;
+            EnqueueButton.ToolTip = "加入连拍队列并继续截屏 (Space)";
+        }
+
+        if (!annotations.IsAnnotationModeActive)
+        {
+            AnnotationStyleBar.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        AnnotationStyleBar.Visibility = Visibility.Visible;
+        if (annotations.ActiveTool == AnnotationTool.Select)
+        {
+            SyncSelectToolSecondaryBar(annotations, normalStyle, activeStyle);
+            return;
+        }
+
+        AnnotationHintText.Margin = new Thickness(8, 0, 2, 0);
+        bool hasSubModeHost = SyncSecondarySubModeHost(annotations, normalStyle, activeStyle);
+
+        bool showSizePresets = ShouldShowSizePresets(annotations);
+        SizePresetHost.Visibility = showSizePresets ? Visibility.Visible : Visibility.Collapsed;
+        if (showSizePresets)
+        {
+            (string smallTip, string mediumTip, string largeTip) = GetSizePresetTooltips(annotations.ActiveTool);
+            SyncSizePresetButtons(annotations.SizePreset, smallTip, mediumTip, largeTip, normalStyle, activeStyle);
+        }
+
+        bool showColors = AnnotationToolStyle.SupportsColor(activeGroup);
+        ColorPaletteHost.Visibility = showColors ? Visibility.Visible : Visibility.Collapsed;
+        ColorPaletteDivider.Visibility = showSizePresets && showColors ? Visibility.Visible : Visibility.Collapsed;
+        SubModeDivider.Visibility = hasSubModeHost && (showSizePresets || showColors) ? Visibility.Visible : Visibility.Collapsed;
+
+        if (showColors)
+        {
+            SyncColorSwatchSelection(annotations.Color);
+        }
+
+        AnnotationHintText.Text = GetAnnotationHintText(annotations);
+    }
+
+    private void SyncSelectToolSecondaryBar(
+        AnnotationSessionState annotations,
+        Style normalStyle,
+        Style activeStyle)
+    {
+        RegionDrawModeHost.Visibility = Visibility.Collapsed;
+
+        double styleDpiScale = _coordinator.ResolveActiveStyleDpiScale();
+
+        if (annotations.IsEditingText && annotations.ActiveTextDraft is { } textDraft)
+        {
+            ShapeSubModeHost.Visibility = Visibility.Collapsed;
+            LineSubModeHost.Visibility = Visibility.Collapsed;
+            SubModeDivider.Visibility = Visibility.Collapsed;
+
+            SizePresetHost.Visibility = Visibility.Visible;
+            AnnotationSizePreset draftSizePreset = AnnotationStyleMetrics.InferFontSizePreset(textDraft.FontSize, styleDpiScale);
+            SyncSizePresetButtons(draftSizePreset, "小号字号", "中号字号", "大号字号", normalStyle, activeStyle);
+
+            ColorPaletteHost.Visibility = Visibility.Visible;
+            ColorPaletteDivider.Visibility = Visibility.Visible;
+            SyncColorSwatchSelection(textDraft.Color);
+
+            AnnotationHintText.Margin = new Thickness(8, 0, 2, 0);
+            AnnotationHintText.Text = "Enter 提交 · Esc 取消";
+            return;
+        }
+
+        switch (annotations.ActiveAnnotation)
+        {
+            case ShapeAnnotation shape:
+                ShapeSubModeHost.Visibility = Visibility.Visible;
+                LineSubModeHost.Visibility = Visibility.Collapsed;
+                ShapeRectButton.Style = shape.ShapeKind == AnnotationShapeKind.Rectangle ? activeStyle : normalStyle;
+                ShapeRoundedRectButton.Style = shape.ShapeKind == AnnotationShapeKind.RoundedRectangle ? activeStyle : normalStyle;
+                ShapeEllipseButton.Style = shape.ShapeKind == AnnotationShapeKind.Ellipse ? activeStyle : normalStyle;
+                ShapeStrokeModeButton.Style = shape.FillMode == AnnotationShapeFillMode.Stroke ? activeStyle : normalStyle;
+                ShapeFillModeButton.Style = shape.FillMode == AnnotationShapeFillMode.Fill ? activeStyle : normalStyle;
+
+                bool showShapeStrokeSize = shape.FillMode == AnnotationShapeFillMode.Stroke;
+                SizePresetHost.Visibility = showShapeStrokeSize ? Visibility.Visible : Visibility.Collapsed;
+                if (showShapeStrokeSize)
+                {
+                    AnnotationSizePreset strokePreset = AnnotationStyleMetrics.InferStrokeSizePreset(shape.StrokeWidth, styleDpiScale);
+                    SyncSizePresetButtons(strokePreset, "细线宽", "中线宽", "粗线宽", normalStyle, activeStyle);
+                }
+
+                ColorPaletteHost.Visibility = Visibility.Visible;
+                ColorPaletteDivider.Visibility = showShapeStrokeSize ? Visibility.Visible : Visibility.Collapsed;
+                SubModeDivider.Visibility = Visibility.Visible;
+                SyncColorSwatchSelection(shape.Color);
+
+                AnnotationHintText.Margin = new Thickness(8, 0, 2, 0);
+                AnnotationHintText.Text = "Delete 删除 · 右键退回";
+                return;
+
+            case PolylineAnnotation polyline:
+                ShapeSubModeHost.Visibility = Visibility.Collapsed;
+                LineSubModeHost.Visibility = Visibility.Visible;
+                LineArrowButton.Style = polyline.LineKind == AnnotationLineKind.Arrow ? activeStyle : normalStyle;
+                LineStraightButton.Style = polyline.LineKind == AnnotationLineKind.Line ? activeStyle : normalStyle;
+
+                SizePresetHost.Visibility = Visibility.Visible;
+                AnnotationSizePreset linePreset = AnnotationStyleMetrics.InferStrokeSizePreset(polyline.StrokeWidth, styleDpiScale);
+                SyncSizePresetButtons(linePreset, "细线宽", "中线宽", "粗线宽", normalStyle, activeStyle);
+
+                ColorPaletteHost.Visibility = Visibility.Visible;
+                ColorPaletteDivider.Visibility = Visibility.Visible;
+                SubModeDivider.Visibility = Visibility.Visible;
+                SyncColorSwatchSelection(polyline.Color);
+
+                AnnotationHintText.Margin = new Thickness(8, 0, 2, 0);
+                AnnotationHintText.Text = "拖顶点/线 · Delete 删除";
+                return;
+
+            case TextAnnotation text:
+                ShapeSubModeHost.Visibility = Visibility.Collapsed;
+                LineSubModeHost.Visibility = Visibility.Collapsed;
+                SubModeDivider.Visibility = Visibility.Collapsed;
+
+                SizePresetHost.Visibility = Visibility.Visible;
+                AnnotationSizePreset fontPreset = AnnotationStyleMetrics.InferFontSizePreset(text.FontSize, styleDpiScale);
+                SyncSizePresetButtons(fontPreset, "小号字号", "中号字号", "大号字号", normalStyle, activeStyle);
+
+                ColorPaletteHost.Visibility = Visibility.Visible;
+                ColorPaletteDivider.Visibility = Visibility.Visible;
+                SyncColorSwatchSelection(text.Color);
+
+                AnnotationHintText.Margin = new Thickness(8, 0, 2, 0);
+                AnnotationHintText.Text = "双击改字 · Delete 删除";
+                return;
+
+            default:
+                ShapeSubModeHost.Visibility = Visibility.Collapsed;
+                LineSubModeHost.Visibility = Visibility.Collapsed;
+                SubModeDivider.Visibility = Visibility.Collapsed;
+                SizePresetHost.Visibility = Visibility.Collapsed;
+                ColorPaletteHost.Visibility = Visibility.Collapsed;
+                ColorPaletteDivider.Visibility = Visibility.Collapsed;
+
+                AnnotationHintText.Margin = new Thickness(4, 0, 4, 0);
+                AnnotationHintText.Text = "单击选中矢量标注 · 拖拽移动 · 右键退回";
+                return;
+        }
+    }
+
+    private void SyncSizePresetButtons(
+        AnnotationSizePreset activePreset,
+        string smallTip,
+        string mediumTip,
+        string largeTip,
+        Style normalStyle,
+        Style activeStyle)
+    {
+        SizeSmallButton.ToolTip = smallTip;
+        SizeMediumButton.ToolTip = mediumTip;
+        SizeLargeButton.ToolTip = largeTip;
+
+        SizeSmallButton.Style = activePreset == AnnotationSizePreset.Small ? activeStyle : normalStyle;
+        SizeMediumButton.Style = activePreset == AnnotationSizePreset.Medium ? activeStyle : normalStyle;
+        SizeLargeButton.Style = activePreset == AnnotationSizePreset.Large ? activeStyle : normalStyle;
+    }
+
+    private void SyncColorSwatchSelection(AnnotationColor activeColor)
+    {
+        IReadOnlyList<AnnotationColor> palette = AnnotationColor.DefaultPalette;
+        for (int i = 0; i < _colorSwatchButtons.Length && i < palette.Count; i++)
+        {
+            bool selected = palette[i] == activeColor;
+            _colorSwatchButtons[i].BorderBrush = selected ? Brushes.White : new SolidColorBrush(Color.FromArgb(85, 255, 255, 255));
+            _colorSwatchButtons[i].BorderThickness = selected ? new Thickness(2) : new Thickness(1);
+        }
+    }
+
+    private void SyncDynamicGroupIconsAndTooltips(
+        AnnotationSessionState annotations,
+        Style strokeIconStyle,
+        Style fillIconStyle)
+    {
+        bool filledShape = annotations.ShapeFillMode == AnnotationShapeFillMode.Fill;
+        string shapeIconKey = (annotations.ShapeKind, filledShape) switch
+        {
+            (AnnotationShapeKind.RoundedRectangle, false) => "IconRoundedRectGeometry",
+            (AnnotationShapeKind.RoundedRectangle, true) => "IconRoundedRectFillGeometry",
+            (AnnotationShapeKind.Ellipse, false) => "IconEllipseGeometry",
+            (AnnotationShapeKind.Ellipse, true) => "IconEllipseFillGeometry",
+            (_, true) => "IconRectFillGeometry",
+            _ => "IconRectGeometry"
+        };
+        ShapeGroupIconPath.Style = filledShape ? fillIconStyle : strokeIconStyle;
+        ShapeGroupIconPath.Data = (Geometry)FindResource(shapeIconKey);
+
+        string shapeKindLabel = annotations.ShapeKind switch
+        {
+            AnnotationShapeKind.RoundedRectangle => "圆角矩形",
+            AnnotationShapeKind.Ellipse => "椭圆",
+            _ => "矩形"
+        };
+        string shapeFillLabel = filledShape ? "实心" : "空心";
+        ShapeGroupButton.ToolTip = $"图形 · {shapeKindLabel} · {shapeFillLabel} (1 · 按住 Shift 正形)";
+
+        string lineIconKey = annotations.LineKind == AnnotationLineKind.Line
+            ? "IconLineGeometry"
+            : "IconArrowGeometry";
+        LineGroupIconPath.Data = (Geometry)FindResource(lineIconKey);
+        string lineLabel = annotations.LineKind == AnnotationLineKind.Line ? "直线" : "箭头";
+        LineGroupButton.ToolTip = $"线条 · {lineLabel} (2 · 按住 Shift 锁角)";
+
+        HighlighterToolButton.ToolTip = annotations.HighlighterDrawMode == AnnotationRegionDrawMode.Rectangle
+            ? "记号笔 · 拉矩形框 (4)"
+            : "记号笔 · 自由涂抹 (4)";
+
+        MosaicToolButton.ToolTip = annotations.MosaicDrawMode == AnnotationRegionDrawMode.Rectangle
+            ? "马赛克 · 拉矩形框 (5)"
+            : "马赛克 · 自由涂抹 (5)";
+
+        EraserToolButton.ToolTip = annotations.EraserMode switch
+        {
+            AnnotationEraserMode.Rectangle => "橡皮擦 · 拉矩形框 (7)",
+            AnnotationEraserMode.Object => "橡皮擦 · 对象整擦 (7)",
+            _ => "橡皮擦 · 自由涂抹 (7)"
+        };
+    }
+
+    private bool SyncSecondarySubModeHost(
+        AnnotationSessionState annotations,
+        Style normalStyle,
+        Style activeStyle)
+    {
+        AnnotationToolGroup group = annotations.ActiveToolGroup;
+        bool showShapeSub = group == AnnotationToolGroup.Shape;
+        bool showLineSub = group == AnnotationToolGroup.Line;
+        bool showRegionSub = AnnotationToolMetadata.SupportsRegionDrawMode(annotations.ActiveTool);
+
+        ShapeSubModeHost.Visibility = showShapeSub ? Visibility.Visible : Visibility.Collapsed;
+        LineSubModeHost.Visibility = showLineSub ? Visibility.Visible : Visibility.Collapsed;
+        RegionDrawModeHost.Visibility = showRegionSub ? Visibility.Visible : Visibility.Collapsed;
+
+        if (showShapeSub)
+        {
+            ShapeRectButton.Style = annotations.ShapeKind == AnnotationShapeKind.Rectangle ? activeStyle : normalStyle;
+            ShapeRoundedRectButton.Style = annotations.ShapeKind == AnnotationShapeKind.RoundedRectangle ? activeStyle : normalStyle;
+            ShapeEllipseButton.Style = annotations.ShapeKind == AnnotationShapeKind.Ellipse ? activeStyle : normalStyle;
+            ShapeStrokeModeButton.Style = annotations.ShapeFillMode == AnnotationShapeFillMode.Stroke ? activeStyle : normalStyle;
+            ShapeFillModeButton.Style = annotations.ShapeFillMode == AnnotationShapeFillMode.Fill ? activeStyle : normalStyle;
+            return true;
+        }
+
+        if (showLineSub)
+        {
+            LineArrowButton.Style = annotations.LineKind == AnnotationLineKind.Arrow ? activeStyle : normalStyle;
+            LineStraightButton.Style = annotations.LineKind == AnnotationLineKind.Line ? activeStyle : normalStyle;
+            return true;
+        }
+
+        if (showRegionSub)
+        {
+            if (annotations.ActiveTool == AnnotationTool.Eraser)
+            {
+                EraserObjectModeButton.Visibility = Visibility.Visible;
+                RegionBrushModeButton.Style = annotations.EraserMode == AnnotationEraserMode.Brush ? activeStyle : normalStyle;
+                RegionRectModeButton.Style = annotations.EraserMode == AnnotationEraserMode.Rectangle ? activeStyle : normalStyle;
+                EraserObjectModeButton.Style = annotations.EraserMode == AnnotationEraserMode.Object ? activeStyle : normalStyle;
+            }
+            else
+            {
+                EraserObjectModeButton.Visibility = Visibility.Collapsed;
+                AnnotationRegionDrawMode mode = annotations.GetRegionDrawMode(annotations.ActiveTool);
+                RegionBrushModeButton.Style = mode == AnnotationRegionDrawMode.Brush ? activeStyle : normalStyle;
+                RegionRectModeButton.Style = mode == AnnotationRegionDrawMode.Rectangle ? activeStyle : normalStyle;
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool ShouldShowSizePresets(AnnotationSessionState annotations)
+    {
+        return annotations.ActiveTool switch
+        {
+            AnnotationTool.Rectangle or AnnotationTool.RoundedRectangle or AnnotationTool.Ellipse =>
+                annotations.ShapeFillMode == AnnotationShapeFillMode.Stroke,
+            AnnotationTool.Highlighter =>
+                annotations.HighlighterDrawMode == AnnotationRegionDrawMode.Brush,
+            AnnotationTool.Eraser =>
+                annotations.EraserMode == AnnotationEraserMode.Brush,
+            _ => true
+        };
+    }
+
+    private static (string Small, string Medium, string Large) GetSizePresetTooltips(AnnotationTool tool)
+    {
+        return tool switch
+        {
+            AnnotationTool.Text => ("小号字号", "中号字号", "大号字号"),
+            AnnotationTool.Mosaic => ("细马赛克", "中马赛克", "粗马赛克"),
+            AnnotationTool.Pen => ("细画笔", "中画笔", "粗画笔"),
+            AnnotationTool.Highlighter => ("细记号笔", "中记号笔", "粗记号笔"),
+            AnnotationTool.Eraser => ("小橡皮", "中橡皮", "大橡皮"),
+            _ => ("细线宽", "中线宽", "粗线宽")
+        };
+    }
+
+    private static string GetAnnotationHintText(AnnotationSessionState annotations)
+    {
+        if (annotations.IsClickPlacingLine)
+        {
+            return annotations.ClickPlacingFixedPointCount >= 2
+                ? "右键/Enter/双击完成 · Backspace 退点 · Shift 锁角"
+                : "单击加拐点 · Shift 锁角 · 右键/Esc 取消";
+        }
+
+        return annotations.ActiveTool switch
+        {
+            AnnotationTool.Text => "Enter 提交 · 双击重编",
+            AnnotationTool.Rectangle or AnnotationTool.RoundedRectangle => "Shift 正形 · 右键退回",
+            AnnotationTool.Ellipse => "Shift 正圆 · 右键退回",
+            AnnotationTool.Arrow or AnnotationTool.Line => "拖拽单段 / 单击连折线 · Shift 锁角",
+            AnnotationTool.Mosaic => annotations.MosaicDrawMode == AnnotationRegionDrawMode.Rectangle
+                ? "拉框打码 · 右键退回"
+                : "涂抹打码 · 右键退回",
+            AnnotationTool.Highlighter => annotations.HighlighterDrawMode == AnnotationRegionDrawMode.Rectangle
+                ? "拉框高亮 · 右键退回"
+                : "涂抹高亮 · 右键退回",
+            AnnotationTool.Eraser => annotations.EraserMode switch
+            {
+                AnnotationEraserMode.Rectangle => "拉框擦除 · 右键退回",
+                AnnotationEraserMode.Object => "划过整条擦除 · 右键退回",
+                _ => "涂抹擦除 · 右键退回"
+            },
+            _ => "右键退回 · Esc 退出"
+        };
+    }
+
+    private void OnSelectToolButtonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Select);
+    }
+
+    private void OnShapeGroupButtonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Shape);
+    }
+
+    private void OnLineGroupButtonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Line);
+    }
+
+    private void OnPenToolButtonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Pen);
+    }
+
+    private void OnHighlighterToolButtonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Highlighter);
+    }
+
+    private void OnMosaicToolButtonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Mosaic);
+    }
+
+    private void OnTextToolButtonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Text);
+    }
+
+    private void OnEraserToolButtonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Eraser);
+    }
+
+    private void OnShapeRectButtonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.HandleSetShapeKind(AnnotationShapeKind.Rectangle);
+    }
+
+    private void OnShapeRoundedRectButtonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.HandleSetShapeKind(AnnotationShapeKind.RoundedRectangle);
+    }
+
+    private void OnShapeEllipseButtonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.HandleSetShapeKind(AnnotationShapeKind.Ellipse);
+    }
+
+    private void OnShapeStrokeModeButtonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.HandleSetShapeFillMode(AnnotationShapeFillMode.Stroke);
+    }
+
+    private void OnShapeFillModeButtonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.HandleSetShapeFillMode(AnnotationShapeFillMode.Fill);
+    }
+
+    private void OnLineArrowButtonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.HandleSetLineKind(AnnotationLineKind.Arrow);
+    }
+
+    private void OnLineStraightButtonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.HandleSetLineKind(AnnotationLineKind.Line);
+    }
+
+    private void OnRegionBrushModeButtonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.HandleSetActiveRegionDrawMode(AnnotationRegionDrawMode.Brush);
+    }
+
+    private void OnRegionRectModeButtonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.HandleSetActiveRegionDrawMode(AnnotationRegionDrawMode.Rectangle);
+    }
+
+    private void OnEraserObjectModeButtonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.HandleSetEraserMode(AnnotationEraserMode.Object);
+    }
+}

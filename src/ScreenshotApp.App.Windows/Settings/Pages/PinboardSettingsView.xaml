@@ -1,0 +1,130 @@
+<UserControl x:Class="ScreenshotApp.App.Windows.Settings.Pages.PinboardSettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Foreground="#FFF1F5F9"
+             FontFamily="Segoe UI, Microsoft YaHei UI">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/ScreenshotApp.App.Windows;component/Settings/SettingsStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+
+  <StackPanel>
+    <!-- 桌面贴图状态卡片 -->
+    <Border Style="{StaticResource SettingsCardStyle}">
+      <StackPanel>
+        <TextBlock Text="桌面贴图状态" Style="{StaticResource SettingsCardTitleStyle}" />
+        <TextBlock Text="实时监控当前屏幕中的活贴图数量，并支持一键贴边收纳、展开或解除穿透。"
+                   Style="{StaticResource SettingsHintTextStyle}"
+                   Margin="0,4,0,12" />
+
+        <UniformGrid Columns="4" Margin="0,0,0,14">
+          <Border Background="{StaticResource SettingsSubCardBgBrush}"
+                  BorderBrush="{StaticResource SettingsCardBorderBrush}"
+                  BorderThickness="1" CornerRadius="6" Padding="10,9" Margin="0,0,8,0">
+            <StackPanel>
+              <TextBlock Text="存活贴图" Style="{StaticResource SettingsHintTextStyle}" />
+              <TextBlock x:Name="ActivePinCountText" Text="0" FontSize="20" FontWeight="SemiBold"
+                         Foreground="{StaticResource SettingsAccentBrush}" Margin="0,3,0,0" />
+            </StackPanel>
+          </Border>
+
+          <Border Background="{StaticResource SettingsSubCardBgBrush}"
+                  BorderBrush="{StaticResource SettingsCardBorderBrush}"
+                  BorderThickness="1" CornerRadius="6" Padding="10,9" Margin="0,0,8,0">
+            <StackPanel>
+              <TextBlock Text="已贴边收纳" Style="{StaticResource SettingsHintTextStyle}" />
+              <TextBlock x:Name="DockedPinCountText" Text="0" FontSize="20" FontWeight="SemiBold"
+                         Foreground="{StaticResource SettingsTextPrimaryBrush}" Margin="0,3,0,0" />
+            </StackPanel>
+          </Border>
+
+          <Border Background="{StaticResource SettingsSubCardBgBrush}"
+                  BorderBrush="{StaticResource SettingsCardBorderBrush}"
+                  BorderThickness="1" CornerRadius="6" Padding="10,9" Margin="0,0,8,0">
+            <StackPanel>
+              <TextBlock Text="穿透态" Style="{StaticResource SettingsHintTextStyle}" />
+              <TextBlock x:Name="ClickThroughPinCountText" Text="0" FontSize="20" FontWeight="SemiBold"
+                         Foreground="{StaticResource SettingsWarningBrush}" Margin="0,3,0,0" />
+            </StackPanel>
+          </Border>
+
+          <Border Background="{StaticResource SettingsSubCardBgBrush}"
+                  BorderBrush="{StaticResource SettingsCardBorderBrush}"
+                  BorderThickness="1" CornerRadius="6" Padding="10,9">
+            <StackPanel>
+              <TextBlock Text="已存快照" Style="{StaticResource SettingsHintTextStyle}" />
+              <TextBlock x:Name="SavedSnapshotPinCountText" Text="0" FontSize="20" FontWeight="SemiBold"
+                         Foreground="{StaticResource SettingsSuccessBrush}" Margin="0,3,0,0" />
+            </StackPanel>
+          </Border>
+        </UniformGrid>
+
+        <WrapPanel Orientation="Horizontal">
+          <Button x:Name="DockAllPinsButton"
+                  Content="全部贴边收纳"
+                  Style="{StaticResource SettingsSecondaryButtonStyle}"
+                  Margin="0,0,8,4"
+                  Click="OnDockAllPinsClick" />
+          <Button x:Name="UndockAllPinsButton"
+                  Content="全部展开贴边"
+                  Style="{StaticResource SettingsSecondaryButtonStyle}"
+                  Margin="0,0,8,4"
+                  Click="OnUndockAllPinsClick" />
+          <Button x:Name="DisableClickThroughButton"
+                  Content="解除全部穿透"
+                  Style="{StaticResource SettingsSecondaryButtonStyle}"
+                  Margin="0,0,0,4"
+                  Click="OnDisableClickThroughClick" />
+        </WrapPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- 工作台快照卡片 -->
+    <Border Style="{StaticResource SettingsCardStyle}">
+      <StackPanel>
+        <TextBlock Text="工作台快照" Style="{StaticResource SettingsCardTitleStyle}" Margin="0,0,0,10" />
+
+        <Grid Margin="0,0,0,14">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <StackPanel>
+            <TextBlock Text="退出时自动保存贴图，并在下次启动时自动恢复" Style="{StaticResource SettingsRowLabelStyle}" />
+            <TextBlock Text="隐私优先默认关闭 · 快照仅存本机应用数据目录，单次上限 24 张 / 64 MB。"
+                       Style="{StaticResource SettingsHintTextStyle}"
+                       Margin="0,3,14,0" />
+          </StackPanel>
+          <CheckBox x:Name="AutoSaveWorkspaceToggle"
+                    Grid.Column="1"
+                    Style="{StaticResource SettingsToggleSwitchStyle}"
+                    Checked="OnAutoSaveWorkspaceChanged"
+                    Unchecked="OnAutoSaveWorkspaceChanged" />
+        </Grid>
+
+        <Border Height="1" Background="{StaticResource SettingsDividerBrush}" Margin="0,0,0,12" />
+
+        <WrapPanel Orientation="Horizontal">
+          <Button x:Name="SaveWorkspaceButton"
+                  Content="保存当前快照"
+                  Style="{StaticResource SettingsPrimaryButtonStyle}"
+                  Margin="0,0,8,4"
+                  Click="OnSaveWorkspaceClick" />
+          <Button x:Name="RestoreWorkspaceButton"
+                  Content="恢复已存快照"
+                  Style="{StaticResource SettingsSecondaryButtonStyle}"
+                  Margin="0,0,8,4"
+                  Click="OnRestoreWorkspaceClick" />
+          <Button x:Name="ClearWorkspaceButton"
+                  Content="清空快照"
+                  Style="{StaticResource SettingsDangerButtonStyle}"
+                  Margin="0,0,0,4"
+                  Click="OnClearWorkspaceClick" />
+        </WrapPanel>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

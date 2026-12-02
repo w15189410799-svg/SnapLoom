@@ -1,0 +1,23 @@
+<Window x:Class="ScreenshotApp.App.Windows.Scrolling.ScrollRegionFrameWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Topmost="True"
+        Focusable="False"
+        IsHitTestVisible="False"
+        WindowStartupLocation="Manual"
+        UseLayoutRounding="False"
+        SnapsToDevicePixels="True"
+        FocusVisualStyle="{x:Null}">
+  <Border x:Name="OuterHighlightBorder"
+          Background="Transparent"
+          BorderBrush="#FF00A8FF"
+          RenderOptions.EdgeMode="Aliased"
+          SnapsToDevicePixels="True"
+          IsHitTestVisible="False" />
+</Window>

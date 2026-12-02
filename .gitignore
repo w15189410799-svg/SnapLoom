@@ -1,0 +1,44 @@
+## .NET / Visual Studio / Rider / VS Code
+bin/
+obj/
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.DotSettings.user
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+bld/
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+
+## Test Results & Coverage
+TestResults/
+coverage/
+*.trx
+*.coverage
+*.coveragexml
+
+## NuGet & Build Artifacts
+*.nupkg
+*.snupkg
+project.lock.json
+project.fragment.lock.json
+artifacts/
+publish/
+
+## Local Spikes / Temp Outputs
+spikes/
+*.log
+*.tmp
+.DS_Store
+Thumbs.db

@@ -1,0 +1,562 @@
+<Window x:Class="ScreenshotApp.App.Windows.Pinning.PinWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        AllowsTransparency="False"
+        ShowInTaskbar="False"
+        Topmost="True"
+        WindowStartupLocation="Manual"
+        Background="#FF12161C"
+        UseLayoutRounding="False"
+        SnapsToDevicePixels="True"
+        Cursor="SizeAll"
+        FocusVisualStyle="{x:Null}">
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/ScreenshotApp.App.Windows;component/Resources/VectorIcons.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+
+      <Style x:Key="PinHoverCloseButtonStyle" TargetType="Button">
+        <Setter Property="Width" Value="22" />
+        <Setter Property="Height" Value="22" />
+        <Setter Property="Background" Value="#CC12161C" />
+        <Setter Property="Foreground" Value="#FFF1F5F9" />
+        <Setter Property="BorderBrush" Value="#55FFFFFF" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="ToolTipService.InitialShowDelay" Value="220" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="CloseBadgeBorder"
+                      Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}"
+                      CornerRadius="11">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+          <Trigger Property="IsMouseOver" Value="True">
+            <Setter Property="Background" Value="#E8EF4444" />
+            <Setter Property="BorderBrush" Value="#FFFCA5A5" />
+            <Setter Property="Foreground" Value="#FFFFFFFF" />
+          </Trigger>
+          <Trigger Property="IsPressed" Value="True">
+            <Setter Property="Background" Value="#FFDC2626" />
+            <Setter Property="BorderBrush" Value="#FFFCA5A5" />
+            <Setter Property="Foreground" Value="#FFFFFFFF" />
+          </Trigger>
+        </Style.Triggers>
+      </Style>
+
+      <Style x:Key="PinContextMenuStyle" TargetType="ContextMenu">
+        <Setter Property="Background" Value="#F4181C22" />
+        <Setter Property="BorderBrush" Value="#4AFFFFFF" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="4" />
+        <Setter Property="HasDropShadow" Value="True" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="ContextMenu">
+              <Border Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}"
+                      CornerRadius="7"
+                      Padding="{TemplateBinding Padding}">
+                <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+              </Border>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <Style x:Key="PinMenuItemStyle" TargetType="MenuItem">
+        <Setter Property="Foreground" Value="#FFF1F5F9" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Padding" Value="8,6" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="MenuItem">
+              <Border x:Name="ItemBorder"
+                      Background="{TemplateBinding Background}"
+                      CornerRadius="4"
+                      Padding="{TemplateBinding Padding}"
+                      MinWidth="172">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="22" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <ContentPresenter Grid.Column="0"
+                                    ContentSource="Icon"
+                                    HorizontalAlignment="Left"
+                                    VerticalAlignment="Center" />
+                  <ContentPresenter Grid.Column="1"
+                                    ContentSource="Header"
+                                    RecognizesAccessKey="True"
+                                    VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2"
+                             Text="{TemplateBinding InputGestureText}"
+                             Foreground="#FF94A3B8"
+                             FontSize="11"
+                             Margin="14,0,0,0"
+                             VerticalAlignment="Center" />
+                </Grid>
+              </Border>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+          <Trigger Property="IsHighlighted" Value="True">
+            <Setter Property="Background" Value="#2EFFFFFF" />
+          </Trigger>
+          <Trigger Property="IsEnabled" Value="False">
+            <Setter Property="Opacity" Value="0.4" />
+          </Trigger>
+        </Style.Triggers>
+      </Style>
+
+      <Style x:Key="PinSubMenuItemStyle" TargetType="MenuItem" BasedOn="{StaticResource PinMenuItemStyle}">
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="MenuItem">
+              <Border x:Name="ItemBorder"
+                      Background="{TemplateBinding Background}"
+                      CornerRadius="4"
+                      Padding="{TemplateBinding Padding}"
+                      MinWidth="172">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="22" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="14" />
+                  </Grid.ColumnDefinitions>
+                  <ContentPresenter Grid.Column="0"
+                                    ContentSource="Icon"
+                                    HorizontalAlignment="Left"
+                                    VerticalAlignment="Center" />
+                  <ContentPresenter Grid.Column="1"
+                                    ContentSource="Header"
+                                    RecognizesAccessKey="True"
+                                    VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2"
+                             Text="{TemplateBinding InputGestureText}"
+                             Foreground="#FF94A3B8"
+                             FontSize="11"
+                             Margin="14,0,4,0"
+                             VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="3"
+                             Text="▸"
+                             Foreground="#FF94A3B8"
+                             FontSize="10"
+                             HorizontalAlignment="Right"
+                             VerticalAlignment="Center" />
+                  <Popup x:Name="PART_Popup"
+                         Placement="Right"
+                         HorizontalOffset="2"
+                         VerticalOffset="-4"
+                         IsOpen="{TemplateBinding IsSubmenuOpen}"
+                         AllowsTransparency="True"
+                         Focusable="False"
+                         PopupAnimation="Fade">
+                    <Border Background="#F4181C22"
+                            BorderBrush="#4AFFFFFF"
+                            BorderThickness="1"
+                            CornerRadius="7"
+                            Padding="4">
+                      <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                    </Border>
+                  </Popup>
+                </Grid>
+              </Border>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+          <Trigger Property="IsHighlighted" Value="True">
+            <Setter Property="Background" Value="#2EFFFFFF" />
+          </Trigger>
+          <Trigger Property="IsSubmenuOpen" Value="True">
+            <Setter Property="Background" Value="#2EFFFFFF" />
+          </Trigger>
+          <Trigger Property="IsEnabled" Value="False">
+            <Setter Property="Opacity" Value="0.4" />
+          </Trigger>
+        </Style.Triggers>
+      </Style>
+
+      <Style x:Key="PinCheckableMenuItemStyle" TargetType="MenuItem" BasedOn="{StaticResource PinMenuItemStyle}">
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="MenuItem">
+              <Border x:Name="ItemBorder"
+                      Background="{TemplateBinding Background}"
+                      CornerRadius="4"
+                      Padding="{TemplateBinding Padding}"
+                      MinWidth="112">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="20" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <Path x:Name="CheckMark"
+                        Grid.Column="0"
+                        Data="{StaticResource IconCheckmarkGeometry}"
+                        Stroke="#FF38BDF8"
+                        StrokeThickness="1.8"
+                        StrokeStartLineCap="Round"
+                        StrokeEndLineCap="Round"
+                        StrokeLineJoin="Round"
+                        Width="16"
+                        Height="16"
+                        Visibility="Collapsed"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center" />
+                  <ContentPresenter Grid.Column="1"
+                                    ContentSource="Header"
+                                    RecognizesAccessKey="True"
+                                    VerticalAlignment="Center" />
+                </Grid>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                  <Setter TargetName="CheckMark" Property="Visibility" Value="Visible" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <Style x:Key="PinDangerMenuItemStyle" TargetType="MenuItem" BasedOn="{StaticResource PinMenuItemStyle}">
+        <Setter Property="Foreground" Value="#FFFCA5A5" />
+        <Style.Triggers>
+          <Trigger Property="IsHighlighted" Value="True">
+            <Setter Property="Background" Value="#38EF4444" />
+            <Setter Property="Foreground" Value="#FFFFFFFF" />
+          </Trigger>
+        </Style.Triggers>
+      </Style>
+
+      <Style x:Key="PinMenuSeparatorStyle" TargetType="Separator">
+        <Setter Property="Height" Value="1" />
+        <Setter Property="Margin" Value="6,4" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Separator">
+              <Border Height="1" Background="#24FFFFFF" />
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+    </ResourceDictionary>
+  </Window.Resources>
+
+  <Window.ContextMenu>
+    <ContextMenu x:Name="PinContextMenu"
+                 Style="{StaticResource PinContextMenuStyle}"
+                 Opened="OnPinContextMenuOpened"
+                 Closed="OnPinContextMenuClosed">
+      <MenuItem x:Name="CopyMenuItem"
+                Header="复制图像"
+                InputGestureText="Ctrl+C"
+                Style="{StaticResource PinMenuItemStyle}"
+                Click="OnCopyMenuItemClick">
+        <MenuItem.Icon>
+          <Path Data="{StaticResource IconCopyClipboardGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </MenuItem.Icon>
+      </MenuItem>
+      <MenuItem x:Name="SaveMenuItem"
+                Header="保存为 PNG..."
+                InputGestureText="Ctrl+S"
+                Style="{StaticResource PinMenuItemStyle}"
+                Click="OnSaveMenuItemClick">
+        <MenuItem.Icon>
+          <Path Data="{StaticResource IconSaveGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </MenuItem.Icon>
+      </MenuItem>
+      <MenuItem x:Name="AnnotateMenuItem"
+                Header="标注 / 脱敏"
+                InputGestureText="E"
+                Style="{StaticResource PinMenuItemStyle}"
+                Click="OnAnnotateMenuItemClick">
+        <MenuItem.Icon>
+          <Path Data="{StaticResource IconPenGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </MenuItem.Icon>
+      </MenuItem>
+      <MenuItem x:Name="RulerMenuItem"
+                Header="像素测距 / 取色"
+                InputGestureText="M"
+                Style="{StaticResource PinMenuItemStyle}"
+                Click="OnRulerMenuItemClick">
+        <MenuItem.Icon>
+          <Path Data="{StaticResource IconPixelRulerGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </MenuItem.Icon>
+      </MenuItem>
+      <MenuItem x:Name="ExtractTextMenuItem"
+                Header="提取文字"
+                InputGestureText="O"
+                Style="{StaticResource PinMenuItemStyle}"
+                Click="OnExtractTextMenuItemClick">
+        <MenuItem.Icon>
+          <Path Data="{StaticResource IconExtractTextGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </MenuItem.Icon>
+      </MenuItem>
+      <MenuItem x:Name="PushToQueueMenuItem"
+                Header="加入连拍队列"
+                InputGestureText="Space"
+                Style="{StaticResource PinMenuItemStyle}"
+                Click="OnPushToQueueMenuItemClick">
+        <MenuItem.Icon>
+          <Path Data="{StaticResource IconEnqueueGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </MenuItem.Icon>
+      </MenuItem>
+      <MenuItem x:Name="ComparePinsMenuItem"
+                Header="对比其他贴图"
+                InputGestureText="D"
+                Style="{StaticResource PinMenuItemStyle}"
+                Click="OnComparePinsMenuItemClick">
+        <MenuItem.Icon>
+          <Path Data="{StaticResource IconComparePinsGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </MenuItem.Icon>
+      </MenuItem>
+      <MenuItem x:Name="ComparePinsSubMenuItem"
+                Header="对比其他贴图"
+                InputGestureText="D"
+                Visibility="Collapsed"
+                Style="{StaticResource PinSubMenuItemStyle}">
+        <MenuItem.Icon>
+          <Path Data="{StaticResource IconComparePinsGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </MenuItem.Icon>
+      </MenuItem>
+      <Separator Style="{StaticResource PinMenuSeparatorStyle}" />
+      <MenuItem x:Name="OpacitySubMenuItem"
+                Header="透明度"
+                InputGestureText="Ctrl+滚轮"
+                Style="{StaticResource PinSubMenuItemStyle}">
+        <MenuItem.Icon>
+          <Path Data="{StaticResource IconOpacityGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </MenuItem.Icon>
+        <MenuItem x:Name="Opacity100MenuItem" Header="100%" Tag="1.0" Style="{StaticResource PinCheckableMenuItemStyle}" Click="OnOpacityPresetMenuItemClick" />
+        <MenuItem x:Name="Opacity80MenuItem" Header="80%" Tag="0.8" Style="{StaticResource PinCheckableMenuItemStyle}" Click="OnOpacityPresetMenuItemClick" />
+        <MenuItem x:Name="Opacity60MenuItem" Header="60%" Tag="0.6" Style="{StaticResource PinCheckableMenuItemStyle}" Click="OnOpacityPresetMenuItemClick" />
+        <MenuItem x:Name="Opacity40MenuItem" Header="40%" Tag="0.4" Style="{StaticResource PinCheckableMenuItemStyle}" Click="OnOpacityPresetMenuItemClick" />
+        <MenuItem x:Name="Opacity20MenuItem" Header="20%" Tag="0.2" Style="{StaticResource PinCheckableMenuItemStyle}" Click="OnOpacityPresetMenuItemClick" />
+      </MenuItem>
+      <MenuItem x:Name="ClickThroughMenuItem"
+                Header="鼠标穿透"
+                InputGestureText="T"
+                Style="{StaticResource PinMenuItemStyle}"
+                Click="OnClickThroughMenuItemClick">
+        <MenuItem.Icon>
+          <Path Data="{StaticResource IconClickThroughGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </MenuItem.Icon>
+      </MenuItem>
+      <MenuItem x:Name="ToggleThumbnailMenuItem"
+                Header="折叠为缩略图"
+                InputGestureText="双击"
+                Style="{StaticResource PinMenuItemStyle}"
+                Click="OnToggleThumbnailMenuItemClick">
+        <MenuItem.Icon>
+          <Path Data="{StaticResource IconCollapseThumbnailGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </MenuItem.Icon>
+      </MenuItem>
+      <MenuItem x:Name="UndockFromEdgeMenuItem"
+                Header="展开贴图"
+                Visibility="Collapsed"
+                Style="{StaticResource PinMenuItemStyle}"
+                Click="OnUndockFromEdgeMenuItemClick">
+        <MenuItem.Icon>
+          <Path Data="{StaticResource IconUndockGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </MenuItem.Icon>
+      </MenuItem>
+      <MenuItem x:Name="DockLeftMenuItem"
+                Header="贴边收纳（左）"
+                Style="{StaticResource PinMenuItemStyle}"
+                Click="OnDockLeftMenuItemClick">
+        <MenuItem.Icon>
+          <Path Data="{StaticResource IconDockLeftGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </MenuItem.Icon>
+      </MenuItem>
+      <MenuItem x:Name="DockRightMenuItem"
+                Header="贴边收纳（右）"
+                Style="{StaticResource PinMenuItemStyle}"
+                Click="OnDockRightMenuItemClick">
+        <MenuItem.Icon>
+          <Path Data="{StaticResource IconDockRightGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </MenuItem.Icon>
+      </MenuItem>
+      <Separator Style="{StaticResource PinMenuSeparatorStyle}" />
+      <MenuItem x:Name="Rotate90MenuItem"
+                Header="顺时针旋转 90°"
+                InputGestureText="R"
+                Style="{StaticResource PinMenuItemStyle}"
+                Click="OnRotate90MenuItemClick">
+        <MenuItem.Icon>
+          <Path Data="{StaticResource IconRotate90Geometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </MenuItem.Icon>
+      </MenuItem>
+      <MenuItem x:Name="FlipHorizontalMenuItem"
+                Header="水平翻转"
+                InputGestureText="H"
+                Style="{StaticResource PinMenuItemStyle}"
+                Click="OnFlipHorizontalMenuItemClick">
+        <MenuItem.Icon>
+          <Path Data="{StaticResource IconFlipHorizontalGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </MenuItem.Icon>
+      </MenuItem>
+      <MenuItem x:Name="ResetZoomMenuItem"
+                Header="恢复 100% 原始大小"
+                InputGestureText="Ctrl+0"
+                Style="{StaticResource PinMenuItemStyle}"
+                Click="OnResetZoomMenuItemClick">
+        <MenuItem.Icon>
+          <Path Data="{StaticResource IconResetZoomGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </MenuItem.Icon>
+      </MenuItem>
+      <Separator Style="{StaticResource PinMenuSeparatorStyle}" />
+      <MenuItem x:Name="CloseCurrentMenuItem"
+                Header="关闭当前贴图"
+                InputGestureText="中键 / Esc"
+                Style="{StaticResource PinMenuItemStyle}"
+                Click="OnCloseCurrentMenuItemClick">
+        <MenuItem.Icon>
+          <Path Data="{StaticResource IconCancelGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </MenuItem.Icon>
+      </MenuItem>
+      <MenuItem x:Name="CloseAllMenuItem"
+                Header="关闭全部贴图"
+                Style="{StaticResource PinDangerMenuItemStyle}"
+                Click="OnCloseAllMenuItemClick">
+        <MenuItem.Icon>
+          <Path Data="{StaticResource IconCloseAllGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </MenuItem.Icon>
+      </MenuItem>
+    </ContextMenu>
+  </Window.ContextMenu>
+
+  <Border x:Name="FrameBorder"
+          BorderBrush="#FF00A8FF"
+          BorderThickness="1"
+          Background="#FF12161C"
+          SnapsToDevicePixels="True">
+    <Grid ClipToBounds="True">
+      <Image x:Name="PinImage"
+             Stretch="Fill"
+             RenderOptions.BitmapScalingMode="NearestNeighbor"
+             SnapsToDevicePixels="True" />
+      <Grid x:Name="AnnotationEditHost"
+            Visibility="Collapsed" />
+      <Grid x:Name="RulerOverlayHost"
+            Visibility="Collapsed"
+            IsHitTestVisible="False" />
+      <Border x:Name="ComparePromptBanner"
+              Visibility="Collapsed"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Bottom"
+              Margin="6"
+              Padding="6,3"
+              CornerRadius="12"
+              Background="#EB111827"
+              BorderBrush="#AA38BDF8"
+              BorderThickness="1">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Button x:Name="ComparePromptActionButton"
+                  Content="与重叠贴图对比 (D)"
+                  Foreground="#FFE0F2FE"
+                  Background="Transparent"
+                  BorderThickness="0"
+                  Padding="4,1"
+                  FontFamily="Segoe UI, Microsoft YaHei UI"
+                  FontSize="11"
+                  FontWeight="SemiBold"
+                  Cursor="Hand"
+                  Focusable="False"
+                  Click="OnComparePromptActionButtonClick" />
+          <Button x:Name="ComparePromptDismissButton"
+                  Content="×"
+                  Foreground="#FF94A3B8"
+                  Background="Transparent"
+                  BorderThickness="0"
+                  Padding="5,0,2,0"
+                  FontSize="12"
+                  FontWeight="Bold"
+                  Cursor="Hand"
+                  Focusable="False"
+                  ToolTip="忽略"
+                  Click="OnComparePromptDismissButtonClick" />
+        </StackPanel>
+      </Border>
+      <Border x:Name="ZoomBadge"
+              Visibility="Collapsed"
+              HorizontalAlignment="Left"
+              VerticalAlignment="Bottom"
+              Margin="6"
+              Padding="6,2"
+              CornerRadius="3"
+              Background="#CC12161C"
+              BorderBrush="#55FFFFFF"
+              BorderThickness="1"
+              IsHitTestVisible="False">
+        <TextBlock x:Name="ZoomBadgeText"
+                   Foreground="White"
+                   FontFamily="Consolas, Segoe UI, Microsoft YaHei UI"
+                   FontSize="11"
+                   FontWeight="SemiBold"
+                   TextTrimming="CharacterEllipsis" />
+      </Border>
+      <Button x:Name="HoverCloseButton"
+              Visibility="Collapsed"
+              HorizontalAlignment="Right"
+              VerticalAlignment="Top"
+              Margin="5"
+              ToolTip="关闭贴图 (中键 / Esc)"
+              Style="{StaticResource PinHoverCloseButtonStyle}"
+              Click="OnHoverCloseButtonClick">
+        <Viewbox Width="10" Height="10" Stretch="Uniform" IsHitTestVisible="False">
+          <Path Data="{StaticResource IconCancelGeometry}"
+                Style="{StaticResource VectorStrokeIcon16Style}"
+                StrokeThickness="2" />
+        </Viewbox>
+      </Button>
+      <Border x:Name="EdgeTabRoot"
+              Visibility="Collapsed"
+              Background="#FF142233"
+              Cursor="Hand"
+              ToolTip="点击展开贴图 · 拖离取消贴边 · 右键菜单"
+              ToolTipService.InitialShowDelay="240"
+              SnapsToDevicePixels="True">
+        <Grid>
+          <Border x:Name="EdgeTabAccentBar"
+                  Width="3"
+                  HorizontalAlignment="Right"
+                  Background="#FF38BDF8"
+                  IsHitTestVisible="False" />
+          <Path x:Name="EdgeTabChevron"
+                Width="8"
+                Height="12"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Stretch="Uniform"
+                Stroke="#FFE0F2FE"
+                StrokeThickness="1.8"
+                StrokeStartLineCap="Round"
+                StrokeEndLineCap="Round"
+                StrokeLineJoin="Round"
+                IsHitTestVisible="False" />
+        </Grid>
+      </Border>
+    </Grid>
+  </Border>
+</Window>

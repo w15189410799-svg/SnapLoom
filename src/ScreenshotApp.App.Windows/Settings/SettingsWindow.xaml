@@ -1,0 +1,145 @@
+<Window x:Class="ScreenshotApp.App.Windows.Settings.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SnapLoom 设置"
+        Width="780"
+        Height="560"
+        MinWidth="700"
+        MinHeight="480"
+        ShowInTaskbar="True"
+        WindowStartupLocation="CenterScreen"
+        AllowsTransparency="False"
+        Background="#FF12161C"
+        Foreground="#FFF1F5F9"
+        FontFamily="Segoe UI, Microsoft YaHei UI"
+        SnapsToDevicePixels="True"
+        UseLayoutRounding="True"
+        PreviewKeyDown="OnWindowPreviewKeyDown">
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/ScreenshotApp.App.Windows;component/Resources/VectorIcons.xaml" />
+        <ResourceDictionary Source="/ScreenshotApp.App.Windows;component/Settings/SettingsStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Window.Resources>
+
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="184" />
+      <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
+
+    <!-- 左侧固定宽度导航栏 -->
+    <Border Grid.Column="0"
+            Background="{StaticResource SettingsSidebarBgBrush}"
+            BorderBrush="{StaticResource SettingsDividerBrush}"
+            BorderThickness="0,0,1,0">
+      <DockPanel LastChildFill="True">
+        <StackPanel DockPanel.Dock="Top" Margin="16,18,14,14">
+          <TextBlock x:Name="SidebarBrandText"
+                     Text="SnapLoom"
+                     FontSize="15"
+                     FontWeight="Bold"
+                     Foreground="{StaticResource SettingsTextPrimaryBrush}" />
+          <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+            <Border Background="{StaticResource SettingsAccentSoftBrush}"
+                    BorderBrush="#4000A8FF"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="7,2">
+              <TextBlock x:Name="VersionBadgeText"
+                         Text="v1.5.0"
+                         FontSize="11"
+                         FontWeight="SemiBold"
+                         Foreground="{StaticResource SettingsAccentBrush}" />
+            </Border>
+          </StackPanel>
+        </StackPanel>
+
+        <Border DockPanel.Dock="Bottom" Padding="14,10" BorderBrush="{StaticResource SettingsDividerBrush}" BorderThickness="0,1,0,0">
+          <TextBlock Text="Esc 关闭 · 更改即生效"
+                     FontSize="11"
+                     Foreground="{StaticResource SettingsTextMutedBrush}" />
+        </Border>
+
+        <StackPanel x:Name="NavigationStack" Margin="0,4,0,0">
+          <RadioButton x:Name="NavGeneralButton" GroupName="SettingsNav"
+                       Style="{StaticResource SettingsNavRadioStyle}" Checked="OnNavigationChecked">
+            <StackPanel Orientation="Horizontal">
+              <Path Style="{StaticResource VectorStrokeIcon16Style}" Data="{StaticResource IconSettingsSlidersGeometry}" Margin="0,0,9,0" />
+              <TextBlock Text="常规与热键" VerticalAlignment="Center" />
+            </StackPanel>
+          </RadioButton>
+
+          <RadioButton x:Name="NavCaptureButton" GroupName="SettingsNav"
+                       Style="{StaticResource SettingsNavRadioStyle}" Checked="OnNavigationChecked">
+            <StackPanel Orientation="Horizontal">
+              <Path Style="{StaticResource VectorStrokeIcon16Style}" Data="{StaticResource IconScrollingCaptureGeometry}" Margin="0,0,9,0" />
+              <TextBlock Text="连拍与长截图" VerticalAlignment="Center" />
+            </StackPanel>
+          </RadioButton>
+
+          <RadioButton x:Name="NavPinboardButton" GroupName="SettingsNav"
+                       Style="{StaticResource SettingsNavRadioStyle}" Checked="OnNavigationChecked">
+            <StackPanel Orientation="Horizontal">
+              <Path Style="{StaticResource VectorStrokeIcon16Style}" Data="{StaticResource IconPinGeometry}" Margin="0,0,9,0" />
+              <TextBlock Text="活贴图工作台" VerticalAlignment="Center" />
+            </StackPanel>
+          </RadioButton>
+
+          <RadioButton x:Name="NavPrivacyButton" GroupName="SettingsNav"
+                       Style="{StaticResource SettingsNavRadioStyle}" Checked="OnNavigationChecked">
+            <StackPanel Orientation="Horizontal">
+              <Path Style="{StaticResource VectorStrokeIcon16Style}" Data="{StaticResource IconSmartRedactGeometry}" Margin="0,0,9,0" />
+              <TextBlock Text="智能脱敏隐私" VerticalAlignment="Center" />
+            </StackPanel>
+          </RadioButton>
+
+          <RadioButton x:Name="NavOcrButton" GroupName="SettingsNav"
+                       Style="{StaticResource SettingsNavRadioStyle}" Checked="OnNavigationChecked">
+            <StackPanel Orientation="Horizontal">
+              <Path Style="{StaticResource VectorStrokeIcon16Style}" Data="{StaticResource IconExtractTextGeometry}" Margin="0,0,9,0" />
+              <TextBlock Text="离线 OCR 引擎" VerticalAlignment="Center" />
+            </StackPanel>
+          </RadioButton>
+
+          <RadioButton x:Name="NavAboutButton" GroupName="SettingsNav"
+                       Style="{StaticResource SettingsNavRadioStyle}" Checked="OnNavigationChecked">
+            <StackPanel Orientation="Horizontal">
+              <Path Style="{StaticResource VectorStrokeIcon16Style}" Data="{StaticResource IconInfoCircleGeometry}" Margin="0,0,9,0" />
+              <TextBlock Text="关于与开源" VerticalAlignment="Center" />
+            </StackPanel>
+          </RadioButton>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- 右侧内容区域 -->
+    <DockPanel Grid.Column="1" LastChildFill="True">
+      <Border DockPanel.Dock="Top"
+              Padding="24,18,24,12"
+              BorderBrush="{StaticResource SettingsDividerBrush}"
+              BorderThickness="0,0,0,1">
+        <StackPanel>
+          <TextBlock x:Name="PageTitleText"
+                     Text="常规与热键"
+                     FontSize="18"
+                     FontWeight="SemiBold"
+                     Foreground="{StaticResource SettingsTextPrimaryBrush}" />
+          <TextBlock x:Name="PageSubtitleText"
+                     Text="配置全局截屏热键、启动项权限与低内存覆盖层回收策略。"
+                     Style="{StaticResource SettingsHintTextStyle}"
+                     Margin="0,4,0,0" />
+        </StackPanel>
+      </Border>
+
+      <ScrollViewer x:Name="PageScrollViewer"
+                    VerticalScrollBarVisibility="Auto"
+                    HorizontalScrollBarVisibility="Disabled"
+                    Padding="24,16,24,16">
+        <ContentControl x:Name="PageContentHost" Focusable="False" />
+      </ScrollViewer>
+    </DockPanel>
+  </Grid>
+</Window>

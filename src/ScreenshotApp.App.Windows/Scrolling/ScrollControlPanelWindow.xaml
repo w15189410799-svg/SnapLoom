@@ -1,0 +1,310 @@
+<Window x:Class="ScreenshotApp.App.Windows.Scrolling.ScrollControlPanelWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Topmost="True"
+        Focusable="False"
+        SizeToContent="WidthAndHeight"
+        WindowStartupLocation="Manual"
+        SnapsToDevicePixels="True"
+        UseLayoutRounding="True"
+        FocusVisualStyle="{x:Null}">
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/ScreenshotApp.App.Windows;component/Resources/VectorIcons.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+
+      <Style x:Key="ScrollIconActionButtonStyle" TargetType="Button">
+        <Setter Property="Foreground" Value="#FFF1F5F9" />
+        <Setter Property="Background" Value="#18FFFFFF" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Width" Value="30" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Margin" Value="2,0" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="ToolTipService.InitialShowDelay" Value="220" />
+        <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="BtnBorder"
+                      Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}"
+                      CornerRadius="5"
+                      Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#32FFFFFF" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#48FFFFFF" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                  <Setter Property="Opacity" Value="0.35" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <Style x:Key="ScrollAutoActiveButtonStyle" TargetType="Button" BasedOn="{StaticResource ScrollIconActionButtonStyle}">
+        <Setter Property="Background" Value="#4414B8A6" />
+        <Setter Property="BorderBrush" Value="#AA2DD4BF" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="#FF99F6E4" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="BtnBorder"
+                      Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}"
+                      CornerRadius="5">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#6014B8A6" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <Style x:Key="ScrollSpeedPresetButtonStyle" TargetType="Button" BasedOn="{StaticResource ScrollIconActionButtonStyle}">
+        <Setter Property="Width" Value="26" />
+        <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI" />
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Background" Value="#22FFFFFF" />
+        <Setter Property="BorderBrush" Value="#2EFFFFFF" />
+        <Setter Property="BorderThickness" Value="1" />
+      </Style>
+
+      <Style x:Key="ScrollEnqueueButtonStyle" TargetType="Button" BasedOn="{StaticResource ScrollIconActionButtonStyle}">
+        <Setter Property="Background" Value="#FF0D9488" />
+        <Setter Property="Foreground" Value="#FFFFFFFF" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="BtnBorder" Background="{TemplateBinding Background}" CornerRadius="5">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#FF14B8A6" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#FF0F766E" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <Style x:Key="ScrollPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource ScrollIconActionButtonStyle}">
+        <Setter Property="Background" Value="#FF0095E8" />
+        <Setter Property="Foreground" Value="#FFFFFFFF" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="BtnBorder" Background="{TemplateBinding Background}" CornerRadius="5">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#FF1AA7F5" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#FF007BC2" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <Style x:Key="ScrollCancelButtonStyle" TargetType="Button" BasedOn="{StaticResource ScrollIconActionButtonStyle}">
+        <Setter Property="Foreground" Value="#FFFCA5A5" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="BtnBorder" Background="{TemplateBinding Background}" CornerRadius="5">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#48EF4444" />
+                  <Setter Property="Foreground" Value="#FFFFFFFF" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#6AEF4444" />
+                  <Setter Property="Foreground" Value="#FFFFFFFF" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+    </ResourceDictionary>
+  </Window.Resources>
+
+  <Border x:Name="PanelRootBorder"
+          Width="276"
+          Background="#F214181F"
+          BorderBrush="#42FFFFFF"
+          BorderThickness="1"
+          CornerRadius="10"
+          Padding="10,8"
+          Margin="4">
+    <StackPanel Orientation="Vertical">
+      <!-- 非激活拖拽标题栏：状态点 + 状态文本 + 实时累计尺寸与帧数 -->
+      <Grid x:Name="PanelHeaderBar"
+            Background="Transparent"
+            Cursor="SizeAll"
+            Margin="0,0,0,4"
+            MouseLeftButtonDown="OnHeaderMouseLeftButtonDown"
+            MouseMove="OnHeaderMouseMove"
+            MouseLeftButtonUp="OnHeaderMouseLeftButtonUp"
+            LostMouseCapture="OnHeaderLostMouseCapture">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Border x:Name="StatusIndicatorDot"
+                  Width="8"
+                  Height="8"
+                  CornerRadius="4"
+                  Background="#FF00A8FF"
+                  Margin="1,0,6,0" />
+          <TextBlock x:Name="StatusTitleText"
+                     Text="手动滚动中"
+                     Foreground="#FFF8FAFC"
+                     FontFamily="Segoe UI, Microsoft YaHei UI"
+                     FontSize="12"
+                     FontWeight="SemiBold"
+                     VerticalAlignment="Center" />
+        </StackPanel>
+
+        <TextBlock x:Name="MetricsText"
+                   Grid.Column="1"
+                   Text="0 × 0 · 0 帧"
+                   Foreground="#FF94A3B8"
+                   FontFamily="Consolas, Segoe UI"
+                   FontSize="10.5"
+                   VerticalAlignment="Center" />
+      </Grid>
+
+      <TextBlock x:Name="StatusHintText"
+                 Text="直接滚轮 / 拖滚动条，或点下方自动滚动"
+                 Foreground="#FF94A3B8"
+                 FontFamily="Segoe UI, Microsoft YaHei UI"
+                 FontSize="10.5"
+                 LineHeight="15"
+                 TextWrapping="Wrap"
+                 Margin="0,0,0,7" />
+
+      <!-- 实时尾部缩略预览区 -->
+      <Border x:Name="PreviewContainerBorder"
+              Height="178"
+              Background="#28000000"
+              BorderBrush="#1EFFFFFF"
+              BorderThickness="1"
+              CornerRadius="7"
+              ClipToBounds="True"
+              Margin="0,0,0,8">
+        <Grid>
+          <Image x:Name="PreviewImage"
+                 Stretch="Uniform"
+                 HorizontalAlignment="Center"
+                 VerticalAlignment="Bottom"
+                 RenderOptions.BitmapScalingMode="HighQuality"
+                 SnapsToDevicePixels="True" />
+          <Border HorizontalAlignment="Right"
+                  VerticalAlignment="Top"
+                  Margin="5"
+                  Padding="5,1"
+                  CornerRadius="3"
+                  Background="#B00F172A"
+                  IsHitTestVisible="False">
+            <TextBlock Text="尾部预览"
+                       Foreground="#FFCBD5E1"
+                       FontFamily="Segoe UI, Microsoft YaHei UI"
+                       FontSize="9.5" />
+          </Border>
+        </Grid>
+      </Border>
+
+      <!-- 紧凑矢量图标出口行：自动滚动/暂停 + 速度档位 | 入队 / 贴图 / 保存 / 复制 | 取消 -->
+      <StackPanel x:Name="ActionButtonsRow" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Button x:Name="AutoScrollToggleButton"
+                ToolTip="开始自动滚动"
+                Style="{StaticResource ScrollIconActionButtonStyle}"
+                Click="OnAutoScrollToggleClick">
+          <Path x:Name="AutoScrollIconPath"
+                Data="{StaticResource IconScrollAutoPlayGeometry}"
+                Style="{StaticResource VectorStrokeIcon16Style}" />
+        </Button>
+
+        <Button x:Name="SpeedPresetButton"
+                Content="标"
+                ToolTip="自动滚动速度：标准（默认，适合通用网页 / 微信 / 飞书聊天窗口）· 点击切快速"
+                Style="{StaticResource ScrollSpeedPresetButtonStyle}"
+                Click="OnSpeedPresetClick" />
+
+        <Border Width="1" Height="16" Margin="3,0" Background="#2EFFFFFF" />
+
+        <Button x:Name="EnqueueButton"
+                ToolTip="完成并加入连拍队列"
+                Style="{StaticResource ScrollEnqueueButtonStyle}"
+                Click="OnEnqueueClick">
+          <Path Data="{StaticResource IconEnqueueGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </Button>
+        <Button x:Name="PinButton"
+                ToolTip="完成并贴图到桌面"
+                Style="{StaticResource ScrollIconActionButtonStyle}"
+                Click="OnPinClick">
+          <Path Data="{StaticResource IconPinGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </Button>
+        <Button x:Name="SaveButton"
+                ToolTip="完成并保存为 PNG"
+                Style="{StaticResource ScrollIconActionButtonStyle}"
+                Click="OnSaveClick">
+          <Path Data="{StaticResource IconSaveGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </Button>
+        <Button x:Name="CopyButton"
+                ToolTip="完成并复制到剪贴板"
+                Style="{StaticResource ScrollPrimaryButtonStyle}"
+                Click="OnCopyClick">
+          <Path Data="{StaticResource IconCopyClipboardBoardGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </Button>
+
+        <Border Width="1" Height="16" Margin="4,0" Background="#2EFFFFFF" />
+
+        <Button x:Name="CancelButton"
+                ToolTip="取消长截图"
+                Style="{StaticResource ScrollCancelButtonStyle}"
+                Click="OnCancelClick">
+          <Path Data="{StaticResource IconCancelGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </Button>
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</Window>

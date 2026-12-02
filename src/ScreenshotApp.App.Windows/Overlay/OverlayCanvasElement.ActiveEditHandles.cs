@@ -1,0 +1,167 @@
+using System.Windows;
+using System.Windows.Media;
+using ScreenshotApp.Core.Annotations;
+using ScreenshotApp.Platform.Abstractions.Models;
+using ScreenshotApp.Platform.Abstractions.Primitives;
+
+namespace ScreenshotApp.App.Windows.Overlay;
+
+/// <summary>
+/// 活跃矢量标注与单点定位线条的控制锚点、虚线边界框可视化渲染（partial class）。
+/// 在选区亮框之后无裁切绘制，确保紧贴选区边缘的圆形控制锚点完整清晰且在深/浅底图均具高对比度。
+/// </summary>
+public sealed partial class OverlayCanvasElement
+{
+    private static readonly SolidColorBrush ActiveHandleOuterHaloBrush = CreateFrozenBrush(Color.FromArgb(195, 15, 23, 42));
+    private static readonly SolidColorBrush ActiveHandleAccentBrush = CreateFrozenBrush(Color.FromRgb(0, 168, 255));
+    private static readonly SolidColorBrush ActiveHandleFillBrush = CreateFrozenBrush(Colors.White);
+    private static readonly SolidColorBrush ActiveDashUnderlayBrush = CreateFrozenBrush(Color.FromArgb(150, 15, 23, 42));
+    private static readonly SolidColorBrush ActiveDashForegroundBrush = CreateFrozenBrush(Color.FromArgb(240, 56, 189, 248));
+    private static readonly DashStyle ActiveFrameDashStyle = CreateFrozenDashStyle(4.0, 3.0);
+
+    private static void DrawActiveAnnotationOverlay(
+        DrawingContext dc,
+        MonitorInfo monitor,
+        AnnotationSessionState annotations,
+        double scaleX,
+        double scaleY)
+    {
+        if (annotations.IsClickPlacingLine && annotations.InProgressItem is PolylineAnnotation)
+        {
+            DrawClickPlacingPolylineMarkers(dc, monitor, annotations, scaleX, scaleY);
+            return;
+        }
+
+        if (annotations.ActiveAnnotation is not { } active)
+        {
+            return;
+        }
+
+        switch (active)
+        {
+            case PolylineAnnotation polyline:
+                DrawActivePolylineHandles(dc, monitor, polyline, scaleX, scaleY);
+                break;
+
+            case ShapeAnnotation shape:
+                DrawActiveShapeHandles(dc, monitor, shape, scaleX, scaleY);
+                break;
+
+            case TextAnnotation text:
+                DrawActiveTextDashedFrame(dc, monitor, text, scaleX, scaleY);
+                break;
+        }
+    }
+
+    private static void DrawActiveShapeHandles(
+        DrawingContext dc,
+        MonitorInfo monitor,
+        ShapeAnnotation shape,
+        double scaleX,
+        double scaleY)
+    {
+        if (shape.Bounds.IsEmpty)
+        {
+            return;
+        }
+
+        // 椭圆与圆角矩形补充细虚线外接框，使 8 个角/边控制锚点空间归属一目了然。
+        if (shape.ShapeKind is AnnotationShapeKind.Ellipse or AnnotationShapeKind.RoundedRectangle)
+        {
+            DrawDashedBoundsRect(dc, monitor, shape.Bounds, padPhysicalX: 0, padPhysicalY: 0, scaleX, scaleY);
+        }
+
+        (AnnotationEditHandle Handle, PixelPoint Position)[] handles = AnnotationEditMath.GetShapeHandlePoints(shape.Bounds);
+        for (int i = 0; i < handles.Length; i++)
+        {
+            DrawCircularHandle(dc, monitor, handles[i].Position, radiusLogical: 4.0, scaleX, scaleY);
+        }
+    }
+
+    private static void DrawActiveTextDashedFrame(
+        DrawingContext dc,
+        MonitorInfo monitor,
+        TextAnnotation text,
+        double scaleX,
+        double scaleY)
+    {
+        PixelRect textBounds = AnnotationTextMetrics.MeasureTextBounds(text);
+        int padX = Math.Max(3, (int)Math.Round(4.0 * scaleX));
+        int padY = Math.Max(2, (int)Math.Round(3.0 * scaleY));
+        DrawDashedBoundsRect(dc, monitor, textBounds, padX, padY, scaleX, scaleY);
+    }
+
+    private static void DrawDashedBoundsRect(
+        DrawingContext dc,
+        MonitorInfo monitor,
+        PixelRect physicalBounds,
+        int padPhysicalX,
+        int padPhysicalY,
+        double scaleX,
+        double scaleY)
+    {
+        PixelRect monBounds = monitor.PhysicalBounds;
+        int leftPx = physicalBounds.Left - padPhysicalX;
+        int topPx = physicalBounds.Top - padPhysicalY;
+        int rightPx = physicalBounds.Right + padPhysicalX;
+        int bottomPx = physicalBounds.Bottom + padPhysicalY;
+
+        if (rightPx < monBounds.Left || leftPx > monBounds.Right ||
+            bottomPx < monBounds.Top || topPx > monBounds.Bottom)
+        {
+            return;
+        }
+
+        double left = (leftPx - monBounds.Left) / scaleX;
+        double top = (topPx - monBounds.Top) / scaleY;
+        double width = Math.Max(1.0 / scaleX, (rightPx - leftPx) / scaleX);
+        double height = Math.Max(1.0 / scaleY, (bottomPx - topPx) / scaleY);
+        Rect frameRect = new(left, top, width, height);
+
+        Pen underlayPen = new(ActiveDashUnderlayBrush, 1.5 / scaleX);
+        underlayPen.Freeze();
+        Pen dashPen = new(ActiveDashForegroundBrush, 1.25 / scaleX)
+        {
+            DashStyle = ActiveFrameDashStyle
+        };
+        dashPen.Freeze();
+
+        dc.DrawRectangle(null, underlayPen, frameRect);
+        dc.DrawRectangle(null, dashPen, frameRect);
+    }
+
+    private static void DrawCircularHandle(
+        DrawingContext dc,
+        MonitorInfo monitor,
+        PixelPoint physicalPoint,
+        double radiusLogical,
+        double scaleX,
+        double scaleY)
+    {
+        PixelRect monBounds = monitor.PhysicalBounds;
+        if (physicalPoint.X < monBounds.Left - 12 || physicalPoint.X > monBounds.Right + 12 ||
+            physicalPoint.Y < monBounds.Top - 12 || physicalPoint.Y > monBounds.Bottom + 12)
+        {
+            return;
+        }
+
+        Point center = ToLocalPoint(physicalPoint.X, physicalPoint.Y, monitor, scaleX, scaleY);
+        double rx = radiusLogical;
+        double ry = radiusLogical * (scaleX / scaleY);
+
+        Pen haloPen = new(ActiveHandleOuterHaloBrush, 3.0 / scaleX);
+        haloPen.Freeze();
+        Pen accentPen = new(ActiveHandleAccentBrush, 1.6 / scaleX);
+        accentPen.Freeze();
+
+        dc.DrawEllipse(null, haloPen, center, rx, ry);
+        dc.DrawEllipse(ActiveHandleFillBrush, accentPen, center, rx, ry);
+    }
+
+    private static DashStyle CreateFrozenDashStyle(double dash, double gap)
+    {
+        DashStyle style = new([dash, gap], 0.0);
+        style.Freeze();
+        return style;
+    }
+}

@@ -1,0 +1,275 @@
+using System.Windows;
+using System.Windows.Input;
+using ScreenshotApp.App.Windows.Settings.Pages;
+using ScreenshotApp.Core.Lifecycle;
+using ScreenshotApp.Core.Settings;
+
+namespace ScreenshotApp.App.Windows.Settings;
+
+public partial class SettingsWindow : Window
+{
+    private readonly SettingsWindowBridge _bridge;
+    private SettingsNavigationSection _activeSection;
+    private AppSettingsSnapshot _currentSnapshot;
+    private bool _isSynchronizingNav;
+    private bool _isClosed;
+
+    private GeneralSettingsView? _generalView;
+    private CaptureSettingsView? _captureView;
+    private PinboardSettingsView? _pinboardView;
+    private PrivacySettingsView? _privacyView;
+    private OcrSettingsView? _ocrView;
+    private AboutSettingsView? _aboutView;
+
+    public SettingsWindow(
+        SettingsWindowBridge bridge,
+        SettingsNavigationSection initialSection = SettingsNavigationSection.General)
+    {
+        ArgumentNullException.ThrowIfNull(bridge);
+        _bridge = bridge;
+
+        InitializeComponent();
+
+        _currentSnapshot = _bridge.GetSnapshot();
+        UpdateHeaderVersion(_currentSnapshot);
+
+        _bridge.StateChanged += OnBridgeStateChanged;
+        _bridge.RecordedGlobalHotkeyIntercepted += OnBridgeRecordedGlobalHotkeyIntercepted;
+        NavigateTo(initialSection);
+    }
+
+    public SettingsNavigationSection ActiveSection => _activeSection;
+
+    internal GeneralSettingsView? CurrentGeneralView => _generalView;
+
+    internal CaptureSettingsView? CurrentCaptureView => _captureView;
+
+    internal PinboardSettingsView? CurrentPinboardView => _pinboardView;
+
+    internal PrivacySettingsView? CurrentPrivacyView => _privacyView;
+
+    internal OcrSettingsView? CurrentOcrView => _ocrView;
+
+    internal AboutSettingsView? CurrentAboutView => _aboutView;
+
+    public void NavigateTo(SettingsNavigationSection section)
+    {
+        if (_isClosed)
+        {
+            return;
+        }
+
+        _generalView?.CancelHotkeyRecording();
+        _activeSection = section;
+
+        _isSynchronizingNav = true;
+        try
+        {
+            NavGeneralButton.IsChecked = section == SettingsNavigationSection.General;
+            NavCaptureButton.IsChecked = section == SettingsNavigationSection.Capture;
+            NavPinboardButton.IsChecked = section == SettingsNavigationSection.Pinboard;
+            NavPrivacyButton.IsChecked = section == SettingsNavigationSection.Privacy;
+            NavOcrButton.IsChecked = section == SettingsNavigationSection.Ocr;
+            NavAboutButton.IsChecked = section == SettingsNavigationSection.About;
+        }
+        finally
+        {
+            _isSynchronizingNav = false;
+        }
+
+        switch (section)
+        {
+            case SettingsNavigationSection.Capture:
+                PageTitleText.Text = "连拍与长截图";
+                PageSubtitleText.Text = "管理多图连拍智能拼图、路径导出格式以及滚动长截图默认速度。";
+                _captureView ??= new CaptureSettingsView(_bridge);
+                _captureView.ApplySnapshot(_currentSnapshot);
+                PageContentHost.Content = _captureView;
+                break;
+
+            case SettingsNavigationSection.Pinboard:
+                PageTitleText.Text = "活贴图工作台";
+                PageSubtitleText.Text = "查看桌面贴图状态、批量贴边控制与工作台本地快照管理。";
+                _pinboardView ??= new PinboardSettingsView(_bridge);
+                _pinboardView.ApplySnapshot(_currentSnapshot);
+                PageContentHost.Content = _pinboardView;
+                break;
+
+            case SettingsNavigationSection.Privacy:
+                PageTitleText.Text = "智能脱敏与隐私";
+                PageSubtitleText.Text = "按需启用本机离线敏感信息识别类别，全程零云端传输。";
+                _privacyView ??= new PrivacySettingsView(_bridge);
+                _privacyView.ApplySnapshot(_currentSnapshot);
+                PageContentHost.Content = _privacyView;
+                break;
+
+            case SettingsNavigationSection.Ocr:
+                PageTitleText.Text = "离线 OCR 引擎";
+                PageSubtitleText.Text = "切换双轨离线 OCR 模式、管理官方及社区多语模型包与本地导入目录。";
+                _ocrView ??= new OcrSettingsView(_bridge);
+                _ocrView.ApplySnapshot(_currentSnapshot);
+                PageContentHost.Content = _ocrView;
+                break;
+
+            case SettingsNavigationSection.About:
+                PageTitleText.Text = "关于与开源";
+                PageSubtitleText.Text = "查看 SnapLoom 版本信息、隐私轻量承诺、开源许可与第三方致谢。";
+                _aboutView ??= new AboutSettingsView(_bridge);
+                _aboutView.ApplySnapshot(_currentSnapshot);
+                PageContentHost.Content = _aboutView;
+                break;
+
+            default:
+                PageTitleText.Text = "常规与热键";
+                PageSubtitleText.Text = "配置全局截屏热键、开机自启权限与低内存覆盖层回收策略。";
+                _generalView ??= new GeneralSettingsView(_bridge);
+                _generalView.ApplySnapshot(_currentSnapshot);
+                PageContentHost.Content = _generalView;
+                break;
+        }
+
+        PageScrollViewer.ScrollToTop();
+    }
+
+    public void RefreshFromBridge()
+    {
+        if (_isClosed)
+        {
+            return;
+        }
+
+        _currentSnapshot = _bridge.GetSnapshot();
+        UpdateHeaderVersion(_currentSnapshot);
+
+        _generalView?.ApplySnapshot(_currentSnapshot);
+        _captureView?.ApplySnapshot(_currentSnapshot);
+        _pinboardView?.ApplySnapshot(_currentSnapshot);
+        _privacyView?.ApplySnapshot(_currentSnapshot);
+        _ocrView?.ApplySnapshot(_currentSnapshot);
+        _aboutView?.ApplySnapshot(_currentSnapshot);
+    }
+
+    protected override void OnDeactivated(EventArgs e)
+    {
+        _generalView?.CancelHotkeyRecording();
+        base.OnDeactivated(e);
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _isClosed = true;
+        _generalView?.CancelHotkeyRecording();
+        _bridge.SetCaptureHotkeyRecordingMode?.Invoke(false);
+        _bridge.StateChanged -= OnBridgeStateChanged;
+        _bridge.RecordedGlobalHotkeyIntercepted -= OnBridgeRecordedGlobalHotkeyIntercepted;
+
+        PageContentHost.Content = null;
+        _generalView = null;
+        _captureView = null;
+        _pinboardView = null;
+        _privacyView = null;
+        _ocrView = null;
+        _aboutView = null;
+
+        base.OnClosed(e);
+    }
+
+    private void OnNavigationChecked(object sender, RoutedEventArgs e)
+    {
+        if (_isSynchronizingNav || _isClosed)
+        {
+            return;
+        }
+
+        if (ReferenceEquals(sender, NavGeneralButton))
+        {
+            NavigateTo(SettingsNavigationSection.General);
+        }
+        else if (ReferenceEquals(sender, NavCaptureButton))
+        {
+            NavigateTo(SettingsNavigationSection.Capture);
+        }
+        else if (ReferenceEquals(sender, NavPinboardButton))
+        {
+            NavigateTo(SettingsNavigationSection.Pinboard);
+        }
+        else if (ReferenceEquals(sender, NavPrivacyButton))
+        {
+            NavigateTo(SettingsNavigationSection.Privacy);
+        }
+        else if (ReferenceEquals(sender, NavOcrButton))
+        {
+            NavigateTo(SettingsNavigationSection.Ocr);
+        }
+        else if (ReferenceEquals(sender, NavAboutButton))
+        {
+            NavigateTo(SettingsNavigationSection.About);
+        }
+    }
+
+    private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || Keyboard.Modifiers != ModifierKeys.None)
+        {
+            return;
+        }
+
+        if (_generalView is { IsRecordingHotkey: true })
+        {
+            _generalView.CancelHotkeyRecording();
+            e.Handled = true;
+            return;
+        }
+
+        e.Handled = true;
+        Close();
+    }
+
+    private void OnBridgeStateChanged()
+    {
+        if (_isClosed)
+        {
+            return;
+        }
+
+        if (Dispatcher.CheckAccess())
+        {
+            RefreshFromBridge();
+            return;
+        }
+
+        _ = Dispatcher.BeginInvoke(RefreshFromBridge);
+    }
+
+    private void OnBridgeRecordedGlobalHotkeyIntercepted(HotkeyBinding binding)
+    {
+        if (_isClosed)
+        {
+            return;
+        }
+
+        if (Dispatcher.CheckAccess())
+        {
+            _ = _generalView?.ProcessInterceptedGlobalHotkey(binding);
+            return;
+        }
+
+        _ = Dispatcher.BeginInvoke(() =>
+        {
+            if (!_isClosed)
+            {
+                _ = _generalView?.ProcessInterceptedGlobalHotkey(binding);
+            }
+        });
+    }
+
+    private void UpdateHeaderVersion(AppSettingsSnapshot snapshot)
+    {
+        string brand = string.IsNullOrWhiteSpace(snapshot.BrandName) ? "SnapLoom" : snapshot.BrandName.Trim();
+        SidebarBrandText.Text = brand;
+        Title = $"{brand} 设置";
+
+        string version = string.IsNullOrWhiteSpace(snapshot.AppVersion) ? "1.5.0" : snapshot.AppVersion.Trim();
+        VersionBadgeText.Text = version.StartsWith('v') || version.StartsWith('V') ? version : $"v{version}";
+    }
+}

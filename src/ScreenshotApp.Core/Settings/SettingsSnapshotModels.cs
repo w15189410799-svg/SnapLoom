@@ -1,0 +1,84 @@
+using ScreenshotApp.Core.Configuration;
+using ScreenshotApp.Core.Lifecycle;
+
+namespace ScreenshotApp.Core.Settings;
+
+/// <summary>
+/// 设置中心左侧导航分区枚举（完整覆盖 V1.5.0 六大核心页签）。
+/// </summary>
+public enum SettingsNavigationSection
+{
+    General,
+    Capture,
+    Pinboard,
+    Privacy,
+    Ocr,
+    About
+}
+
+/// <summary>
+/// 设置中心只读状态快照模型（纯 Core 不可变 record，汇总全部页签配置态与运行态数据）。
+/// </summary>
+public sealed record AppSettingsSnapshot
+{
+    // 应用与开源品牌元信息
+    public string AppVersion { get; init; } = "1.5.0";
+
+    public string BrandName { get; init; } = "SnapLoom";
+
+    public string RepositoryUrl { get; init; } = "https://github.com/w15189410799-svg/SnapLoom";
+
+    public string LicenseName { get; init; } = "GNU GPL-3.0";
+
+    // 常规与热键
+    public HotkeyBinding CaptureHotkey { get; init; } = HotkeyBinding.DefaultF1;
+
+    public bool IsCaptureHotkeyRegistered { get; init; }
+
+    public bool IsPinHotkeyRegistered { get; init; }
+
+    public bool IsPinVisibilityHotkeyRegistered { get; init; }
+
+    public bool IsDisableClickThroughHotkeyRegistered { get; init; }
+
+    public double IdleDestroyTimeoutMinutes { get; init; } =
+        OverlayLifecycleOptions.DefaultIdleDestroyTimeout.TotalMinutes;
+
+    public bool HasIdleTimeoutCliOverride { get; init; }
+
+    public int CachedWarmOverlayCount { get; init; }
+
+    public bool IsStartupEnabled { get; init; }
+
+    public bool IsStartupSupported { get; init; } = true;
+
+    public bool IsProcessElevated { get; init; }
+
+    public bool CanTogglePrivilege { get; init; }
+
+    public string ConfigDirectoryPath { get; init; } = string.Empty;
+
+    // 连拍与长截图
+    public QueuePreferences QueuePreferences { get; init; } = new();
+
+    public int CurrentQueueCount { get; init; }
+
+    public ScrollingPreferences ScrollingPreferences { get; init; } = new();
+
+    // 活贴图与工作台
+    public PinPreferences PinPreferences { get; init; } = new();
+
+    public int ActivePinCount { get; init; }
+
+    public int DockedPinCount { get; init; }
+
+    public int ClickThroughPinCount { get; init; }
+
+    public int SavedSnapshotPinCount { get; init; }
+
+    // 智能脱敏与隐私
+    public PrivacyPreferences PrivacyPreferences { get; init; } = new();
+
+    // 离线 OCR 引擎与多语包管理
+    public OcrSettingsSnapshot Ocr { get; init; } = new();
+}

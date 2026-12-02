@@ -1,0 +1,154 @@
+<UserControl x:Class="ScreenshotApp.App.Windows.Settings.Pages.PrivacySettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Foreground="#FFF1F5F9"
+             FontFamily="Segoe UI, Microsoft YaHei UI">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/ScreenshotApp.App.Windows;component/Resources/VectorIcons.xaml" />
+        <ResourceDictionary Source="/ScreenshotApp.App.Windows;component/Settings/SettingsStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+
+  <StackPanel>
+    <!-- 隐私承诺横幅 -->
+    <Border Background="#1A22C55E"
+            BorderBrush="#4D22C55E"
+            BorderThickness="1"
+            CornerRadius="8"
+            Padding="14,12"
+            Margin="0,0,0,12">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Path Grid.Column="0"
+              Style="{StaticResource VectorStrokeIcon16Style}"
+              Data="{StaticResource IconSmartRedactGeometry}"
+              Stroke="{StaticResource SettingsSuccessBrush}"
+              Margin="0,2,10,0"
+              VerticalAlignment="Top" />
+        <StackPanel Grid.Column="1">
+          <TextBlock Text="100% 本地离线规则引擎 · 零云端上传"
+                     Foreground="#FF86EFAC"
+                     FontSize="13"
+                     FontWeight="SemiBold" />
+          <TextBlock Text="所有敏感信息识别与马赛克遮挡均在本机离线完成，图像与识别文本绝不离开您的设备。"
+                     Style="{StaticResource SettingsHintTextStyle}"
+                     Margin="0,3,0,0" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- 基础敏感信息（5 项独立开关） -->
+    <Border Style="{StaticResource SettingsCardStyle}">
+      <StackPanel>
+        <TextBlock Text="基础敏感信息（默认高置信识别）" Style="{StaticResource SettingsCardTitleStyle}" />
+        <TextBlock Text="在覆盖层或贴图窗口点击「一键智能脱敏」时，将按以下勾选类别自动打码。"
+                   Style="{StaticResource SettingsHintTextStyle}"
+                   Margin="0,4,0,12" />
+
+        <Grid Margin="0,0,0,10">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <StackPanel>
+            <TextBlock Text="API Key / 密钥与密码" Style="{StaticResource SettingsRowLabelStyle}" />
+            <TextBlock Text="识别 sk- / Bearer Token、Secret、AccessKey 与常见 password 字段。"
+                       Style="{StaticResource SettingsHintTextStyle}" Margin="0,2,12,0" />
+          </StackPanel>
+          <CheckBox x:Name="ApiKeyToggle" Grid.Column="1" Style="{StaticResource SettingsToggleSwitchStyle}"
+                    Checked="OnPrivacyToggleChanged" Unchecked="OnPrivacyToggleChanged" />
+        </Grid>
+
+        <Border Height="1" Background="{StaticResource SettingsDividerBrush}" Margin="0,0,0,10" />
+
+        <Grid Margin="0,0,0,10">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <StackPanel>
+            <TextBlock Text="邮箱地址" Style="{StaticResource SettingsRowLabelStyle}" />
+            <TextBlock Text="识别标准电子邮箱地址（如 name@company.com）。"
+                       Style="{StaticResource SettingsHintTextStyle}" Margin="0,2,12,0" />
+          </StackPanel>
+          <CheckBox x:Name="EmailToggle" Grid.Column="1" Style="{StaticResource SettingsToggleSwitchStyle}"
+                    Checked="OnPrivacyToggleChanged" Unchecked="OnPrivacyToggleChanged" />
+        </Grid>
+
+        <Border Height="1" Background="{StaticResource SettingsDividerBrush}" Margin="0,0,0,10" />
+
+        <Grid Margin="0,0,0,10">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <StackPanel>
+            <TextBlock Text="中国大陆手机号" Style="{StaticResource SettingsRowLabelStyle}" />
+            <TextBlock Text="识别 11 位中国大陆移动电话号码（含 +86 前缀）。"
+                       Style="{StaticResource SettingsHintTextStyle}" Margin="0,2,12,0" />
+          </StackPanel>
+          <CheckBox x:Name="PhoneToggle" Grid.Column="1" Style="{StaticResource SettingsToggleSwitchStyle}"
+                    Checked="OnPrivacyToggleChanged" Unchecked="OnPrivacyToggleChanged" />
+        </Grid>
+
+        <Border Height="1" Background="{StaticResource SettingsDividerBrush}" Margin="0,0,0,10" />
+
+        <Grid Margin="0,0,0,10">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <StackPanel>
+            <TextBlock Text="非回环 IPv4 地址" Style="{StaticResource SettingsRowLabelStyle}" />
+            <TextBlock Text="识别内网与公网 IPv4 地址，自动排除 127.0.0.1 等本地回环地址。"
+                       Style="{StaticResource SettingsHintTextStyle}" Margin="0,2,12,0" />
+          </StackPanel>
+          <CheckBox x:Name="IpToggle" Grid.Column="1" Style="{StaticResource SettingsToggleSwitchStyle}"
+                    Checked="OnPrivacyToggleChanged" Unchecked="OnPrivacyToggleChanged" />
+        </Grid>
+
+        <Border Height="1" Background="{StaticResource SettingsDividerBrush}" Margin="0,0,0,10" />
+
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <StackPanel>
+            <TextBlock Text="18 位身份证号" Style="{StaticResource SettingsRowLabelStyle}" />
+            <TextBlock Text="识别符合国家标准校验位的 18 位居民身份证号码。"
+                       Style="{StaticResource SettingsHintTextStyle}" Margin="0,2,12,0" />
+          </StackPanel>
+          <CheckBox x:Name="IdCardToggle" Grid.Column="1" Style="{StaticResource SettingsToggleSwitchStyle}"
+                    Checked="OnPrivacyToggleChanged" Unchecked="OnPrivacyToggleChanged" />
+        </Grid>
+      </StackPanel>
+    </Border>
+
+    <!-- 进阶严格模式 -->
+    <Border Style="{StaticResource SettingsCardStyle}">
+      <StackPanel>
+        <TextBlock Text="进阶严格模式" Style="{StaticResource SettingsCardTitleStyle}" Margin="0,0,0,8" />
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <StackPanel>
+            <TextBlock Text="账号与运维字段" Style="{StaticResource SettingsRowLabelStyle}" />
+            <TextBlock Text="额外遮挡用户名、账号、SSH 端口及私钥文件名/路径（默认关闭，以防误伤常规代码与正文）。"
+                       Style="{StaticResource SettingsHintTextStyle}" Margin="0,2,12,0" />
+          </StackPanel>
+          <CheckBox x:Name="AccountAndServerToggle" Grid.Column="1" Style="{StaticResource SettingsToggleSwitchStyle}"
+                    Checked="OnPrivacyToggleChanged" Unchecked="OnPrivacyToggleChanged" />
+        </Grid>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

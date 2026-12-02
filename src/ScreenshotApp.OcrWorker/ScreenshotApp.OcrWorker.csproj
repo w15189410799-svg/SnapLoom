@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>ScreenshotApp.OcrWorker</RootNamespace>
+    <AssemblyName>ScreenshotApp.OcrWorker</AssemblyName>
+    <RollForward>Minor</RollForward>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="RapidOcrNet" Version="4.2.0" ExcludeAssets="contentFiles;build;buildTransitive" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.29.0" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.Managed" Version="1.29.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="3.119.1" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="SkiaSharp.NativeAssets.macOS" Version="3.119.1" ExcludeAssets="all" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ScreenshotApp.Platform.Abstractions\ScreenshotApp.Platform.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\ScreenshotApp.Platform.Windows\Ocr\OcrWorkerProtocolModels.cs" Link="Protocol\OcrWorkerProtocolModels.cs" />
+    <Compile Include="..\ScreenshotApp.Platform.Windows\Ocr\OcrWorkerProtocol.cs" Link="Protocol\OcrWorkerProtocol.cs" />
+  </ItemGroup>
+</Project>

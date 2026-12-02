@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>ScreenshotApp.Core</RootNamespace>
+    <AssemblyName>ScreenshotApp.Core</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SkiaSharp" Version="2.88.9" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ScreenshotApp.Platform.Abstractions\ScreenshotApp.Platform.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

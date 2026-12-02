@@ -1,0 +1,566 @@
+<Window x:Class="ScreenshotApp.App.Windows.Overlay.OverlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:overlay="clr-namespace:ScreenshotApp.App.Windows.Overlay"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        AllowsTransparency="False"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Topmost="True"
+        WindowStartupLocation="Manual"
+        Background="Black"
+        UseLayoutRounding="False"
+        SnapsToDevicePixels="True"
+        InputMethod.IsInputMethodEnabled="False"
+        FocusVisualStyle="{x:Null}">
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/ScreenshotApp.App.Windows;component/Resources/VectorIcons.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+
+      <Style x:Key="ToolbarActionButtonStyle" TargetType="Button">
+        <Setter Property="Foreground" Value="#FFF1F5F9" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Width" Value="28" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Margin" Value="1,0" />
+        <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="ToolTipService.InitialShowDelay" Value="220" />
+        <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="ButtonBorder"
+                      Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}"
+                      CornerRadius="4"
+                      Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="ButtonBorder" Property="Background" Value="#2EFFFFFF" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="ButtonBorder" Property="Background" Value="#45FFFFFF" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                  <Setter Property="Opacity" Value="0.34" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <Style x:Key="ToolbarToolActiveButtonStyle" TargetType="Button" BasedOn="{StaticResource ToolbarActionButtonStyle}">
+        <Setter Property="Background" Value="#4000A8FF" />
+        <Setter Property="BorderBrush" Value="#AA38BDF8" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="#FF7DD3FC" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="ButtonBorder"
+                      Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}"
+                      CornerRadius="4"
+                      Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="ButtonBorder" Property="Background" Value="#5C00A8FF" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <Style x:Key="ToolbarEnqueueButtonStyle" TargetType="Button" BasedOn="{StaticResource ToolbarActionButtonStyle}">
+        <Setter Property="Width" Value="Auto" />
+        <Setter Property="MinWidth" Value="28" />
+        <Setter Property="Padding" Value="6,0" />
+        <Setter Property="Background" Value="#FF0D9488" />
+        <Setter Property="Foreground" Value="#FFFFFFFF" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="ButtonBorder"
+                      Background="{TemplateBinding Background}"
+                      CornerRadius="4"
+                      Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="ButtonBorder" Property="Background" Value="#FF14B8A6" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="ButtonBorder" Property="Background" Value="#FF0F766E" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <Style x:Key="ToolbarCancelButtonStyle" TargetType="Button" BasedOn="{StaticResource ToolbarActionButtonStyle}">
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="ButtonBorder"
+                      Background="{TemplateBinding Background}"
+                      CornerRadius="4"
+                      Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+          <Trigger Property="IsMouseOver" Value="True">
+            <Setter Property="Background" Value="#3BEF4444" />
+            <Setter Property="Foreground" Value="#FFFCA5A5" />
+          </Trigger>
+          <Trigger Property="IsPressed" Value="True">
+            <Setter Property="Background" Value="#5CEF4444" />
+            <Setter Property="Foreground" Value="#FFFFFFFF" />
+          </Trigger>
+        </Style.Triggers>
+      </Style>
+
+      <Style x:Key="ColorSwatchButtonStyle" TargetType="Button">
+        <Setter Property="Width" Value="20" />
+        <Setter Property="Height" Value="20" />
+        <Setter Property="Margin" Value="2,0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="ToolTipService.InitialShowDelay" Value="220" />
+        <Setter Property="BorderBrush" Value="#55FFFFFF" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="SwatchOuter"
+                      Width="20"
+                      Height="20"
+                      CornerRadius="10"
+                      BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}"
+                      Padding="2">
+                <Border Background="{TemplateBinding Background}" CornerRadius="8" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="SwatchOuter" Property="BorderBrush" Value="#FFFFFFFF" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <Style x:Key="ToolbarPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource ToolbarActionButtonStyle}">
+        <Setter Property="Background" Value="#FF0095E8" />
+        <Setter Property="Foreground" Value="#FFFFFFFF" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="ButtonBorder"
+                      Background="{TemplateBinding Background}"
+                      CornerRadius="4"
+                      Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="ButtonBorder" Property="Background" Value="#FF1AA7F5" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="ButtonBorder" Property="Background" Value="#FF007BC2" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+    </ResourceDictionary>
+  </Window.Resources>
+
+  <Grid x:Name="RootGrid"
+        ClipToBounds="True"
+        HorizontalAlignment="Left"
+        VerticalAlignment="Top">
+    <Image x:Name="FrozenBackgroundImage"
+           Stretch="Fill"
+           HorizontalAlignment="Left"
+           VerticalAlignment="Top"
+           RenderOptions.BitmapScalingMode="NearestNeighbor"
+           SnapsToDevicePixels="True"
+           IsHitTestVisible="False" />
+    <overlay:OverlayCanvasElement x:Name="OverlayCanvas"
+                                  HorizontalAlignment="Left"
+                                  VerticalAlignment="Top" />
+    <Canvas x:Name="ToolbarLayer"
+            HorizontalAlignment="Left"
+            VerticalAlignment="Top"
+            Background="{x:Null}">
+      <Border x:Name="ActionToolbar"
+              Visibility="Collapsed"
+              Background="#EC181C22"
+              BorderBrush="#4AFFFFFF"
+              BorderThickness="1"
+              CornerRadius="6"
+              Padding="4,4"
+              Cursor="Arrow"
+              MouseLeftButtonDown="OnToolbarMouseButtonEvent"
+              MouseLeftButtonUp="OnToolbarMouseButtonEvent"
+              MouseRightButtonUp="OnToolbarMouseButtonEvent">
+        <StackPanel Orientation="Vertical">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <StackPanel x:Name="AnnotationExtensionHost" Orientation="Horizontal" Visibility="Visible">
+              <Button x:Name="SelectToolButton"
+                      ToolTip="选择/编辑标注 (V)"
+                      Style="{StaticResource ToolbarActionButtonStyle}"
+                      Click="OnSelectToolButtonClick">
+                <Path Data="{StaticResource IconSelectCursorGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+              </Button>
+              <Button x:Name="ShapeGroupButton"
+                      ToolTip="图形 · 矩形 · 空心 (1 · 按住 Shift 正形)"
+                      Style="{StaticResource ToolbarActionButtonStyle}"
+                      Click="OnShapeGroupButtonClick">
+                <Path x:Name="ShapeGroupIconPath" Data="{StaticResource IconRectGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+              </Button>
+              <Button x:Name="LineGroupButton"
+                      ToolTip="线条 · 箭头 (2 · 按住 Shift 锁角)"
+                      Style="{StaticResource ToolbarActionButtonStyle}"
+                      Click="OnLineGroupButtonClick">
+                <Path x:Name="LineGroupIconPath" Data="{StaticResource IconArrowGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+              </Button>
+              <Button x:Name="PenToolButton"
+                      ToolTip="画笔标注 (3)"
+                      Style="{StaticResource ToolbarActionButtonStyle}"
+                      Click="OnPenToolButtonClick">
+                <Path Data="{StaticResource IconPenGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+              </Button>
+              <Button x:Name="HighlighterToolButton"
+                      ToolTip="记号笔 · 自由涂抹 (4)"
+                      Style="{StaticResource ToolbarActionButtonStyle}"
+                      Click="OnHighlighterToolButtonClick">
+                <Path Data="{StaticResource IconHighlighterGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+              </Button>
+              <Button x:Name="MosaicToolButton"
+                      ToolTip="马赛克 · 自由涂抹 (5)"
+                      Style="{StaticResource ToolbarActionButtonStyle}"
+                      Click="OnMosaicToolButtonClick">
+                <Path Data="{StaticResource IconMosaicGeometry}" Style="{StaticResource VectorFillIcon16Style}" />
+              </Button>
+              <Button x:Name="TextToolButton"
+                      ToolTip="文字标注 (6)"
+                      Style="{StaticResource ToolbarActionButtonStyle}"
+                      Click="OnTextToolButtonClick">
+                <Path Data="{StaticResource IconTextGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+              </Button>
+              <Button x:Name="EraserToolButton"
+                      ToolTip="橡皮擦 · 自由涂抹 (7)"
+                      Style="{StaticResource ToolbarActionButtonStyle}"
+                      Click="OnEraserToolButtonClick">
+                <Path Data="{StaticResource IconEraserGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+              </Button>
+              <Border Width="1" Height="16" Margin="4,0" Background="#33FFFFFF" />
+              <Button x:Name="UndoButton"
+                      ToolTip="撤销标注 (Ctrl+Z)"
+                      Style="{StaticResource ToolbarActionButtonStyle}"
+                      IsEnabled="False"
+                      Click="OnUndoButtonClick">
+                <Path Data="{StaticResource IconUndoGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+              </Button>
+              <Button x:Name="RedoButton"
+                      ToolTip="重做标注 (Ctrl+Y)"
+                      Style="{StaticResource ToolbarActionButtonStyle}"
+                      IsEnabled="False"
+                      Click="OnRedoButtonClick">
+                <Path Data="{StaticResource IconRedoGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+              </Button>
+              <Border Width="1" Height="16" Margin="4,0" Background="#33FFFFFF" />
+            </StackPanel>
+
+            <Button x:Name="SmartRedactButton"
+                    ToolTip="智能识别并打码敏感信息 (M)"
+                    Style="{StaticResource ToolbarActionButtonStyle}"
+                    Click="OnSmartRedactButtonClick">
+              <Path Data="{StaticResource IconSmartRedactGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+            </Button>
+            <Button x:Name="ExtractTextButton"
+                    ToolTip="离线提取文字到剪贴板 (O)"
+                    Style="{StaticResource ToolbarActionButtonStyle}"
+                    Click="OnExtractTextButtonClick">
+              <Path Data="{StaticResource IconExtractTextGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+            </Button>
+            <Button x:Name="ScrollingCaptureButton"
+                    ToolTip="滚动长截图 (L)"
+                    Style="{StaticResource ToolbarActionButtonStyle}"
+                    Click="OnScrollingCaptureButtonClick">
+              <Path Data="{StaticResource IconScrollingCaptureGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+            </Button>
+            <Button x:Name="PinButton"
+                    ToolTip="原位贴图到桌面 (F3)"
+                    Style="{StaticResource ToolbarActionButtonStyle}"
+                    Click="OnPinButtonClick">
+              <Path Data="{StaticResource IconPinGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+            </Button>
+            <Button x:Name="SaveButton"
+                    ToolTip="保存为 PNG (Ctrl+S)"
+                    Style="{StaticResource ToolbarActionButtonStyle}"
+                    Click="OnSaveButtonClick">
+              <Path Data="{StaticResource IconSaveGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+            </Button>
+
+            <StackPanel x:Name="QueueExtensionHost" Orientation="Horizontal" Visibility="Visible">
+              <Button x:Name="EnqueueButton"
+                      ToolTip="加入连拍队列并继续截屏 (Space)"
+                      Style="{StaticResource ToolbarEnqueueButtonStyle}"
+                      Click="OnEnqueueButtonClick">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <Path Data="{StaticResource IconEnqueueGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+                  <Border x:Name="EnqueueCountBadge"
+                          Visibility="Collapsed"
+                          Background="#38000000"
+                          CornerRadius="7"
+                          Padding="4,0"
+                          Margin="4,0,0,0"
+                          VerticalAlignment="Center">
+                    <TextBlock x:Name="EnqueueCountText"
+                               Foreground="#FFFFFFFF"
+                               FontFamily="Segoe UI, Microsoft YaHei UI"
+                               FontSize="10.5"
+                               FontWeight="Bold"
+                               VerticalAlignment="Center" />
+                  </Border>
+                </StackPanel>
+              </Button>
+            </StackPanel>
+
+            <Border Width="1" Height="16" Margin="4,0" Background="#33FFFFFF" />
+
+            <Button x:Name="CancelButton"
+                    ToolTip="取消截屏 (Esc)"
+                    Style="{StaticResource ToolbarCancelButtonStyle}"
+                    Click="OnCancelButtonClick">
+              <Path Data="{StaticResource IconCancelGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+            </Button>
+            <Button x:Name="CopyButton"
+                    ToolTip="复制到剪贴板并退出 (Enter / Ctrl+C)"
+                    Style="{StaticResource ToolbarPrimaryButtonStyle}"
+                    Click="OnCopyButtonClick">
+              <Path Data="{StaticResource IconCopyClipboardBoardGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+            </Button>
+          </StackPanel>
+
+          <StackPanel x:Name="AnnotationStyleBar" Orientation="Vertical" Visibility="Collapsed" Margin="0,4,0,0">
+            <Border Height="1" Background="#24FFFFFF" Margin="2,0,2,4" />
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <StackPanel x:Name="ShapeSubModeHost" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+                <Button x:Name="ShapeRectButton"
+                        ToolTip="矩形"
+                        Style="{StaticResource ToolbarActionButtonStyle}"
+                        Width="24"
+                        Height="24"
+                        Click="OnShapeRectButtonClick">
+                  <Path Data="{StaticResource IconRectGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+                </Button>
+                <Button x:Name="ShapeRoundedRectButton"
+                        ToolTip="圆角矩形"
+                        Style="{StaticResource ToolbarActionButtonStyle}"
+                        Width="24"
+                        Height="24"
+                        Click="OnShapeRoundedRectButtonClick">
+                  <Path Data="{StaticResource IconRoundedRectGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+                </Button>
+                <Button x:Name="ShapeEllipseButton"
+                        ToolTip="椭圆"
+                        Style="{StaticResource ToolbarActionButtonStyle}"
+                        Width="24"
+                        Height="24"
+                        Click="OnShapeEllipseButtonClick">
+                  <Path Data="{StaticResource IconEllipseGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+                </Button>
+                <Border Width="1" Height="14" Margin="4,0" Background="#33FFFFFF" />
+                <Button x:Name="ShapeStrokeModeButton"
+                        ToolTip="空心描边"
+                        Style="{StaticResource ToolbarActionButtonStyle}"
+                        Width="24"
+                        Height="24"
+                        Click="OnShapeStrokeModeButtonClick">
+                  <Path Data="{StaticResource IconShapeStrokeModeGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+                </Button>
+                <Button x:Name="ShapeFillModeButton"
+                        ToolTip="实心填充"
+                        Style="{StaticResource ToolbarActionButtonStyle}"
+                        Width="24"
+                        Height="24"
+                        Click="OnShapeFillModeButtonClick">
+                  <Path Data="{StaticResource IconShapeFillModeGeometry}" Style="{StaticResource VectorFillIcon16Style}" />
+                </Button>
+              </StackPanel>
+
+              <StackPanel x:Name="LineSubModeHost" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+                <Button x:Name="LineArrowButton"
+                        ToolTip="箭头"
+                        Style="{StaticResource ToolbarActionButtonStyle}"
+                        Width="24"
+                        Height="24"
+                        Click="OnLineArrowButtonClick">
+                  <Path Data="{StaticResource IconArrowGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+                </Button>
+                <Button x:Name="LineStraightButton"
+                        ToolTip="直线"
+                        Style="{StaticResource ToolbarActionButtonStyle}"
+                        Width="24"
+                        Height="24"
+                        Click="OnLineStraightButtonClick">
+                  <Path Data="{StaticResource IconLineGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+                </Button>
+              </StackPanel>
+
+              <StackPanel x:Name="RegionDrawModeHost" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+                <Button x:Name="RegionBrushModeButton"
+                        ToolTip="自由涂抹"
+                        Style="{StaticResource ToolbarActionButtonStyle}"
+                        Width="24"
+                        Height="24"
+                        Click="OnRegionBrushModeButtonClick">
+                  <Path Data="{StaticResource IconRegionBrushModeGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+                </Button>
+                <Button x:Name="RegionRectModeButton"
+                        ToolTip="拉矩形框"
+                        Style="{StaticResource ToolbarActionButtonStyle}"
+                        Width="24"
+                        Height="24"
+                        Click="OnRegionRectModeButtonClick">
+                  <Path Data="{StaticResource IconRegionRectModeGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+                </Button>
+                <Button x:Name="EraserObjectModeButton"
+                        ToolTip="对象整擦（划过即整条清除）"
+                        Style="{StaticResource ToolbarActionButtonStyle}"
+                        Width="24"
+                        Height="24"
+                        Visibility="Collapsed"
+                        Click="OnEraserObjectModeButtonClick">
+                  <Path Data="{StaticResource IconEraserObjectModeGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+                </Button>
+              </StackPanel>
+
+              <Border x:Name="SubModeDivider" Width="1" Height="14" Margin="5,0" Background="#33FFFFFF" Visibility="Collapsed" />
+
+              <StackPanel x:Name="SizePresetHost" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="SizeSmallButton"
+                        ToolTip="细线宽"
+                        Style="{StaticResource ToolbarActionButtonStyle}"
+                        Width="24"
+                        Height="24"
+                        Click="OnSizeSmallButtonClick">
+                  <Ellipse Width="4" Height="4" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Control}}" IsHitTestVisible="False" />
+                </Button>
+                <Button x:Name="SizeMediumButton"
+                        ToolTip="中线宽"
+                        Style="{StaticResource ToolbarToolActiveButtonStyle}"
+                        Width="24"
+                        Height="24"
+                        Click="OnSizeMediumButtonClick">
+                  <Ellipse Width="7" Height="7" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Control}}" IsHitTestVisible="False" />
+                </Button>
+                <Button x:Name="SizeLargeButton"
+                        ToolTip="粗线宽"
+                        Style="{StaticResource ToolbarActionButtonStyle}"
+                        Width="24"
+                        Height="24"
+                        Click="OnSizeLargeButtonClick">
+                  <Ellipse Width="10" Height="10" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Control}}" IsHitTestVisible="False" />
+                </Button>
+              </StackPanel>
+
+              <StackPanel x:Name="ColorPaletteHost" Orientation="Horizontal" VerticalAlignment="Center">
+                <Border x:Name="ColorPaletteDivider" Width="1" Height="14" Margin="5,0" Background="#33FFFFFF" />
+                <Button x:Name="SwatchRedButton" Background="#FFEF4444" ToolTip="红色" Style="{StaticResource ColorSwatchButtonStyle}" Click="OnColorSwatchClick" Tag="0" />
+                <Button x:Name="SwatchAmberButton" Background="#FFF59E0B" ToolTip="琥珀黄" Style="{StaticResource ColorSwatchButtonStyle}" Click="OnColorSwatchClick" Tag="1" />
+                <Button x:Name="SwatchGreenButton" Background="#FF22C55E" ToolTip="绿色" Style="{StaticResource ColorSwatchButtonStyle}" Click="OnColorSwatchClick" Tag="2" />
+                <Button x:Name="SwatchBlueButton" Background="#FF00A8FF" ToolTip="蓝色" Style="{StaticResource ColorSwatchButtonStyle}" Click="OnColorSwatchClick" Tag="3" />
+                <Button x:Name="SwatchWhiteButton" Background="#FFFFFFFF" ToolTip="白色" Style="{StaticResource ColorSwatchButtonStyle}" Click="OnColorSwatchClick" Tag="4" />
+                <Button x:Name="SwatchBlackButton" Background="#FF18181B" ToolTip="黑色" Style="{StaticResource ColorSwatchButtonStyle}" Click="OnColorSwatchClick" Tag="5" />
+              </StackPanel>
+
+              <TextBlock x:Name="AnnotationHintText"
+                         Text="右键退回 · Esc 退出"
+                         Foreground="#FF94A3B8"
+                         FontFamily="Segoe UI, Microsoft YaHei UI"
+                         FontSize="10.5"
+                         VerticalAlignment="Center"
+                         Margin="8,0,2,0" />
+            </StackPanel>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <Border x:Name="TransientFeedbackBadge"
+              Visibility="Collapsed"
+              IsHitTestVisible="False"
+              Focusable="False"
+              Background="#F214181F"
+              BorderBrush="#55FFFFFF"
+              BorderThickness="1"
+              CornerRadius="13"
+              Padding="10,4">
+        <TextBlock x:Name="TransientFeedbackText"
+                   Foreground="#FFF1F5F9"
+                   FontFamily="Segoe UI, Microsoft YaHei UI"
+                   FontSize="11.5"
+                   FontWeight="Medium"
+                   TextWrapping="NoWrap" />
+      </Border>
+
+      <Border x:Name="InlineTextEditorBorder"
+              Visibility="Collapsed"
+              Background="#55000000"
+              BorderBrush="#FF38BDF8"
+              BorderThickness="1"
+              CornerRadius="2"
+              Padding="2,0"
+              Cursor="IBeam"
+              MouseLeftButtonDown="OnInlineTextBorderMouseEvent"
+              MouseLeftButtonUp="OnInlineTextBorderMouseEvent"
+              MouseRightButtonUp="OnInlineTextBorderMouseEvent">
+        <TextBox x:Name="InlineTextBox"
+                 AcceptsReturn="True"
+                 Background="Transparent"
+                 BorderThickness="0"
+                 Padding="0"
+                 MinWidth="48"
+                 Foreground="#FFEF4444"
+                 CaretBrush="#FFFFFFFF"
+                 SelectionBrush="#6638BDF8"
+                 FontFamily="Microsoft YaHei UI, Segoe UI"
+                 TextWrapping="NoWrap"
+                 VerticalScrollBarVisibility="Hidden"
+                 HorizontalScrollBarVisibility="Hidden"
+                 InputMethod.IsInputMethodEnabled="True"
+                 TextChanged="OnInlineTextBoxTextChanged"
+                 PreviewKeyDown="OnInlineTextBoxPreviewKeyDown" />
+      </Border>
+    </Canvas>
+  </Grid>
+</Window>

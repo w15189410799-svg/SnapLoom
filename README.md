@@ -1,0 +1,158 @@
+# SnapLoom
+
+简体中文 | [English](README_EN.md)
+
+![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?style=flat-square)
+![.NET](https://img.shields.io/badge/.NET-8.0-512BD4?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v1.5.0-00A8FF?style=flat-square)
+![License](https://img.shields.io/badge/License-GPL--3.0-22C55E?style=flat-square)
+
+**SnapLoom** 是一款面向 **Windows 平台、100% 本地离线、极速低内存** 的开源截图与桌面视觉工作台（**V1.5.0**）。  
+在对齐极速基础截屏与高 DPI 精准像素对齐手感的基础上，完整整合 **多图连拍暂存队列（一次 `Ctrl+V` 粘贴多图 / 智能拼图 / Coding Agent `@path`）**、**双模式稳健滚动长截图**、**双轨多语离线 OCR 与容错智能脱敏**、**活贴图与桌面视觉工作台** 以及 **零第三方依赖纯原生深色设置中心**——全程无广告、无遥测、无强制登录，主发布包零重型模型膨胀。
+
+---
+
+## 核心特性（V1.5.0）
+
+### 1. 极速基础截屏、高 DPI 精准对齐与分组矢量标注
+- **毫秒级热唤起**：系统托盘静默常驻，支持自定义全局热键（默认 `F1`）触发全屏冻结；GDI `SRCCOPY` 全屏抓取中位 `< 30ms`、覆盖窗热唤起约 `11ms`。
+- **高 DPI 1:1 像素对齐**：`PerMonitorV2` 独立覆盖窗 + `Math.BitIncrement` 逻辑边界修正，彻底消除 150% DPI 少 `1px` 漏边与模糊，全链路以物理像素 `PixelRect` 为单一事实来源。
+- **DWM 智能窗口吸附与放大镜取色**：按 Z-order 自动吸附顶层可见窗口（剔除透明阴影），空白桌面无多余干扰框；放大镜实时读取像素并支持 `HEX` / `RGB` 切换与一键复制。
+- **图标化 7 大类标注 + 独立选择工具（`V`）**：
+  - **选择工具（`V`）**：单选历史矢量标注二次编辑（移动、改色、切样式、`Delete` 删除），严格保留原 Z-order；
+  - **图形（`1`）**：矩形 / 圆角矩形 / 椭圆（描边 & 实心填充，`Shift` 锁正形）；
+  - **线条（`2`）**：箭头 / 直线，支持拖拽单段与单点**连续多点折线 / 折线箭头**（`Shift` 锁 45°、`Backspace` 回退顶点）；
+  - **画笔（`3`）· 记号笔（`4`）· 马赛克（`5`）· 文字（`6`）· 橡皮擦（`7`）**：记号笔、马赛克与橡皮擦均支持自由涂抹 / 拉矩形框双模式；橡皮擦支持防穿透底图、局部擦损锁定与对象整擦三种语义；全流程操作级 `Ctrl+Z` / `Ctrl+Y` 撤销重做。
+
+### 2. 多图连拍暂存队列（Staging Queue）
+- **零打断连拍入队**：在选区按 `Space`、滚动长截图点「入队」或活贴图按 `Space` 即可落盘暂存并立即归还焦点，屏幕边缘自动浮现不抢焦点的**悬浮队列胶囊**（支持拖拽重排、单张删除与清空）。
+- **3 种一键交付形态**：
+  1. **多图复制（`CF_HDROP`）**：原生 Win32 `OpenClipboard` 一次粘贴全部 N 张独立原图至微信 PC、飞书、网页 AI 或桌面应用；
+  2. **智能拼图（Smart Collage）**：自动合成高清大图，支持 **纵向拼接 / 横向对比 / 2 列网格** 与可选 `① ② ③` 步骤角标；
+  3. **Coding Agent 路径交付**：一键复制绝对路径（**换行列表** 或 **`@path1 @path2`**），直接投喂给 CLI Agent / IDE 编程助手。
+
+### 3. 双模式稳健滚动长截图（Scrolling Capture）
+- **穿透高亮框与非激活面板**：选区态按 `L` 或点击长截图图标释放冻结帧，外扩镂空鼠标穿透框配合 `WDA_EXCLUDEFROMCAPTURE` 绝不挡操作也不污染画面；控制与尾部预览面板全程不抢目标窗口焦点。
+- **自动滚轮 + 手动滚动双模式**：一键 `SendInput` 自动滚动并实时去重拼接；同时支持用户随时手动滚轮或拖动滚动条（适配虚拟列表、终端与远程桌面）。
+- **三档速度与安全护栏**：支持 `慢 / 标 / 快` 三档速度实时切换并持久化；自动排除滚动条与吸顶/固定边，具备**移鼠刹车**、触底暂停、最大安全高度防 OOM 截断；完成后可直接入队、贴图、保存或复制。
+
+### 4. 双轨多语离线 OCR 与零弹窗智能脱敏
+- **双轨引擎 + 共享 `runtime\` 零重复下载**：
+  - **系统内置保底（`Windows.Media.Ocr`）**：主发布包不含任何模型与 `onnxruntime.dll`，开箱零体积即可离线取字；
+  - **独立子进程高精度离线 OCR（`OcrWorker`）**：全局在 `%LOCALAPPDATA%\ScreenshotApp\ocr-packs\runtime\` 仅存 1 份共享运行时（`onnxruntime.dll` 通过 HTTP `206 Range` 按需提取），官方内置 **`PP-OCRv6 Tiny`（中英极速，~6~13 MB）** 与 **`PP-OCRv5 Mobile`（中日英繁多语，~21~27 MB）**，并支持社区 `pack.json` 插件零代码热发现；支持通用 $N$ 列表格排版、视觉同行聚合与中文破折号 `——` 修复；子进程空闲 `45s` 自动退出（Win32 Job Object 防孤儿），主进程静默常驻 **`0.00 MB`** 增量。
+- **5 层反误报本地智能脱敏（`M`）与零弹窗原地微调**：
+  - 覆盖 API Key / 密钥与密码、邮箱、中国大陆手机号、非回环 IPv4、18 位身份证号及可选「账号与运维字段（严格模式）」，全量离线执行；
+  - 悬停自动脱敏块显示分类微标签（绝不泄露原文），左键单击撤除单块（支持 `Ctrl+Z` 恢复）；按住 `Alt` 临时透视底层原文核对，但**导出烘焙铁律无视透视状态**，杜绝未打码泄密。
+
+### 5. 活贴图与桌面视觉工作台（Live Pinboard Studio）
+- **灵活悬浮操控**：支持 `F3` 原位/剪贴板贴图、`Ctrl+滚轮` 调透明度、`T` 鼠标穿透（内置全局 `Alt+F3` 安全逃逸）、双击折叠为迷你缩略胶囊、`R` 90° 旋转与 `H` 水平翻转。
+- **同侧物理外缘聚合贴边与预览抽屉**：支持将多张贴图收纳至物理屏幕外缘（严防多屏接缝误吸），悬停聚合把手展开缩略预览抽屉，按需召回；支持工作台本地快照保存与恢复（隐私默认关闭自动恢复）。
+- **贴图内原地二次编辑、双图对比与像素测距**：
+  - 按 `E` 进入**原地非破坏性二次矢量标注与智能脱敏**，随时回溯编辑；
+  - 按 `D` 打开**双贴图对比窗**，支持 **卷帘对比 / 像素 Diff 热力图 / 叠透对比**；
+  - 按 `M` 进入**贴图内像素测距与取色**模式，精准测量间距、尺寸与色值；按 `O` 一键离线提取贴图文字。
+
+### 6. 纯原生深色设置中心与极简低内存架构
+- **零第三方 UI 依赖、按需懒创建**：涵盖「常规与热键（含实时快捷键录制与冲突防误触）」「连拍与长截图」「活贴图工作台」「智能脱敏隐私」「离线 OCR 引擎（多语包卡片管理、进度条与取消、校验修复、单包卸载与本地导入）」「关于与开源」6 大页签；窗口关闭即彻底退订事件并释放，静默常驻 **`0.00 MB`** 增量。
+- **低内存与权限平滑交接**：退出会话立即释放全部 GDI / DIBSection（`LiveDIBs = 0`），空闲自动回收覆盖窗；支持托盘一键双向提权 ↔ 降权热键无缝交接与当前用户级开机自启。
+
+---
+
+## 快捷键速查
+
+| 场景 | 快捷键 / 操作 | 说明 |
+| :--- | :--- | :--- |
+| **全局常驻** | `F1`（设置中心可自定义） / `F3` | 唤起截屏覆盖层 / 将剪贴板图像贴图到桌面 |
+| **全局常驻** | `Shift+F3` / `Alt+F3` | 一键隐藏或显示全部贴图 / 安全解除全部贴图鼠标穿透 |
+| **全局常驻** | 单击 / 右键托盘图标 | 单击立即截屏；右键直达截屏、贴图工作台、离线 OCR 引擎、设置中心、提权 ↔ 降权与退出 |
+| **截屏选区** | 悬停单击 / 拖拽 / `↑↓←→`（`Ctrl` ×10） | DWM 窗口吸附 / 自由框选 / `1px` 与 `10px` 精准微调 |
+| **截屏取色** | `C` / `Shift`（选区前） | 复制像素色值并退出 / 切换 `HEX` 与 `RGB` |
+| **截屏交付** | 双击 / `Enter` / `Ctrl+C` / `Space` / `Ctrl+S` / `F3` | 复制单图 / 加入连拍队列 / 保存 PNG / 原位贴图 |
+| **智能脱敏 & OCR** | `M` / `O`（选区态） | `M` 一键本地智能脱敏打码；`O` 极速离线提取文字写入剪贴板 |
+| **脱敏微调** | 悬停单击自动脱敏块 / 按住 `Alt` | 单击撤除单块脱敏（`Ctrl+Z` 原位恢复）；按住 `Alt` 临时透视底层原文（导出仍 100% 完整打码） |
+| **滚动长截图** | `L`（选区态） | 进入滚动长截图：自动/手动双模式、`慢/标/快` 速度切换、移鼠刹车，支持入队/贴图/保存/复制 |
+| **标注工具** | `V` · `1`~`7` | `V` 选择编辑 · `1` 图形 · `2` 线条/折线 · `3` 画笔 · `4` 记号笔 · `5` 马赛克 · `6` 文字 · `7` 橡皮擦 |
+| **标注辅助** | `Shift` / `Backspace` / `Delete` / `Ctrl+Z` & `Ctrl+Y` | 正形与 45° 锁角 / 折线回退顶点 / 删除选中标注 / 撤销重做 |
+| **截屏取消** | 右键 / `Esc` | 右键逐层回退（编辑→标注→选区→吸附→退出）；`Esc` 直接退出 |
+| **活贴图操作** | 拖拽 / 滚轮 / `Ctrl+滚轮` / `Ctrl+0` / 双击 | 移动 / 缩放 / 调节透明度 / 恢复 100% / 折叠或展开缩略胶囊 |
+| **活贴图进阶** | `T` / `R` / `H` / `E` / `M` / `D` / `O` / `Space` | 鼠标穿透 / 旋转 90° / 水平翻转 / 原地二次标注与脱敏 / 像素测距取色 / 双图对比 / 提取文字 / 入队 |
+| **活贴图交付** | `Ctrl+C` / `Ctrl+S` / 中键 & `Esc` & `×` | 复制贴图 / 保存 PNG / 关闭贴图 |
+
+---
+
+## 架构分层
+
+```text
+src/
+├── ScreenshotApp.Platform.Abstractions   # 纯 net8.0 零 Windows 依赖接口契约（IOcrService / OcrEngineMode / PixelRect）
+├── ScreenshotApp.Core                    # 纯 net8.0 + SkiaSharp：选区、矢量标注与三语义橡皮擦、智能脱敏与通用 N 列表格排版、滚动拼接、连拍队列与拼图、活贴图工作台模型、设置快照
+├── ScreenshotApp.Platform.Windows        # net8.0-windows10.0.19041.0：GDI 抓屏、双轨 OCR 路由与 206 Range 离线包管理、DWM 吸附、OpenClipboard、SendInput、热键、托盘、自启、提权降权
+├── ScreenshotApp.OcrWorker               # 纯 net8.0 独立高精度 OCR 子进程（隔离发布于 ocr-worker\，复用共享 runtime\，空闲 45s 自动退出）
+└── ScreenshotApp.App.Windows             # 零第三方 UI 依赖纯原生 WPF 壳：PerMonitorV2 覆盖窗、滚动镂空穿透框、悬浮队列胶囊、活贴图与对比/测距/聚合抽屉、深色设置中心
+tests/
+├── ScreenshotApp.Core.Tests              # 纯 Core 算法与状态机单测
+├── ScreenshotApp.Platform.Windows.Tests  # Windows 平台适配与 OCR 包原子管理单测
+└── ScreenshotApp.App.Windows.Tests       # WPF STA 交互、活贴图工作台与设置中心单测
+```
+
+---
+
+## 构建、验收与便携打包
+
+### 环境要求
+- Windows 10 / 11（`x64` 或 `ARM64`）
+- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)（`8.0.400+`）
+- PowerShell 7（`pwsh`）
+
+### 本地开发运行
+```powershell
+dotnet run --project src/ScreenshotApp.App.Windows/ScreenshotApp.App.Windows.csproj
+```
+
+### 一键质量门禁（架构隔离守卫 + 0 警告构建 + 全量单测 + 格式检查）
+```powershell
+pwsh -File ./check.ps1
+```
+
+### 便携版发布与零膨胀校验
+```powershell
+# 默认：运行 check.ps1 -> 发布 win-x64 轻量框架依赖版并输出 SnapLoom-v1.5.0-win-x64-fd.zip
+pwsh -File ./publish.ps1
+
+# 仅验证目录与零膨胀门禁（不打包 zip、跳过重复 check）
+pwsh -File ./publish.ps1 -NoZip -SkipChecks
+
+# 独立自包含便携版（内含 .NET 8 运行时，目标机免装桌面运行时）
+pwsh -File ./publish.ps1 -SelfContained
+```
+
+> `publish.ps1` 内置发版硬门禁：自动校验发布包中 **0 `onnxruntime.dll`、0 `.onnx`、0 `.so`**，且 `OcrWorker` 依赖严禁泄漏至主程序根目录。
+
+---
+
+## 社区自定义 OCR 语言包（`pack.json` 零代码扩展）
+
+安装任意官方高精度包获得共享运行时（`%LOCALAPPDATA%\ScreenshotApp\ocr-packs\runtime\`）后，可在 **设置中心 → 离线 OCR 引擎 → 打开语言包目录**（默认 `%LOCALAPPDATA%\ScreenshotApp\ocr-packs\packs\`）新建子目录，放入 `det` / `rec` ONNX 模型、词典文件与 `pack.json`，点击「刷新语言包列表」即可自动热发现并一键启用：
+
+```json
+{
+  "id": "korean-v5",
+  "displayName": "Korean PP-OCRv5",
+  "languages": "ko,en",
+  "preset": "PPOCRv5",
+  "detFile": "ch_PP-OCRv5_det_mobile.onnx",
+  "recFile": "korean_PP-OCRv5_rec_mobile.onnx",
+  "dictFile": "korean_dict.txt"
+}
+```
+
+> 安全约束：`id` 仅允许 `[a-z0-9_-]{1,48}` 且不可与官方保留 ID（`v6-tiny` / `v5-mobile` / `runtime`）冲突；`preset` 仅接受 `"PPOCRv6Tiny"` 或 `"PPOCRv5"`；模型文件名禁止包含路径分隔符或 `..`。
+
+---
+
+## 开源协议与参与贡献
+
+- **开源协议**：本项目采用 **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)** 协议开源，第三方开源依赖及可选模型声明详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+- **代码仓库**：https://github.com/w15189410799-svg/SnapLoom
+- **问题反馈**：https://github.com/w15189410799-svg/SnapLoom/issues
+- **贡献指南**：欢迎提交 Issue 与 Pull Request，参与前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。

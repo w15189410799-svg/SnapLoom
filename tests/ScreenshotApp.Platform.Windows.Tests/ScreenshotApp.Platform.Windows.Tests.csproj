@@ -1,0 +1,52 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>ScreenshotApp.Platform.Windows.Tests</RootNamespace>
+    <AssemblyName>ScreenshotApp.Platform.Windows.Tests</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\src\ScreenshotApp.OcrWorker\EmDashGapRestorer.cs" Link="Ocr\EmDashGapRestorer.cs" />
+    <Compile Include="..\..\src\ScreenshotApp.OcrWorker\WorkerCliOptions.cs" Link="Ocr\WorkerCliOptions.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ScreenshotApp.Core\ScreenshotApp.Core.csproj" />
+    <ProjectReference Include="..\..\src\ScreenshotApp.Platform.Abstractions\ScreenshotApp.Platform.Abstractions.csproj" />
+    <ProjectReference Include="..\..\src\ScreenshotApp.Platform.Windows\ScreenshotApp.Platform.Windows.csproj" />
+    <ProjectReference Include="..\..\src\ScreenshotApp.OcrWorker\ScreenshotApp.OcrWorker.csproj"
+                      ReferenceOutputAssembly="false"
+                      Private="false"
+                      SkipGetTargetFrameworkProperties="true"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishReadyToRun" />
+  </ItemGroup>
+
+  <Target Name="CopyOcrWorkerToTestSubdirectory" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <_OcrWorkerOutputDir>$(MSBuildThisFileDirectory)..\..\src\ScreenshotApp.OcrWorker\bin\$(Configuration)\net8.0\</_OcrWorkerOutputDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <_OcrWorkerRootFiles Include="$(_OcrWorkerOutputDir)*.*" />
+      <_OcrWorkerRuntimeFiles Include="$(_OcrWorkerOutputDir)runtimes\**\*.*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_OcrWorkerRootFiles)"
+          DestinationFiles="@(_OcrWorkerRootFiles->'$(TargetDir)ocr-worker\%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_OcrWorkerRuntimeFiles)"
+          DestinationFiles="@(_OcrWorkerRuntimeFiles->'$(TargetDir)ocr-worker\runtimes\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+  </Target>
+</Project>

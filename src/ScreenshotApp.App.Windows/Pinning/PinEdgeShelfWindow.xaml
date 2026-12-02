@@ -1,0 +1,269 @@
+<Window x:Class="ScreenshotApp.App.Windows.Pinning.PinEdgeShelfWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        AllowsTransparency="False"
+        ShowInTaskbar="False"
+        Topmost="True"
+        WindowStartupLocation="Manual"
+        Background="#FF142233"
+        UseLayoutRounding="False"
+        SnapsToDevicePixels="True"
+        FocusVisualStyle="{x:Null}">
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/ScreenshotApp.App.Windows;component/Resources/VectorIcons.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+
+      <Style x:Key="ShelfContextMenuStyle" TargetType="ContextMenu">
+        <Setter Property="Background" Value="#F4181C22" />
+        <Setter Property="BorderBrush" Value="#4AFFFFFF" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="4" />
+        <Setter Property="HasDropShadow" Value="True" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="ContextMenu">
+              <Border Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}"
+                      CornerRadius="7"
+                      Padding="{TemplateBinding Padding}">
+                <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+              </Border>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <Style x:Key="ShelfMenuItemStyle" TargetType="MenuItem">
+        <Setter Property="Foreground" Value="#FFF1F5F9" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Padding" Value="10,6" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="MenuItem">
+              <Border x:Name="ItemBorder"
+                      Background="{TemplateBinding Background}"
+                      CornerRadius="4"
+                      Padding="{TemplateBinding Padding}"
+                      MinWidth="156">
+                <ContentPresenter ContentSource="Header"
+                                  RecognizesAccessKey="True"
+                                  VerticalAlignment="Center" />
+              </Border>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+          <Trigger Property="IsHighlighted" Value="True">
+            <Setter Property="Background" Value="#2EFFFFFF" />
+          </Trigger>
+          <Trigger Property="IsEnabled" Value="False">
+            <Setter Property="Opacity" Value="0.4" />
+          </Trigger>
+        </Style.Triggers>
+      </Style>
+
+      <Style x:Key="ShelfDangerMenuItemStyle" TargetType="MenuItem" BasedOn="{StaticResource ShelfMenuItemStyle}">
+        <Setter Property="Foreground" Value="#FFFCA5A5" />
+        <Style.Triggers>
+          <Trigger Property="IsHighlighted" Value="True">
+            <Setter Property="Background" Value="#38EF4444" />
+            <Setter Property="Foreground" Value="#FFFFFFFF" />
+          </Trigger>
+        </Style.Triggers>
+      </Style>
+
+      <Style x:Key="ShelfMenuSeparatorStyle" TargetType="Separator">
+        <Setter Property="Height" Value="1" />
+        <Setter Property="Margin" Value="6,4" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Separator">
+              <Border Height="1" Background="#24FFFFFF" />
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <Style x:Key="ShelfHeaderButtonStyle" TargetType="Button">
+        <Setter Property="Foreground" Value="#FFE0F2FE" />
+        <Setter Property="Background" Value="#2638BDF8" />
+        <Setter Property="BorderBrush" Value="#5538BDF8" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Padding" Value="7,2" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="BtnBorder"
+                      Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}"
+                      CornerRadius="4"
+                      Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#4538BDF8" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#6038BDF8" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <Style x:Key="ShelfIconButtonStyle" TargetType="Button">
+        <Setter Property="Foreground" Value="#FFCBD5E1" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Width" Value="22" />
+        <Setter Property="Height" Value="22" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="BtnBorder" Background="{TemplateBinding Background}" CornerRadius="4">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#2EFFFFFF" />
+                  <Setter Property="Foreground" Value="#FFFFFFFF" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <Style x:Key="ShelfCardCloseButtonStyle" TargetType="Button">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+    </ResourceDictionary>
+  </Window.Resources>
+
+  <Border x:Name="OuterBorder"
+          Background="#FF142233"
+          BorderBrush="#FF38BDF8"
+          BorderThickness="1"
+          SnapsToDevicePixels="True">
+    <Grid>
+      <!-- 收起态：紧凑聚合把手 -->
+      <Border x:Name="HandleRoot"
+              Visibility="Visible"
+              Background="#FF142233"
+              Cursor="Hand"
+              ToolTipService.InitialShowDelay="220"
+              SnapsToDevicePixels="True">
+        <Border.ContextMenu>
+          <ContextMenu x:Name="HandleContextMenu" Style="{StaticResource ShelfContextMenuStyle}" Opened="OnHandleContextMenuOpened">
+            <MenuItem x:Name="UndockSingleMenuItem" Header="展开该贴图" Style="{StaticResource ShelfMenuItemStyle}" Click="OnUndockSingleMenuItemClick" />
+            <MenuItem x:Name="OpenDrawerMenuItem" Header="打开缩略预览" Style="{StaticResource ShelfMenuItemStyle}" Click="OnOpenDrawerMenuItemClick" />
+            <MenuItem x:Name="UndockAllMenuItem" Header="全部展开" Style="{StaticResource ShelfMenuItemStyle}" Click="OnUndockAllMenuItemClick" />
+            <Separator Style="{StaticResource ShelfMenuSeparatorStyle}" />
+            <MenuItem x:Name="CloseAllMenuItem" Header="关闭已收纳贴图" Style="{StaticResource ShelfDangerMenuItemStyle}" Click="OnCloseAllMenuItemClick" />
+          </ContextMenu>
+        </Border.ContextMenu>
+        <Grid>
+          <Border x:Name="HandleAccentBar" Width="3" HorizontalAlignment="Right" Background="#FF38BDF8" IsHitTestVisible="False" />
+          <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
+            <Path x:Name="HandleChevron" Width="7" Height="10" HorizontalAlignment="Center" Margin="0,0,0,5" Stretch="Uniform" Stroke="#FFE0F2FE" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+            <Border x:Name="CountBadgeBorder" Background="#FF0284C7" BorderBrush="#887DD3FC" BorderThickness="1" CornerRadius="7" MinWidth="16" Height="16" Padding="3,0" HorizontalAlignment="Center">
+              <TextBlock x:Name="CountBadgeText" Text="1" Foreground="#FFFFFFFF" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- 展开态：缩略预览抽屉 -->
+      <Grid x:Name="DrawerRoot"
+            Visibility="Collapsed"
+            Background="#FF111827">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="34" />
+          <RowDefinition Height="1" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="10,0,6,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <TextBlock x:Name="DrawerTitleText"
+                     Grid.Column="0"
+                     Text="已收纳 (2)"
+                     Foreground="#FFF1F5F9"
+                     FontFamily="Segoe UI, Microsoft YaHei UI"
+                     FontSize="12"
+                     FontWeight="SemiBold"
+                     VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis" />
+          <Button x:Name="DrawerUndockAllButton"
+                  Grid.Column="1"
+                  Content="全部展开"
+                  Margin="4,0,4,0"
+                  VerticalAlignment="Center"
+                  Style="{StaticResource ShelfHeaderButtonStyle}"
+                  Click="OnUndockAllMenuItemClick" />
+          <Button x:Name="DrawerCollapseButton"
+                  Grid.Column="2"
+                  ToolTip="收起抽屉 (Esc)"
+                  VerticalAlignment="Center"
+                  Style="{StaticResource ShelfIconButtonStyle}"
+                  Click="OnDrawerCollapseButtonClick">
+            <Path x:Name="DrawerCollapseChevron"
+                  Width="7"
+                  Height="10"
+                  Stretch="Uniform"
+                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                  StrokeThickness="1.8"
+                  StrokeStartLineCap="Round"
+                  StrokeEndLineCap="Round"
+                  StrokeLineJoin="Round"
+                  IsHitTestVisible="False" />
+          </Button>
+        </Grid>
+
+        <Border Grid.Row="1" Background="#28FFFFFF" />
+
+        <ScrollViewer x:Name="CardsScrollViewer"
+                      Grid.Row="2"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled"
+                      PanningMode="VerticalOnly"
+                      Padding="8,8,8,8">
+          <StackPanel x:Name="CardsPanel" Orientation="Vertical" />
+        </ScrollViewer>
+      </Grid>
+    </Grid>
+  </Border>
+</Window>
