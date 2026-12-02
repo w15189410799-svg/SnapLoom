@@ -27,6 +27,33 @@ public sealed partial class Win32WindowHelperNoActivateTests
     }
 
     [Fact]
+    public unsafe void TryHandleUnboundedTrackSizeMessage_ExpandsMaxTrackSizeAndIgnoresOtherMessages()
+    {
+        const int WmGetMinMaxInfo = 0x0024;
+        const int WmLButtonDown = 0x0201;
+
+        int[] raw = new int[10]; // 5 POINT structs = 10 ints (ptReserved, ptMaxSize, ptMaxPosition, ptMinTrackSize, ptMaxTrackSize)
+        raw[2] = 1024;
+        raw[3] = 768;
+        raw[8] = 1044;
+        raw[9] = 788;
+
+        fixed (int* ptr = raw)
+        {
+            Assert.False(Win32WindowHelper.TryHandleUnboundedTrackSizeMessage(WmLButtonDown, (nint)ptr));
+            Assert.False(Win32WindowHelper.TryHandleUnboundedTrackSizeMessage(WmGetMinMaxInfo, nint.Zero));
+
+            Assert.True(Win32WindowHelper.TryHandleUnboundedTrackSizeMessage(WmGetMinMaxInfo, (nint)ptr));
+            Assert.Equal(Win32WindowHelper.DefaultUnboundedMaxTrackPixels, raw[2]);
+            Assert.Equal(Win32WindowHelper.DefaultUnboundedMaxTrackPixels, raw[3]);
+            Assert.Equal(1, raw[6]);
+            Assert.Equal(1, raw[7]);
+            Assert.Equal(Win32WindowHelper.DefaultUnboundedMaxTrackPixels, raw[8]);
+            Assert.Equal(Win32WindowHelper.DefaultUnboundedMaxTrackPixels, raw[9]);
+        }
+    }
+
+    [Fact]
     public void ApplyNoActivateToolWindowStyle_AndMoveTopmostWindowNoActivate_WorkOnRealWin32Hwnd()
     {
         using DpiAwarenessScope dpiScope = DpiAwarenessScope.EnterPerMonitorV2();

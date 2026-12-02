@@ -147,6 +147,8 @@ public sealed partial class PinCompareWindow
         UpdateCurtainVisualGeometry();
     }
 
+    private HwndSource? _trackSizeHwndSource;
+
     private void EnsureHandle()
     {
         if (_hwnd == nint.Zero)
@@ -159,6 +161,32 @@ public sealed partial class PinCompareWindow
             Win32WindowHelper.ApplyOverlayToolWindowStyle(_hwnd);
             _toolWindowStyleApplied = true;
         }
+
+        if (_trackSizeHwndSource is null && _hwnd != nint.Zero)
+        {
+            _trackSizeHwndSource = HwndSource.FromHwnd(_hwnd);
+            _trackSizeHwndSource?.AddHook(OnCompareWindowWndProc);
+        }
+    }
+
+    private void DetachTrackSizeHook()
+    {
+        if (_trackSizeHwndSource is not null)
+        {
+            _trackSizeHwndSource.RemoveHook(OnCompareWindowWndProc);
+            _trackSizeHwndSource = null;
+        }
+    }
+
+    private static nint OnCompareWindowWndProc(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
+    {
+        if (Win32WindowHelper.TryHandleUnboundedTrackSizeMessage(msg, lParam))
+        {
+            handled = true;
+            return nint.Zero;
+        }
+
+        return nint.Zero;
     }
 
     private bool SyncDpiFromVisual()

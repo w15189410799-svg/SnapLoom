@@ -116,12 +116,20 @@ public sealed class PinWindowCompareReviewFixesTests
             Assert.Equal(136, rect150.Height);
 
             // 跨屏切换到 200% DPI：顶栏物理高度 36*2=72px（+36px），物理高变为 72+80+2=154px，物理宽 608*2=1216px
+            // 即使在无头 CI 1024x768 虚拟屏或超主屏宽缩放下，WM_GETMINMAXINFO 钩子也必须防止被 OS 硬截断为 1044px
             compare.ApplyDpiScaleChange(2.0, 2.0);
             Assert.Equal(1216, compare.CurrentPhysicalBounds.Width);
             Assert.Equal(154, compare.CurrentPhysicalBounds.Height);
             Assert.True(ScreenshotApp.Platform.Windows.Windows.Win32WindowHelper.TryGetWindowPhysicalRect(hwnd, out PixelRect rect200));
             Assert.Equal(1216, rect200.Width);
             Assert.Equal(154, rect200.Height);
+
+            // 验证超出本机 1920/2560px 与 CI 1024px 物理宽度的窗口设置不会被 Win32 DefWindowProc 截断
+            PixelRect ultraWideTarget = new(rect200.X, rect200.Y, 3040, 200);
+            Assert.True(ScreenshotApp.Platform.Windows.Windows.Win32WindowHelper.SetPhysicalBoundsPreservingVisibility(hwnd, ultraWideTarget));
+            Assert.True(ScreenshotApp.Platform.Windows.Windows.Win32WindowHelper.TryGetWindowPhysicalRect(hwnd, out PixelRect rectUltraWide));
+            Assert.Equal(3040, rectUltraWide.Width);
+            Assert.Equal(200, rectUltraWide.Height);
 
             manager.CloseAll();
             Assert.Equal(0, GdiResourceTracker.LiveDIBs);

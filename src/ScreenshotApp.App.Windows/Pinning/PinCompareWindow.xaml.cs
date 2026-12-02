@@ -243,6 +243,7 @@ public sealed partial class PinCompareWindow : Window
     {
         _isClosed = true;
         _isDraggingCurtain = false;
+        DetachTrackSizeHook();
         _statusBadgeTimer.Stop();
         _statusBadgeTimer.Tick -= OnStatusBadgeTimerTick;
         ImageALayer.Source = null;

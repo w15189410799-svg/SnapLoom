@@ -11,6 +11,16 @@ internal struct NativePoint
 }
 
 [StructLayout(LayoutKind.Sequential)]
+internal struct MinMaxInfo
+{
+    public NativePoint PtReserved;
+    public NativePoint PtMaxSize;
+    public NativePoint PtMaxPosition;
+    public NativePoint PtMinTrackSize;
+    public NativePoint PtMaxTrackSize;
+}
+
+[StructLayout(LayoutKind.Sequential)]
 internal struct NativeRect
 {
     public int Left;

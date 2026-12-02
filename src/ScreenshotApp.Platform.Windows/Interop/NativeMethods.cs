@@ -64,6 +64,7 @@ internal static unsafe partial class NativeMethods
     public const uint WmNull = 0x0000u;
     public const uint WmDestroy = 0x0002u;
     public const uint WmMouseActivate = 0x0021u;
+    public const uint WmGetMinMaxInfo = 0x0024u;
     public const uint WmNcCreate = 0x0081u;
     public const uint WmNcDestroy = 0x0082u;
     public const uint WmNcHitTest = 0x0084u;
