@@ -4,15 +4,15 @@
 
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?style=flat-square)
 ![.NET](https://img.shields.io/badge/.NET-8.0-512BD4?style=flat-square)
-![Version](https://img.shields.io/badge/Version-v1.6.0-00A8FF?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v1.6.1-00A8FF?style=flat-square)
 ![License](https://img.shields.io/badge/License-GPL--3.0-22C55E?style=flat-square)
 
-**SnapLoom** is an open-source, **100% local offline**, ultra-fast and low-memory screenshot & desktop visual studio for **Windows** (**v1.6.0**).  
+**SnapLoom** is an open-source, **100% local offline**, ultra-fast and low-memory screenshot & desktop visual studio for **Windows** (**v1.6.1**).  
 Built around crisp native screenshot ergonomics and pixel-accurate high-DPI alignment, SnapLoom unifies a **Multi-Capture Staging Queue** (paste multiple images at once via `Ctrl+V`, smart collage, or Coding Agent `@path` export), **Dual-Mode Scrolling Capture**, **Dual-Track Multi-Language Offline OCR & Smart Redaction**, **Step Counter / Spotlight Async Communication Tools**, a **Live Pinboard Studio with One-Click Beautify Frame**, and a **Zero-Dependency Native Dark Settings Center** — with zero ads, zero telemetry, zero login, and zero bundled heavy model bloat.
 
 ---
 
-## Key Features (v1.6.0)
+## Key Features (v1.6.1)
 
 ### 1. Ultra-Fast Capture, High-DPI 1:1 Alignment & Vector Annotations
 - **Sub-50ms Warm Activation**: Resides quietly in the system tray with a customizable global hotkey (default `F1`); median GDI `SRCCOPY` capture `< 30ms` and warm overlay wake-up `~11ms`.
@@ -118,7 +118,7 @@ pwsh -File ./check.ps1
 
 ### Publish Portable Build & Verify Zero Bloat
 ```powershell
-# Default: runs check.ps1 -> publishes framework-dependent win-x64 build + SnapLoom-v1.6.0-win-x64-fd.zip
+# Default: runs check.ps1 -> publishes framework-dependent win-x64 build + SnapLoom-v1.6.1-win-x64-fd.zip
 pwsh -File ./publish.ps1
 
 # Directory & bloat-gate verification only (skip zip and check.ps1)

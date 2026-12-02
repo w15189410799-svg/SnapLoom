@@ -4,15 +4,15 @@
 
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?style=flat-square)
 ![.NET](https://img.shields.io/badge/.NET-8.0-512BD4?style=flat-square)
-![Version](https://img.shields.io/badge/Version-v1.6.0-00A8FF?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v1.6.1-00A8FF?style=flat-square)
 ![License](https://img.shields.io/badge/License-GPL--3.0-22C55E?style=flat-square)
 
-**SnapLoom** 是一款面向 **Windows 平台、100% 本地离线、极速低内存** 的开源截图与桌面视觉工作台（**V1.6.0**）。  
+**SnapLoom** 是一款面向 **Windows 平台、100% 本地离线、极速低内存** 的开源截图与桌面视觉工作台（**V1.6.1**）。  
 在对齐极速基础截屏与高 DPI 精准像素对齐手感的基础上，完整整合 **多图连拍暂存队列（一次 `Ctrl+V` 粘贴多图 / 智能拼图 / Coding Agent `@path`）**、**双模式稳健滚动长截图**、**双轨多语离线 OCR 与容错智能脱敏**、**活贴图与桌面视觉工作台（含一键克制美化出片）**、**步骤序号 / 聚光灯异步沟通标注** 以及 **零第三方依赖纯原生深色设置中心**——全程无广告、无遥测、无强制登录，主发布包零重型模型膨胀。
 
 ---
 
-## 核心特性（V1.6.0）
+## 核心特性（V1.6.1）
 
 ### 1. 极速基础截屏、高 DPI 精准对齐与分组矢量标注
 - **毫秒级热唤起**：系统托盘静默常驻，支持自定义全局热键（默认 `F1`）触发全屏冻结；GDI `SRCCOPY` 全屏抓取中位 `< 30ms`、覆盖窗热唤起约 `11ms`。
@@ -118,7 +118,7 @@ pwsh -File ./check.ps1
 
 ### 便携版发布与零膨胀校验
 ```powershell
-# 默认：运行 check.ps1 -> 发布 win-x64 轻量框架依赖版并输出 SnapLoom-v1.6.0-win-x64-fd.zip
+# 默认：运行 check.ps1 -> 发布 win-x64 轻量框架依赖版并输出 SnapLoom-v1.6.1-win-x64-fd.zip
 pwsh -File ./publish.ps1
 
 # 仅验证目录与零膨胀门禁（不打包 zip、跳过重复 check）

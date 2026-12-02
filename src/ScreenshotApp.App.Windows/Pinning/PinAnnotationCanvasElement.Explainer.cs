@@ -1,7 +1,6 @@
 using System.Windows;
 using System.Windows.Media;
 using ScreenshotApp.Core.Annotations;
-using ScreenshotApp.Core.Geometry;
 using ScreenshotApp.Platform.Abstractions.Primitives;
 
 namespace ScreenshotApp.App.Windows.Pinning;
@@ -24,97 +23,125 @@ public sealed partial class PinAnnotationCanvasElement
     {
         IReadOnlyList<AnnotationItem> committed = session.CommittedItems;
         AnnotationItem? inProgress = session.InProgressItem;
+        bool usedCleanSnapshot = false;
+        bool usedPostSnapshot = false;
 
-        // 1. 底层马赛克与橡皮擦
-        for (int i = 0; i < committed.Count; i++)
+        try
         {
-            if (committed[i] is MosaicAnnotation or MosaicRectAnnotation or EraserAnnotation or EraserRectAnnotation)
+            // 1. 底层马赛克与橡皮擦
+            for (int i = 0; i < committed.Count; i++)
             {
+                if (committed[i] is MosaicAnnotation or MosaicRectAnnotation or EraserAnnotation or EraserRectAnnotation)
+                {
+                    DrawSingleAnnotation(dc, committed[i], imageBounds, isInProgress: false);
+                }
+            }
+
+            if (inProgress is MosaicAnnotation or MosaicRectAnnotation or EraserAnnotation or EraserRectAnnotation)
+            {
+                DrawSingleAnnotation(dc, inProgress, imageBounds, isInProgress: false);
+            }
+
+            // 2. 聚光灯统一单层联合镂空暗幕 + 1px 外缘高光边
+            CombinedGeometry? dimGeometry = BuildSpotlightDimMaskGeometry(
+                committed,
+                inProgress,
+                renderWidth,
+                renderHeight,
+                out byte dimAlpha,
+                out List<SpotlightAnnotation> spotlights);
+            if (dimGeometry is not null && dimAlpha > 0)
+            {
+                SolidColorBrush dimBrush = CreateFrozenBrush(Color.FromArgb(dimAlpha, 0, 0, 0));
+                dc.DrawGeometry(dimBrush, null, dimGeometry);
+
+                dc.PushClip(dimGeometry);
+                try
+                {
+                    Pen rimPen = new(SpotlightRimBrush, Math.Max(0.5, 1.0 * UniformDisplayScale));
+                    rimPen.Freeze();
+                    for (int i = 0; i < spotlights.Count; i++)
+                    {
+                        DrawSpotlightRimStroke(dc, spotlights[i], rimPen);
+                    }
+                }
+                finally
+                {
+                    dc.Pop();
+                }
+            }
+
+            // 3. 前景矢量标注按 Z-order 绘制；前景后橡皮擦改由纯 Core 同源聚光灯底图快照 ImageBrush 单趟还原（0 白线、保留 1px 高光边）
+            int hiddenReeditIndex = session.HiddenReeditTextIndex;
+            bool seenForeground = false;
+            for (int i = 0; i < committed.Count; i++)
+            {
+                if (i == hiddenReeditIndex || committed[i] is MosaicAnnotation or MosaicRectAnnotation or SpotlightAnnotation)
+                {
+                    continue;
+                }
+
+                if (AnnotationEraserMath.IsEraserItem(committed[i]))
+                {
+                    if (seenForeground)
+                    {
+                        DrawForegroundEraserOverSpotlight(
+                            dc,
+                            committed[i],
+                            committed,
+                            inProgress,
+                            i,
+                            imageBounds,
+                            renderWidth,
+                            renderHeight,
+                            ref usedCleanSnapshot,
+                            ref usedPostSnapshot);
+                    }
+
+                    continue;
+                }
+
+                seenForeground = true;
                 DrawSingleAnnotation(dc, committed[i], imageBounds, isInProgress: false);
             }
-        }
 
-        if (inProgress is MosaicAnnotation or MosaicRectAnnotation or EraserAnnotation or EraserRectAnnotation)
-        {
-            DrawSingleAnnotation(dc, inProgress, imageBounds, isInProgress: false);
-        }
-
-        // 2. 聚光灯统一单层联合镂空暗幕 + 1px 外缘高光边
-        CombinedGeometry? dimGeometry = BuildSpotlightDimMaskGeometry(
-            committed,
-            inProgress,
-            renderWidth,
-            renderHeight,
-            out byte dimAlpha,
-            out List<SpotlightAnnotation> spotlights);
-        SolidColorBrush? dimBrush = null;
-        if (dimGeometry is not null && dimAlpha > 0)
-        {
-            dimBrush = CreateFrozenBrush(Color.FromArgb(dimAlpha, 0, 0, 0));
-            dc.DrawGeometry(dimBrush, null, dimGeometry);
-
-            dc.PushClip(dimGeometry);
-            try
+            if (inProgress is not null && inProgress is not (MosaicAnnotation or MosaicRectAnnotation or SpotlightAnnotation))
             {
-                Pen rimPen = new(SpotlightRimBrush, Math.Max(0.5, 1.0 * UniformDisplayScale));
-                rimPen.Freeze();
-                for (int i = 0; i < spotlights.Count; i++)
+                if (AnnotationEraserMath.IsEraserItem(inProgress))
                 {
-                    DrawSpotlightRimStroke(dc, spotlights[i], rimPen);
+                    if (seenForeground)
+                    {
+                        DrawForegroundEraserOverSpotlight(
+                            dc,
+                            inProgress,
+                            committed,
+                            inProgress,
+                            eraserCommittedIndex: -1,
+                            imageBounds,
+                            renderWidth,
+                            renderHeight,
+                            ref usedCleanSnapshot,
+                            ref usedPostSnapshot);
+                    }
+                }
+                else
+                {
+                    DrawSingleAnnotation(dc, inProgress, imageBounds, isInProgress: true);
                 }
             }
-            finally
+
+            if (inProgress is EraserRectAnnotation inProgressEraserRect)
             {
-                dc.Pop();
+                DrawRegionMarqueeOutline(dc, inProgressEraserRect.Bounds, imageBounds);
+            }
+            else if (inProgress is MosaicRectAnnotation inProgressMosaicRect)
+            {
+                DrawRegionMarqueeOutline(dc, inProgressMosaicRect.Bounds, imageBounds);
             }
         }
-
-        // 3. 前景矢量标注按 Z-order 绘制
-        int hiddenReeditIndex = session.HiddenReeditTextIndex;
-        bool seenForeground = false;
-        for (int i = 0; i < committed.Count; i++)
+        finally
         {
-            if (i == hiddenReeditIndex || committed[i] is MosaicAnnotation or MosaicRectAnnotation or SpotlightAnnotation)
-            {
-                continue;
-            }
-
-            if (AnnotationEraserMath.IsEraserItem(committed[i]))
-            {
-                if (seenForeground)
-                {
-                    DrawForegroundEraserOverSpotlight(dc, committed[i], committed, inProgress, i, imageBounds, dimGeometry, dimBrush);
-                }
-
-                continue;
-            }
-
-            seenForeground = true;
-            DrawSingleAnnotation(dc, committed[i], imageBounds, isInProgress: false);
-        }
-
-        if (inProgress is not null && inProgress is not (MosaicAnnotation or MosaicRectAnnotation or SpotlightAnnotation))
-        {
-            if (AnnotationEraserMath.IsEraserItem(inProgress))
-            {
-                if (seenForeground)
-                {
-                    DrawForegroundEraserOverSpotlight(dc, inProgress, committed, inProgress: null, -1, imageBounds, dimGeometry, dimBrush);
-                }
-            }
-            else
-            {
-                DrawSingleAnnotation(dc, inProgress, imageBounds, isInProgress: true);
-            }
-        }
-
-        if (inProgress is EraserRectAnnotation inProgressEraserRect)
-        {
-            DrawRegionMarqueeOutline(dc, inProgressEraserRect.Bounds, imageBounds);
-        }
-        else if (inProgress is MosaicRectAnnotation inProgressMosaicRect)
-        {
-            DrawRegionMarqueeOutline(dc, inProgressMosaicRect.Bounds, imageBounds);
+            _spotlightEraserCache.PruneUnused(usedCleanSnapshot, usedPostSnapshot);
         }
     }
 
@@ -125,37 +152,72 @@ public sealed partial class PinAnnotationCanvasElement
         AnnotationItem? inProgress,
         int eraserCommittedIndex,
         PixelRect imageBounds,
-        Geometry? dimGeometry,
-        Brush? dimBrush)
+        double renderWidth,
+        double renderHeight,
+        ref bool usedCleanSnapshot,
+        ref bool usedPostSnapshot)
     {
-        DrawSingleAnnotation(dc, eraserItem, imageBounds, isInProgress: false);
-        ReplaySubsequentBaseLayersInsideEraser(dc, eraserItem, committed, inProgress, eraserCommittedIndex, imageBounds);
+        bool needsPostMosaic = eraserCommittedIndex >= 0 &&
+            AnnotationExplainerMath.HasMosaicAfterIndex(committed, inProgress, eraserCommittedIndex);
+        ImageBrush? snapshotBrush = ResolveSpotlightEraserBrush(
+            imageBounds,
+            committed,
+            inProgress,
+            includeBaseLayerAnnotations: needsPostMosaic,
+            renderWidth,
+            renderHeight);
 
-        if (dimGeometry is null || dimBrush is null)
+        if (snapshotBrush is not null)
         {
-            return;
-        }
-
-        dc.PushClip(dimGeometry);
-        try
-        {
-            if (eraserItem is EraserRectAnnotation rectEraser)
+            if (needsPostMosaic)
             {
-                PixelRect visible = SelectionMath.Clamp(rectEraser.Bounds, imageBounds);
-                if (!visible.IsEmpty)
-                {
-                    dc.DrawRectangle(dimBrush, null, ToCanvasRect(visible));
-                }
+                usedPostSnapshot = true;
             }
-            else if (eraserItem is EraserAnnotation brushEraser)
+            else
             {
-                DrawSmoothDimEraserMask(dc, brushEraser, dimBrush);
+                usedCleanSnapshot = true;
             }
         }
-        finally
+
+        Brush? effectiveBrush = snapshotBrush ?? _eraserBackgroundBrush;
+        if (eraserItem is EraserRectAnnotation rectEraser)
         {
-            dc.Pop();
+            DrawEraserRectAnnotationWithBrush(dc, rectEraser, imageBounds, effectiveBrush, isInProgress: false);
         }
+        else if (eraserItem is EraserAnnotation brushEraser)
+        {
+            DrawEraserAnnotationWithBrush(dc, brushEraser, effectiveBrush);
+        }
+    }
+
+    private ImageBrush? ResolveSpotlightEraserBrush(
+        PixelRect imageBounds,
+        IReadOnlyList<AnnotationItem> committed,
+        AnnotationItem? inProgress,
+        bool includeBaseLayerAnnotations,
+        double renderWidth,
+        double renderHeight)
+    {
+        if (_baseImage is null)
+        {
+            return null;
+        }
+
+        Rect viewport = new(0, 0, renderWidth, renderHeight);
+        return _spotlightEraserCache.GetOrCreateBrush(
+            sourceToken: _baseImage,
+            snapshotBounds: imageBounds,
+            mosaicSelectionBounds: imageBounds,
+            committed: committed,
+            inProgress: inProgress,
+            includeBaseLayerAnnotations: includeBaseLayerAnnotations,
+            excludeAutoRedactedMosaic: _isAutoRedactionPeekActive,
+            brushViewport: viewport,
+            scalingMode: _scalingMode,
+            dpiX: 96.0,
+            dpiY: 96.0,
+            sourceImageFactory: () => _baseImage,
+            mosaicColorSampler: null);
     }
 
     private CombinedGeometry? BuildSpotlightDimMaskGeometry(

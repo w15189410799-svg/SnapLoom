@@ -20,9 +20,17 @@ public static class SettingsHotkeyValidator
     private const HotkeyModifiers ValidModifierMask =
         HotkeyModifiers.Alt | HotkeyModifiers.Control | HotkeyModifiers.Shift | HotkeyModifiers.Win;
 
+    private const int VirtualKeyTab = 0x09;
     private const int VirtualKeyShift = 0x10;
     private const int VirtualKeyControl = 0x11;
     private const int VirtualKeyMenu = 0x12;
+    private const int VirtualKeySpace = 0x20;
+    private const int VirtualKeyPageUp = 0x21;
+    private const int VirtualKeyPageDown = 0x22;
+    private const int VirtualKeyEnd = 0x23;
+    private const int VirtualKeyHome = 0x24;
+    private const int VirtualKeyInsert = 0x2D;
+    private const int VirtualKeyDelete = 0x2E;
     private const int VirtualKeyLeftWin = 0x5B;
     private const int VirtualKeyRightWin = 0x5C;
     private const int VirtualKeyLeftShift = 0xA0;
@@ -39,12 +47,33 @@ public static class SettingsHotkeyValidator
     private const int VirtualKeyF1 = 0x70;
     private const int VirtualKeyF4 = 0x73;
     private const int VirtualKeyF12 = 0x7B;
+    private const int VirtualKeyF13 = 0x7C;
+    private const int VirtualKeyF24 = 0x87;
+    private const int VirtualKeyOem1 = 0xBA;
+    private const int VirtualKeyOem3 = 0xC0;
+    private const int VirtualKeyOem4 = 0xDB;
+    private const int VirtualKeyOem8 = 0xDF;
 
     private const string BuiltinPinHotkeyConflictMessage =
         "该组合键已被贴图功能占用（F3 / Shift+F3 / Alt+F3），请选择其他组合键。";
 
     private const string SystemCloseWindowHotkeyMessage =
         "Alt+F4 为系统关闭窗口快捷键，不能设为截屏热键，请选择其他组合键。";
+
+    private const string SystemAltTabHotkeyMessage =
+        "Alt+Tab 系列为系统切换窗口快捷键，不能设为截屏热键，请选择其他组合键（如 Ctrl+Tab）。";
+
+    private const string SystemWinTabHotkeyMessage =
+        "Win+Tab 系列为系统任务视图快捷键，不能设为截屏热键，请选择其他组合键。";
+
+    private const string SystemWinSpaceHotkeyMessage =
+        "Win+Space 为系统切换输入法快捷键，不能设为截屏热键，请选择其他组合键。";
+
+    private const string SystemAltSpaceHotkeyMessage =
+        "Alt+Space 为系统窗口菜单快捷键，不能设为截屏热键，请选择其他组合键。";
+
+    private const string SystemSecureAttentionHotkeyMessage =
+        "Ctrl+Alt+Delete 为系统安全注意快捷键，不能设为截屏热键，请选择其他组合键。";
 
     /// <summary>
     /// 判断指定虚键码是否属于单独修饰键（Shift / Ctrl / Alt / Win 及其左右变体）。
@@ -104,12 +133,12 @@ public static class SettingsHotkeyValidator
                 ErrorMessage: BuiltinPinHotkeyConflictMessage);
         }
 
-        if (modifiers == HotkeyModifiers.Alt && virtualKey == VirtualKeyF4)
+        if (TryGetDangerousSystemHotkeyMessage(modifiers, virtualKey) is { } systemConflictMessage)
         {
             return new SettingsHotkeyValidationResult(
                 IsValid: false,
                 Binding: null,
-                ErrorMessage: SystemCloseWindowHotkeyMessage);
+                ErrorMessage: systemConflictMessage);
         }
 
         bool isFunctionOrPrintScreen = IsFunctionKeyF1ToF12(virtualKey) || IsPrintScreen(virtualKey);
@@ -136,16 +165,20 @@ public static class SettingsHotkeyValidator
         }
         else
         {
-            bool isStandardKey = isFunctionOrPrintScreen ||
+            bool isAllowedModifiedKey = isFunctionOrPrintScreen ||
                 IsLetterKey(virtualKey) ||
-                IsDigitKey(virtualKey);
+                IsDigitKey(virtualKey) ||
+                IsFunctionKeyF13ToF24(virtualKey) ||
+                virtualKey is VirtualKeyTab or VirtualKeySpace ||
+                IsOemPunctuationKey(virtualKey) ||
+                IsNavigationKey(virtualKey);
 
-            if (!isStandardKey)
+            if (!isAllowedModifiedKey)
             {
                 return new SettingsHotkeyValidationResult(
                     IsValid: false,
                     Binding: null,
-                    ErrorMessage: "组合热键主键仅支持 A-Z、0-9、F1~F12 或 PrintScreen。");
+                    ErrorMessage: "组合热键主键仅支持 A-Z、0-9、F1~F24、Tab、Space、PrintScreen、常用标点或导航键（Insert/Home/End/PageUp/PageDown）。");
             }
         }
 
@@ -170,9 +203,75 @@ public static class SettingsHotkeyValidator
         return modifiers == target.Modifiers && virtualKey == target.VirtualKey;
     }
 
+    private static string? TryGetDangerousSystemHotkeyMessage(HotkeyModifiers modifiers, int virtualKey)
+    {
+        if (virtualKey == VirtualKeyTab)
+        {
+            if (modifiers.HasFlag(HotkeyModifiers.Alt))
+            {
+                return SystemAltTabHotkeyMessage;
+            }
+
+            if (modifiers.HasFlag(HotkeyModifiers.Win))
+            {
+                return SystemWinTabHotkeyMessage;
+            }
+        }
+
+        if (virtualKey == VirtualKeyF4 &&
+            modifiers.HasFlag(HotkeyModifiers.Alt) &&
+            !modifiers.HasFlag(HotkeyModifiers.Control) &&
+            !modifiers.HasFlag(HotkeyModifiers.Win))
+        {
+            return SystemCloseWindowHotkeyMessage;
+        }
+
+        if (virtualKey == VirtualKeySpace)
+        {
+            if (modifiers.HasFlag(HotkeyModifiers.Win))
+            {
+                return SystemWinSpaceHotkeyMessage;
+            }
+
+            if (modifiers.HasFlag(HotkeyModifiers.Alt) && !modifiers.HasFlag(HotkeyModifiers.Control))
+            {
+                return SystemAltSpaceHotkeyMessage;
+            }
+        }
+
+        if (virtualKey == VirtualKeyDelete &&
+            modifiers.HasFlag(HotkeyModifiers.Control) &&
+            modifiers.HasFlag(HotkeyModifiers.Alt))
+        {
+            return SystemSecureAttentionHotkeyMessage;
+        }
+
+        return null;
+    }
+
     private static bool IsFunctionKeyF1ToF12(int virtualKey)
     {
         return virtualKey is >= VirtualKeyF1 and <= VirtualKeyF12;
+    }
+
+    private static bool IsFunctionKeyF13ToF24(int virtualKey)
+    {
+        return virtualKey is >= VirtualKeyF13 and <= VirtualKeyF24;
+    }
+
+    private static bool IsOemPunctuationKey(int virtualKey)
+    {
+        return virtualKey is (>= VirtualKeyOem1 and <= VirtualKeyOem3) or (>= VirtualKeyOem4 and <= VirtualKeyOem8);
+    }
+
+    private static bool IsNavigationKey(int virtualKey)
+    {
+        return virtualKey is
+            VirtualKeyInsert or
+            VirtualKeyHome or
+            VirtualKeyEnd or
+            VirtualKeyPageUp or
+            VirtualKeyPageDown;
     }
 
     private static bool IsPrintScreen(int virtualKey)

@@ -200,4 +200,75 @@ public static class AnnotationExplainerMath
 
         return false;
     }
+
+    /// <summary>
+    /// 判断在任意前景矢量标注之后是否仍存在橡皮擦（自由涂抹或矩形拉框）。
+    /// </summary>
+    public static bool HasEraserAfterAnyForeground(
+        IReadOnlyList<AnnotationItem> committedItems,
+        AnnotationItem? inProgressItem = null,
+        int hiddenReeditIndex = -1)
+    {
+        ArgumentNullException.ThrowIfNull(committedItems);
+
+        bool seenForeground = false;
+        for (int i = 0; i < committedItems.Count; i++)
+        {
+            if (i == hiddenReeditIndex)
+            {
+                continue;
+            }
+
+            AnnotationItem item = committedItems[i];
+            if (item is MosaicAnnotation or MosaicRectAnnotation or SpotlightAnnotation)
+            {
+                continue;
+            }
+
+            if (AnnotationEraserMath.IsEraserItem(item))
+            {
+                if (seenForeground)
+                {
+                    return true;
+                }
+
+                continue;
+            }
+
+            seenForeground = true;
+        }
+
+        if (seenForeground && inProgressItem is not null && AnnotationEraserMath.IsEraserItem(inProgressItem))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 判断在指定已提交橡皮擦索引之后，是否还存在后续补打的马赛克（已提交或正在绘制）。
+    /// </summary>
+    public static bool HasMosaicAfterIndex(
+        IReadOnlyList<AnnotationItem> committedItems,
+        AnnotationItem? inProgressItem,
+        int eraserCommittedIndex)
+    {
+        ArgumentNullException.ThrowIfNull(committedItems);
+
+        if (eraserCommittedIndex < 0)
+        {
+            return false;
+        }
+
+        for (int j = eraserCommittedIndex + 1; j < committedItems.Count; j++)
+        {
+            if (committedItems[j] is MosaicAnnotation or MosaicRectAnnotation)
+            {
+                return true;
+            }
+        }
+
+        return inProgressItem is MosaicAnnotation or MosaicRectAnnotation;
+    }
 }

@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Media;
+using ScreenshotApp.App.Windows.Annotations;
 using ScreenshotApp.Core.Annotations;
 using ScreenshotApp.Core.Imaging;
 using ScreenshotApp.Core.Pinning;
@@ -39,6 +40,7 @@ public sealed partial class PinAnnotationCanvasElement : FrameworkElement
     private static readonly Typeface AnnotationTextTypeface = new(new FontFamily("Microsoft YaHei UI, Segoe UI"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
 
     private readonly Dictionary<(int BlockSize, PixelRect SampleBounds), AnnotationColor> _mosaicColorCache = [];
+    private readonly SpotlightEraserBrushCache _spotlightEraserCache = new();
 
     private CapturedImage? _baseImage;
     private ImageSource? _baseBitmap;
@@ -79,6 +81,10 @@ public sealed partial class PinAnnotationCanvasElement : FrameworkElement
 
     internal string LastAutoRedactionHoverPillText { get; private set; } = string.Empty;
 
+    internal bool HasCachedSpotlightEraserSnapshot => _spotlightEraserCache.HasAnySnapshot;
+
+    internal int SpotlightEraserSnapshotBuildCount => _spotlightEraserCache.BuildCount;
+
     public void BindState(
         CapturedImage baseImage,
         ImageSource baseBitmap,
@@ -92,6 +98,7 @@ public sealed partial class PinAnnotationCanvasElement : FrameworkElement
         _baseBitmap = baseBitmap;
         _session = session;
         _mosaicColorCache.Clear();
+        _spotlightEraserCache.Clear();
         UpdateGeometry(contentLogicalWidth, contentLogicalHeight, monitorDpiScaleX, scalingMode);
     }
 
@@ -158,6 +165,7 @@ public sealed partial class PinAnnotationCanvasElement : FrameworkElement
         _hoveredAutoRedactedIndex = -1;
         _isAutoRedactionPeekActive = false;
         _mosaicColorCache.Clear();
+        _spotlightEraserCache.Clear();
         ResetRenderMetrics();
         InvalidateVisual();
     }
@@ -177,6 +185,7 @@ public sealed partial class PinAnnotationCanvasElement : FrameworkElement
         ResetRenderMetrics();
         if (_baseImage is null || _session is null)
         {
+            _spotlightEraserCache.Clear();
             return;
         }
 
@@ -198,6 +207,7 @@ public sealed partial class PinAnnotationCanvasElement : FrameworkElement
             }
             else
             {
+                _spotlightEraserCache.Clear();
                 int hiddenReeditIndex = _session.HiddenReeditTextIndex;
                 IReadOnlyList<AnnotationItem> committed = _session.CommittedItems;
                 for (int i = 0; i < committed.Count; i++)

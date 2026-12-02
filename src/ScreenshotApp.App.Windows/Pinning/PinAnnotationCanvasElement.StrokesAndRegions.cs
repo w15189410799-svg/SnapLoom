@@ -118,7 +118,12 @@ public sealed partial class PinAnnotationCanvasElement
 
     private void DrawEraserAnnotation(DrawingContext dc, EraserAnnotation eraser)
     {
-        if (_eraserBackgroundBrush is null)
+        DrawEraserAnnotationWithBrush(dc, eraser, _eraserBackgroundBrush);
+    }
+
+    private void DrawEraserAnnotationWithBrush(DrawingContext dc, EraserAnnotation eraser, Brush? eraserBrush)
+    {
+        if (eraserBrush is null)
         {
             return;
         }
@@ -132,11 +137,11 @@ public sealed partial class PinAnnotationCanvasElement
         double radius = Math.Max(1.0, eraser.BrushRadius);
         if (smooth.IsSinglePoint)
         {
-            dc.DrawEllipse(_eraserBackgroundBrush, null, ToCanvasPoint(smooth.Start.X, smooth.Start.Y), radius * _displayScaleX, radius * _displayScaleY);
+            dc.DrawEllipse(eraserBrush, null, ToCanvasPoint(smooth.Start.X, smooth.Start.Y), radius * _displayScaleX, radius * _displayScaleY);
             return;
         }
 
-        Pen pen = new(_eraserBackgroundBrush, Math.Max(1.0, radius * 2.0 * UniformDisplayScale))
+        Pen pen = new(eraserBrush, Math.Max(1.0, radius * 2.0 * UniformDisplayScale))
         {
             StartLineCap = PenLineCap.Round,
             EndLineCap = PenLineCap.Round,
@@ -152,7 +157,17 @@ public sealed partial class PinAnnotationCanvasElement
         PixelRect imageBounds,
         bool isInProgress)
     {
-        if (_eraserBackgroundBrush is null)
+        DrawEraserRectAnnotationWithBrush(dc, eraserRect, imageBounds, _eraserBackgroundBrush, isInProgress);
+    }
+
+    private void DrawEraserRectAnnotationWithBrush(
+        DrawingContext dc,
+        EraserRectAnnotation eraserRect,
+        PixelRect imageBounds,
+        Brush? eraserBrush,
+        bool isInProgress)
+    {
+        if (eraserBrush is null)
         {
             return;
         }
@@ -163,7 +178,7 @@ public sealed partial class PinAnnotationCanvasElement
             return;
         }
 
-        dc.DrawRectangle(_eraserBackgroundBrush, null, ToCanvasRect(visible));
+        dc.DrawRectangle(eraserBrush, null, ToCanvasRect(visible));
         if (isInProgress)
         {
             DrawRegionMarqueeOutline(dc, visible, imageBounds);

@@ -268,6 +268,133 @@ public sealed class StepCounterAndSpotlightOverlayTests
         });
     }
 
+    [Fact]
+    public void Overlay_SpotlightForegroundEraser_NoWhiteHalo_PreservesRim_AndZeroRebuildDuringDrag()
+    {
+        RunOnStaThread(dispatcher =>
+        {
+            int liveDibsBefore = GdiResourceTracker.LiveDIBs;
+            FakeMonitorService monitors = new(Primary150);
+            SolidCaptureService capture = new(r: 220, g: 220, b: 220);
+
+            using OverlayCoordinator coordinator = new(
+                monitors,
+                capture,
+                new EmptyWindowDetector(),
+                new OverlayLifecycleOptions(),
+                dispatcher);
+
+            SelectionCompletedInfo? completed = null;
+            coordinator.SelectionCompleted += info => completed = info;
+
+            Assert.True(coordinator.StartCaptureSession());
+            OverlayWindow overlay = Assert.Single(coordinator.OverlayWindows);
+            OverlayCanvasElement canvas = overlay.CanvasElement;
+
+            // 选区 (90, 90, 420x300)
+            coordinator.HandleLeftButtonDown(90, 90);
+            coordinator.HandlePointerMove(509, 389);
+            coordinator.HandleLeftButtonUp(509, 389);
+
+            // 1. 仅画聚光灯 + 前景画笔：尚未出现前景后橡皮擦，不应构建聚光灯底图快照缓存
+            coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Spotlight);
+            ClickButton(overlay.SpotlightRectButtonControl);
+            ClickButton(overlay.SpotlightDimButtons[1]); // 中 (148)
+            coordinator.HandleLeftButtonDown(120, 120);
+            coordinator.HandlePointerMove(259, 299);
+            coordinator.HandleLeftButtonUp(259, 299);
+            Assert.True(coordinator.ActiveAnnotations.CommitActiveAnnotation());
+
+            coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Pen);
+            coordinator.HandleSetAnnotationColor(AnnotationColor.Red);
+            coordinator.HandleLeftButtonDown(220, 210);
+            coordinator.HandlePointerMove(390, 210);
+            coordinator.HandleLeftButtonUp(390, 210);
+
+            _ = RenderOverlayCompositePhysicalPixels(overlay, Primary150);
+            Assert.False(canvas.HasCachedSpotlightEraserSnapshot);
+            Assert.Equal(0, canvas.SpotlightEraserSnapshotBuildCount);
+
+            // 2. 自由涂抹橡皮擦跨过聚光灯右边界 (x=260) 与暗区红笔：拖动多帧期间须零重建
+            coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Eraser);
+            coordinator.HandleSetEraserMode(AnnotationEraserMode.Brush);
+            coordinator.HandleLeftButtonDown(215, 210);
+            _ = RenderOverlayCompositePhysicalPixels(overlay, Primary150);
+            Assert.True(canvas.HasCachedSpotlightEraserSnapshot);
+            int buildCountAfterFirstDragFrame = canvas.SpotlightEraserSnapshotBuildCount;
+            Assert.Equal(1, buildCountAfterFirstDragFrame);
+
+            coordinator.HandlePointerMove(280, 210);
+            _ = RenderOverlayCompositePhysicalPixels(overlay, Primary150);
+            coordinator.HandlePointerMove(340, 210);
+            _ = RenderOverlayCompositePhysicalPixels(overlay, Primary150);
+            coordinator.HandlePointerMove(400, 210);
+            _ = RenderOverlayCompositePhysicalPixels(overlay, Primary150);
+            Assert.Equal(buildCountAfterFirstDragFrame, canvas.SpotlightEraserSnapshotBuildCount);
+
+            // 松手提交后再次渲染：依然零重建
+            coordinator.HandleLeftButtonUp(400, 210);
+            coordinator.HandlePointerMove(490, 370);
+            byte[] wpfPixels = RenderOverlayCompositePhysicalPixels(overlay, Primary150);
+            Assert.Equal(buildCountAfterFirstDragFrame, canvas.SpotlightEraserSnapshotBuildCount);
+
+            // 3. 逐像素核对暗区与抗锯齿边缘 (x=290..380, y=180..240)：无亮白边线，且 1px 高光边 (x=260, y=210) 完好保留
+            double keep = (255.0 - 148.0) / 255.0;
+            byte expectedDim = (byte)Math.Round(220 * keep);
+            int wpfStride = Primary150.PhysicalBounds.Width * 4;
+            for (int gy = 180; gy <= 240; gy++)
+            {
+                for (int gx = 290; gx <= 380; gx++)
+                {
+                    (byte wr, byte wg, byte wb) = ReadRgb(wpfPixels, wpfStride, gx, gy);
+                    Assert.True(
+                        wr <= expectedDim + 4 && wg <= expectedDim + 4 && wb <= expectedDim + 4,
+                        $"White halo detected in WPF preview at ({gx},{gy}): ({wr},{wg},{wb}) vs dim={expectedDim}");
+                }
+            }
+
+            (byte rimR, byte rimG, byte rimB) = ReadRgb(wpfPixels, wpfStride, 260, 210);
+            Assert.True(
+                rimR > expectedDim + 15 && rimG > expectedDim + 15 && rimB > expectedDim + 15,
+                $"1px spotlight rim highlight was erased in WPF preview at (260,210): ({rimR},{rimG},{rimB}) vs dim={expectedDim}");
+
+            // 亮区内部 (230, 210) 仍为原亮底图 (220,220,220)
+            (byte brightR, byte brightG, byte brightB) = ReadRgb(wpfPixels, wpfStride, 230, 210);
+            Assert.InRange(Math.Abs(brightR - 220), 0, 2);
+            Assert.InRange(Math.Abs(brightG - 220), 0, 2);
+            Assert.InRange(Math.Abs(brightB - 220), 0, 2);
+
+            // 4. 修改聚光灯暗度：缓存自动失效并重建
+            coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Select);
+            coordinator.HandleLeftButtonDown(180, 180);
+            coordinator.HandleLeftButtonUp(180, 180);
+            ClickButton(overlay.SpotlightDimButtons[2]); // 深 (196)
+            Assert.True(coordinator.ActiveAnnotations.CommitActiveAnnotation());
+            coordinator.HandlePointerMove(490, 370);
+            byte[] wpfDarkPixels = RenderOverlayCompositePhysicalPixels(overlay, Primary150);
+            Assert.Equal(buildCountAfterFirstDragFrame + 1, canvas.SpotlightEraserSnapshotBuildCount);
+
+            // 与 SkiaSharp 烘焙 1:1 校验，并验证会话结束后缓存立即释放且 LiveDIBs=0
+            coordinator.HandleCopySelection();
+            Assert.NotNull(completed);
+            Assert.False(canvas.HasCachedSpotlightEraserSnapshot);
+            Assert.Equal(liveDibsBefore, GdiResourceTracker.LiveDIBs);
+
+            ReadOnlySpan<byte> skiaPixels = completed!.Image.GetPixelBytes();
+            (byte wDarkR, byte wDarkG, byte wDarkB) = ReadRgb(wpfDarkPixels, wpfStride, 330, 210);
+            (byte sDarkR, byte sDarkG, byte sDarkB) = ReadRgb(skiaPixels, completed.Image.Stride, 330 - 90, 210 - 90);
+            Assert.InRange(Math.Abs(wDarkR - sDarkR), 0, 3);
+            Assert.InRange(Math.Abs(wDarkG - sDarkG), 0, 3);
+            Assert.InRange(Math.Abs(wDarkB - sDarkB), 0, 3);
+
+            (byte wRimR, byte wRimG, byte wRimB) = ReadRgb(wpfDarkPixels, wpfStride, 260, 210);
+            (byte sRimR, byte sRimG, byte sRimB) = ReadRgb(skiaPixels, completed.Image.Stride, 260 - 90, 210 - 90);
+            Assert.InRange(Math.Abs(wRimR - sRimR), 0, 4);
+            Assert.InRange(Math.Abs(wRimG - sRimG), 0, 4);
+            Assert.InRange(Math.Abs(wRimB - sRimB), 0, 4);
+        });
+    }
+
     private static void RaiseOverlayKeyDown(OverlayWindow overlay, Key key)
     {
         PresentationSource source = PresentationSource.FromVisual(overlay)!;

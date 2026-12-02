@@ -86,7 +86,18 @@ public sealed partial class OverlayCanvasElement
         double scaleX,
         double scaleY)
     {
-        if (_eraserBackgroundBrush is null)
+        DrawEraserAnnotationWithBrush(dc, monitor, eraser, _eraserBackgroundBrush, scaleX, scaleY);
+    }
+
+    private static void DrawEraserAnnotationWithBrush(
+        DrawingContext dc,
+        MonitorInfo monitor,
+        EraserAnnotation eraser,
+        Brush? eraserBrush,
+        double scaleX,
+        double scaleY)
+    {
+        if (eraserBrush is null)
         {
             return;
         }
@@ -102,7 +113,7 @@ public sealed partial class OverlayCanvasElement
         if (smooth.IsSinglePoint)
         {
             dc.DrawEllipse(
-                _eraserBackgroundBrush,
+                eraserBrush,
                 null,
                 ToLocalPoint(smooth.Start.X, smooth.Start.Y, monitor, scaleX, scaleY),
                 radius / scaleX,
@@ -111,7 +122,7 @@ public sealed partial class OverlayCanvasElement
         }
 
         StreamGeometry geometry = BuildSmoothWpfGeometry(smooth, monitor, scaleX, scaleY);
-        Pen pen = new(_eraserBackgroundBrush, (radius * 2.0) / scaleX)
+        Pen pen = new(eraserBrush, (radius * 2.0) / scaleX)
         {
             StartLineCap = PenLineCap.Round,
             EndLineCap = PenLineCap.Round,

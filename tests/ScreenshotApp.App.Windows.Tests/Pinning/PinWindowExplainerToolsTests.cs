@@ -214,6 +214,127 @@ public sealed class PinWindowExplainerToolsTests : IDisposable
         });
     }
 
+    [Fact]
+    public void PinWindow_SpotlightForegroundEraser_NoWhiteHalo_PreservesRim_AndReleasesCacheOnExit()
+    {
+        RunOnStaThread(_ =>
+        {
+            int liveDibsBefore = GdiResourceTracker.LiveDIBs;
+            using PinWindowManager manager = new(new FakeMonitorService(Primary100));
+
+            CapturedImage baseImg = CreateSolidImage(new PixelRect(120, 120, 260, 200), r: 220, g: 220, b: 220);
+            AnnotationItem[] initialStack =
+            [
+                new SpotlightAnnotation(new PixelRect(20, 20, 100, 140), AnnotationSpotlightShape.Rectangle, DimAlpha: 148),
+                new PenAnnotation([new PixelPoint(90, 90), new PixelPoint(220, 90)], AnnotationColor.Red, StrokeWidth: 10f)
+            ];
+
+            PinWindow pin = manager.PinAtSelection(baseImg, initialStack);
+            RaiseKeyDown(pin, Key.E);
+            Assert.True(pin.IsAnnotationEditMode);
+            PinAnnotationCanvasElement canvas = pin.AnnotationCanvasControl!;
+
+            // 尚未有前景后橡皮擦，零快照构建
+            RenderPinComposite(pin, 260, 200);
+            Assert.False(canvas.HasCachedSpotlightEraserSnapshot);
+            Assert.Equal(0, canvas.SpotlightEraserSnapshotBuildCount);
+
+            // 切橡皮擦自由涂抹，跨越聚光灯右边界 (x=120) 与暗区红笔：多帧拖动须零重建
+            RaiseKeyDown(pin, Key.D7);
+            Point eStart = ImagePixelToPinLogical(pin, 85, 90);
+            Point eMid = ImagePixelToPinLogical(pin, 155, 90);
+            Point eEnd = ImagePixelToPinLogical(pin, 225, 90);
+
+            RaiseMouse(pin, UIElement.MouseLeftButtonDownEvent, eStart);
+            RenderPinComposite(pin, 260, 200);
+            Assert.True(canvas.HasCachedSpotlightEraserSnapshot);
+            Assert.Equal(1, canvas.SpotlightEraserSnapshotBuildCount);
+
+            RaiseMouse(pin, UIElement.MouseMoveEvent, eMid);
+            RenderPinComposite(pin, 260, 200);
+            RaiseMouse(pin, UIElement.MouseMoveEvent, eEnd);
+            RenderPinComposite(pin, 260, 200);
+            Assert.Equal(1, canvas.SpotlightEraserSnapshotBuildCount);
+
+            RaiseMouse(pin, UIElement.MouseLeftButtonUpEvent, eEnd);
+            // 移开鼠标避免橡皮擦光标环落入像素扫描区
+            RaiseMouse(pin, UIElement.MouseMoveEvent, ImagePixelToPinLogical(pin, 10, 10));
+            byte[] previewPixels = RenderPinComposite(pin, 260, 200);
+            Assert.Equal(1, canvas.SpotlightEraserSnapshotBuildCount);
+
+            // 校验与 SkiaSharp 烘焙 1:1 一致：暗区及橡皮擦边缘无白线、1px 高光边 (x=120, y=90) 完好保留、亮区内部原样亮色
+            CapturedImage baked = pin.GetCompositeImageForOutput();
+            ReadOnlySpan<byte> skiaPixels = baked.GetPixelBytes();
+            int stride = 260 * 4;
+            double keep = (255.0 - 148.0) / 255.0;
+            byte expectedDim = (byte)Math.Round(220 * keep);
+
+            for (int y = 65; y <= 115; y++)
+            {
+                for (int x = 145; x <= 215; x++)
+                {
+                    int off = (y * stride) + (x * 4);
+                    byte pr = previewPixels[off + 2];
+                    byte pg = previewPixels[off + 1];
+                    byte pb = previewPixels[off];
+                    byte sr = skiaPixels[off + 2];
+                    byte sg = skiaPixels[off + 1];
+                    byte sb = skiaPixels[off];
+                    Assert.True(
+                        Math.Abs(pr - sr) <= 3 && Math.Abs(pg - sg) <= 3 && Math.Abs(pb - sb) <= 3,
+                        $"Pin preview/bake mismatch at ({x},{y}): preview=({pr},{pg},{pb}) vs skia=({sr},{sg},{sb}), committed={pin.EditSession!.CommittedItems.Count}");
+                    Assert.True(
+                        pr <= expectedDim + 4 && pg <= expectedDim + 4 && pb <= expectedDim + 4,
+                        $"Pin preview white halo at ({x},{y}): ({pr},{pg},{pb}) vs dim={expectedDim}");
+                }
+            }
+
+            int rimOff = (90 * stride) + (120 * 4);
+            Assert.True(
+                previewPixels[rimOff + 2] > expectedDim + 15,
+                $"Pin preview erased 1px spotlight rim at (120,90): R={previewPixels[rimOff + 2]} vs dim={expectedDim}");
+            Assert.InRange(Math.Abs(previewPixels[rimOff + 2] - skiaPixels[rimOff + 2]), 0, 4);
+
+            int brightOff = (90 * stride) + (100 * 4);
+            Assert.InRange(Math.Abs(previewPixels[brightOff + 2] - 220), 0, 2);
+
+            // Select 修改聚光灯暗度后缓存自动失效并重建
+            RaiseKeyDown(pin, Key.V);
+            Point spotPick = ImagePixelToPinLogical(pin, 60, 60);
+            RaiseMouse(pin, UIElement.MouseLeftButtonDownEvent, spotPick);
+            RaiseMouse(pin, UIElement.MouseLeftButtonUpEvent, spotPick);
+            ClickButton(pin.AnnotationToolbarWindow!.SpotlightDimButtons[2]); // 深 (196)
+            RenderPinComposite(pin, 260, 200);
+            Assert.Equal(2, canvas.SpotlightEraserSnapshotBuildCount);
+
+            // 退出编辑模式立即触发 ClearState 释放缓存，且 LiveDIBs=0
+            pin.ExitAnnotationEditMode(commitPending: true);
+            Assert.False(canvas.HasCachedSpotlightEraserSnapshot);
+            pin.Close();
+            Assert.Equal(liveDibsBefore, GdiResourceTracker.LiveDIBs);
+        });
+    }
+
+    private static byte[] RenderPinComposite(PinWindow pin, int width, int height)
+    {
+        PinAnnotationCanvasElement canvas = pin.AnnotationCanvasControl!;
+        double logicalW = canvas.BoundCanvasWidth > 0 ? canvas.BoundCanvasWidth : width;
+        double logicalH = canvas.BoundCanvasHeight > 0 ? canvas.BoundCanvasHeight : height;
+        double dpiX = 96.0 * (width / logicalW);
+        double dpiY = 96.0 * (height / logicalH);
+
+        UIElement contentGrid = pin.FrameBorder.Child!;
+        contentGrid.Measure(new Size(logicalW, logicalH));
+        contentGrid.Arrange(new Rect(0, 0, logicalW, logicalH));
+        contentGrid.UpdateLayout();
+
+        RenderTargetBitmap rtb = new(width, height, dpiX, dpiY, PixelFormats.Pbgra32);
+        rtb.Render(contentGrid);
+        byte[] pixels = new byte[width * height * 4];
+        rtb.CopyPixels(pixels, width * 4, 0);
+        return pixels;
+    }
+
     private static void ClickButton(Button button)
     {
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, button));

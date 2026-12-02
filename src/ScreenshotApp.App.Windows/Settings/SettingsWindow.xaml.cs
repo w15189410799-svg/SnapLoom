@@ -209,20 +209,23 @@ public partial class SettingsWindow : Window
 
     private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (_generalView is not null && _generalView.HandleWindowPreviewKeyDown(e))
+        {
+            return;
+        }
+
         if (e.Key != Key.Escape || Keyboard.Modifiers != ModifierKeys.None)
         {
             return;
         }
 
-        if (_generalView is { IsRecordingHotkey: true })
-        {
-            _generalView.CancelHotkeyRecording();
-            e.Handled = true;
-            return;
-        }
-
         e.Handled = true;
         Close();
+    }
+
+    private void OnWindowPreviewKeyUp(object sender, KeyEventArgs e)
+    {
+        _ = _generalView?.HandleWindowPreviewKeyUp(e);
     }
 
     private void OnBridgeStateChanged()
@@ -269,7 +272,7 @@ public partial class SettingsWindow : Window
         SidebarBrandText.Text = brand;
         Title = $"{brand} 设置";
 
-        string version = string.IsNullOrWhiteSpace(snapshot.AppVersion) ? "1.6.0" : snapshot.AppVersion.Trim();
+        string version = string.IsNullOrWhiteSpace(snapshot.AppVersion) ? "1.6.1" : snapshot.AppVersion.Trim();
         VersionBadgeText.Text = version.StartsWith('v') || version.StartsWith('V') ? version : $"v{version}";
     }
 }

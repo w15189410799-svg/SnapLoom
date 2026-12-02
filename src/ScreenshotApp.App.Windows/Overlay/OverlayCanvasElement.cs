@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using ScreenshotApp.App.Windows.Annotations;
 using ScreenshotApp.Core.Annotations;
 using ScreenshotApp.Core.Geometry;
 using ScreenshotApp.Core.Selection;
@@ -38,6 +39,7 @@ public sealed partial class OverlayCanvasElement : FrameworkElement
     private readonly WriteableBitmap _magnifierBitmap = new(MagnifierSampleGrid, MagnifierSampleGrid, 96, 96, PixelFormats.Bgra32, null);
     private readonly byte[] _magnifierBuffer = new byte[MagnifierSampleGrid * MagnifierSampleGrid * 4];
     private readonly Dictionary<(int BlockSize, PixelRect SampleBounds), AnnotationColor> _mosaicColorCache = [];
+    private readonly SpotlightEraserBrushCache _spotlightEraserCache = new();
 
     private MonitorInfo? _monitor;
     private SelectionSessionState? _session;
@@ -59,6 +61,10 @@ public sealed partial class OverlayCanvasElement : FrameworkElement
 
     internal bool ShowSizeBadge => _showSizeBadge;
 
+    internal bool HasCachedSpotlightEraserSnapshot => _spotlightEraserCache.HasAnySnapshot;
+
+    internal int SpotlightEraserSnapshotBuildCount => _spotlightEraserCache.BuildCount;
+
     public void BindState(
         MonitorInfo monitor,
         SelectionSessionState? session,
@@ -77,6 +83,7 @@ public sealed partial class OverlayCanvasElement : FrameworkElement
         _showSizeBadge = showSizeBadge;
         _showEntryShortcutHint = showEntryShortcutHint;
         _mosaicColorCache.Clear();
+        _spotlightEraserCache.Clear();
 
         if (backgroundBitmap is not null)
         {
@@ -121,6 +128,7 @@ public sealed partial class OverlayCanvasElement : FrameworkElement
         LastEntryHintLogicalBounds = Rect.Empty;
         ClearAutoRedactionUxState();
         _mosaicColorCache.Clear();
+        _spotlightEraserCache.Clear();
         InvalidateVisual();
     }
 
@@ -148,6 +156,7 @@ public sealed partial class OverlayCanvasElement : FrameworkElement
 
         if (clippedHighlight.IsEmpty)
         {
+            _spotlightEraserCache.Clear();
             // 进入截屏态且全局无吸附/选区亮框时呈现柔和均匀轻暗幕，避免压抑全黑又确保一眼感知已进入截屏态。
             SolidColorBrush fullMaskBrush = session.Phase == SelectionPhase.HoverDetect && highlight.IsEmpty
                 ? EntryIdleDimMaskBrush
@@ -164,6 +173,10 @@ public sealed partial class OverlayCanvasElement : FrameworkElement
                 (annotations.CommittedItems.Count > 0 || annotations.InProgressItem is not null))
             {
                 DrawAnnotations(drawingContext, monitor, annotations, session.Selection, localRect, scaleX, scaleY);
+            }
+            else
+            {
+                _spotlightEraserCache.Clear();
             }
 
             DrawSelectionBorderAndHandles(
@@ -576,6 +589,8 @@ public sealed partial class OverlayCanvasElement : FrameworkElement
                 DrawAnnotationsWithSpotlights(dc, monitor, annotations, selectionBounds, localClipRect, scaleX, scaleY);
                 return;
             }
+
+            _spotlightEraserCache.Clear();
 
             int hiddenReeditIndex = annotations.HiddenReeditTextIndex;
             IReadOnlyList<AnnotationItem> committed = annotations.CommittedItems;

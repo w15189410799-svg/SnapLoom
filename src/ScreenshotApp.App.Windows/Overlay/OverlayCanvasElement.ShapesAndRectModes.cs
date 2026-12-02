@@ -142,7 +142,19 @@ public sealed partial class OverlayCanvasElement
         double scaleY,
         bool isInProgress)
     {
-        if (_eraserBackgroundBrush is null)
+        DrawEraserRectAnnotationWithBrush(dc, monitor, eraserRect, _eraserBackgroundBrush, scaleX, scaleY, isInProgress);
+    }
+
+    private static void DrawEraserRectAnnotationWithBrush(
+        DrawingContext dc,
+        MonitorInfo monitor,
+        EraserRectAnnotation eraserRect,
+        Brush? eraserBrush,
+        double scaleX,
+        double scaleY,
+        bool isInProgress)
+    {
+        if (eraserBrush is null)
         {
             return;
         }
@@ -155,7 +167,7 @@ public sealed partial class OverlayCanvasElement
 
         LogicalRect local = DpiScaleMath.ToLocalLogicalRect(visible, monitor.PhysicalBounds, scaleX, scaleY);
         Rect localRect = new(local.X, local.Y, local.Width, local.Height);
-        dc.DrawRectangle(_eraserBackgroundBrush, null, localRect);
+        dc.DrawRectangle(eraserBrush, null, localRect);
 
         if (isInProgress)
         {

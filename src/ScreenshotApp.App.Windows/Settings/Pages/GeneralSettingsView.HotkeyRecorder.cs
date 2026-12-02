@@ -13,17 +13,64 @@ public partial class GeneralSettingsView
     private const string RecordActiveLabel = "请按下组合键 · Esc 取消";
 
     private bool _isRecordingHotkey;
+    private Key _pendingSwallowKeyUp = Key.None;
 
     public bool IsRecordingHotkey => _isRecordingHotkey;
 
+    internal Func<ModifierKeys>? ModifiersProviderOverride { get; set; }
+
     public void CancelHotkeyRecording()
     {
+        _pendingSwallowKeyUp = Key.None;
         if (!_isRecordingHotkey)
         {
             return;
         }
 
         ExitHotkeyRecording();
+    }
+
+    internal bool HandleWindowPreviewKeyDown(KeyEventArgs e)
+    {
+        if (!_isRecordingHotkey)
+        {
+            _pendingSwallowKeyUp = Key.None;
+            return false;
+        }
+
+        Key realKey = ResolveEffectiveKey(e);
+        if (realKey != Key.None && ProcessRecordedKeyInput(realKey, GetCurrentModifiers()) && !_isRecordingHotkey)
+        {
+            _pendingSwallowKeyUp = realKey;
+        }
+
+        // 录制态下所有按键必须由 PreviewKeyDown 完整吞掉，彻底阻止 Tab/Ctrl+Tab 焦点切换、ScrollViewer 滚动与 Button 默认响应。
+        e.Handled = true;
+        return true;
+    }
+
+    internal bool HandleWindowPreviewKeyUp(KeyEventArgs e)
+    {
+        Key realKey = ResolveEffectiveKey(e);
+        if (!_isRecordingHotkey)
+        {
+            if (_pendingSwallowKeyUp != Key.None && realKey == _pendingSwallowKeyUp)
+            {
+                _pendingSwallowKeyUp = Key.None;
+                e.Handled = true;
+                return true;
+            }
+
+            return false;
+        }
+
+        if (realKey != Key.None && ProcessRecordedKeyUp(realKey, GetCurrentModifiers()))
+        {
+            e.Handled = true;
+            return true;
+        }
+
+        return false;
     }
 
     internal bool ProcessRecordedKeyInput(Key rawKey, ModifierKeys wpfModifiers)
@@ -119,6 +166,7 @@ public partial class GeneralSettingsView
 
     private void BeginHotkeyRecording()
     {
+        _pendingSwallowKeyUp = Key.None;
         _isRecordingHotkey = true;
         RecordHotkeyButton.Content = RecordActiveLabel;
         HideHotkeyFeedback();
@@ -157,31 +205,25 @@ public partial class GeneralSettingsView
 
     private void OnRecordButtonPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (!_isRecordingHotkey)
+        if (e.Handled)
         {
             return;
         }
 
-        Key realKey = ResolveEffectiveKey(e);
-        if (ProcessRecordedKeyInput(realKey, Keyboard.Modifiers))
-        {
-            e.Handled = true;
-        }
+        _ = HandleWindowPreviewKeyDown(e);
     }
 
     private void OnRecordButtonPreviewKeyUp(object sender, KeyEventArgs e)
     {
-        if (!_isRecordingHotkey)
+        if (e.Handled)
         {
             return;
         }
 
-        Key realKey = ResolveEffectiveKey(e);
-        if (ProcessRecordedKeyUp(realKey, Keyboard.Modifiers))
-        {
-            e.Handled = true;
-        }
+        _ = HandleWindowPreviewKeyUp(e);
     }
+
+    private ModifierKeys GetCurrentModifiers() => ModifiersProviderOverride?.Invoke() ?? Keyboard.Modifiers;
 
     private void OnRecordButtonLostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {

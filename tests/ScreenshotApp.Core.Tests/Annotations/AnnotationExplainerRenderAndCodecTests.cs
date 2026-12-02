@@ -55,6 +55,108 @@ public sealed class AnnotationExplainerRenderAndCodecTests
     }
 
     [Fact]
+    public void RenderSpotlightBackdropSnapshot_MatchesBakedForegroundEraser_PreservesRimAndAvoidsWhiteHalo()
+    {
+        CapturedImage baseImg = CreateSolidImage(new PixelRect(100, 100, 260, 200), r: 220, g: 210, b: 200);
+        SpotlightAnnotation spotlight = new(new PixelRect(140, 140, 100, 90), AnnotationSpotlightShape.Rectangle, DimAlpha: 148);
+
+        // 在暗区及跨越聚光灯右边界 (x=240) 涂抹前景红笔，再以自由橡皮擦横向划过暗区与 1px 高光边进入亮区
+        PenAnnotation pen = new(
+            [new PixelPoint(210, 185), new PixelPoint(320, 185)],
+            AnnotationColor.Red,
+            StrokeWidth: 12f);
+        EraserAnnotation eraser = new(
+            [new PixelPoint(205, 185), new PixelPoint(325, 185)],
+            BrushRadius: 16f);
+
+        AnnotationItem[] stack = [spotlight, pen, eraser];
+        CapturedImage snapshot = AnnotationRenderer.RenderSpotlightBackdropSnapshot(baseImg, stack);
+        CapturedImage baked = AnnotationRenderer.Render(baseImg, stack);
+
+        ReadOnlySpan<byte> snapPx = snapshot.GetPixelBytes();
+        ReadOnlySpan<byte> bakePx = baked.GetPixelBytes();
+
+        double keep = (255.0 - 148.0) / 255.0;
+        byte expectedDimR = (byte)Math.Round(220 * keep);
+        byte expectedDimG = (byte)Math.Round(210 * keep);
+        byte expectedDimB = (byte)Math.Round(200 * keep);
+
+        // 1. 扫描橡皮擦经过的暗区与上下抗锯齿边缘 (local x=160..220, y=160..210)：绝不允许出现超过暗幕亮度的白边溢出
+        for (int ly = 60; ly <= 110; ly++)
+        {
+            for (int lx = 160; lx <= 220; lx++)
+            {
+                (byte sr, byte sg, byte sb) = ReadRgb(snapPx, snapshot.Stride, lx, ly);
+                (byte br, byte bg, byte bb) = ReadRgb(bakePx, baked.Stride, lx, ly);
+                Assert.InRange(Math.Abs(br - sr), 0, 2);
+                Assert.InRange(Math.Abs(bg - sg), 0, 2);
+                Assert.InRange(Math.Abs(bb - sb), 0, 2);
+                Assert.True(
+                    br <= expectedDimR + 2 && bg <= expectedDimG + 2 && bb <= expectedDimB + 2,
+                    $"Unexpected bright halo at ({lx},{ly}): ({br},{bg},{bb}) vs dim ({expectedDimR},{expectedDimG},{expectedDimB})");
+            }
+        }
+
+        // 2. 橡皮擦划过的 1px 高光边 (spot right=240 -> local x=140, y=85)：必须完好保留，显著亮于暗幕且与快照 1:1 一致
+        (byte rimSnapR, byte rimSnapG, byte rimSnapB) = ReadRgb(snapPx, snapshot.Stride, 140, 85);
+        (byte rimBakeR, byte rimBakeG, byte rimBakeB) = ReadRgb(bakePx, baked.Stride, 140, 85);
+        Assert.Equal((rimSnapR, rimSnapG, rimSnapB), (rimBakeR, rimBakeG, rimBakeB));
+        Assert.True(
+            rimBakeR > expectedDimR + 20 && rimBakeG > expectedDimG + 20 && rimBakeB > expectedDimB + 20,
+            $"1px spotlight rim highlight was erased at (140,85): got ({rimBakeR},{rimBakeG},{rimBakeB}) vs dim ({expectedDimR},{expectedDimG},{expectedDimB})");
+
+        // 3. 亮区内部被橡皮擦划过处 (local x=120, y=85) 保持原亮底图色
+        Assert.Equal((220, 210, 200), ReadRgb(bakePx, baked.Stride, 120, 85));
+        Assert.Equal((220, 210, 200), ReadRgb(snapPx, snapshot.Stride, 120, 85));
+    }
+
+    [Fact]
+    public void RenderSpotlightBackdropSnapshot_SubsequentMosaicAndAutoRedactedExclude_MatchSemantics()
+    {
+        // 高对比棋盘底图：原像素 250 / 10，马赛克格均色约 130
+        PixelRect bounds = new(0, 0, 160, 120);
+        int stride = bounds.Width * 4;
+        byte[] stripe = new byte[stride * bounds.Height];
+        for (int y = 0; y < bounds.Height; y++)
+        {
+            for (int x = 0; x < bounds.Width; x++)
+            {
+                byte v = ((x + y) & 1) == 0 ? (byte)250 : (byte)10;
+                int idx = (y * stride) + (x * 4);
+                stripe[idx] = v;
+                stripe[idx + 1] = v;
+                stripe[idx + 2] = v;
+                stripe[idx + 3] = 255;
+            }
+        }
+
+        CapturedImage baseImg = new(bounds, bounds.Width, bounds.Height, stride, stripe);
+        AnnotationItem[] stack =
+        [
+            new RectangleAnnotation(new PixelRect(10, 10, 100, 80), AnnotationColor.Green, 2f, AnnotationShapeFillMode.Fill),
+            new EraserRectAnnotation(new PixelRect(30, 20, 70, 60)),
+            new MosaicRectAnnotation(new PixelRect(40, 30, 50, 40), BlockSize: 12, IsAutoRedacted: true),
+            new SpotlightAnnotation(new PixelRect(10, 10, 110, 90), AnnotationSpotlightShape.Rectangle, DimAlpha: 148)
+        ];
+
+        CapturedImage postSnap = AnnotationRenderer.RenderSpotlightBackdropSnapshot(baseImg, stack, includeBaseLayerAnnotations: true, excludeAutoRedactedMosaic: false);
+        CapturedImage peekSnap = AnnotationRenderer.RenderSpotlightBackdropSnapshot(baseImg, stack, includeBaseLayerAnnotations: true, excludeAutoRedactedMosaic: true);
+        CapturedImage cleanSnap = AnnotationRenderer.RenderSpotlightBackdropSnapshot(baseImg, stack, includeBaseLayerAnnotations: false);
+        CapturedImage baked = AnnotationRenderer.Render(baseImg, stack);
+
+        // E1 ∩ M1 ∩ S1 内部像素 (60, 48)：postSnap 与 baked 均呈现马赛克均色 (~130)，而 peekSnap/cleanSnap 还原原始高对比棋盘像素 (250)
+        (byte postR, _, _) = ReadRgb(postSnap.GetPixelBytes(), postSnap.Stride, 60, 48);
+        (byte bakeR, _, _) = ReadRgb(baked.GetPixelBytes(), baked.Stride, 60, 48);
+        (byte peekR, _, _) = ReadRgb(peekSnap.GetPixelBytes(), peekSnap.Stride, 60, 48);
+        (byte cleanR, _, _) = ReadRgb(cleanSnap.GetPixelBytes(), cleanSnap.Stride, 60, 48);
+
+        Assert.Equal(bakeR, postR);
+        Assert.InRange(postR, 95, 165);
+        Assert.Equal((byte)250, peekR);
+        Assert.Equal((byte)250, cleanR);
+    }
+
+    [Fact]
     public void PinAnnotationPayloadCodec_RoundTripsStepAndSpotlight_AndSafelySkipsMalformedEntries()
     {
         AnnotationItem[] items =

@@ -10,6 +10,101 @@ namespace ScreenshotApp.Core.Annotations;
 /// </summary>
 public static partial class AnnotationRenderer
 {
+    /// <summary>
+    /// 渲染同源的聚光灯底图快照（仅含原始底图 + 可选底层马赛克/擦除 + 单层联合镂空暗幕 + 1px 外缘高光边，不含前景矢量标注）。
+    /// 供 WPF 预览层（Overlay 与贴图 E 原地编辑）按需缓存，以单趟 ImageBrush 精确还原前景橡皮擦且彻底消除抗锯齿白线。
+    /// </summary>
+    public static CapturedImage RenderSpotlightBackdropSnapshot(
+        CapturedImage sourceImage,
+        IReadOnlyList<AnnotationItem> annotations,
+        AnnotationItem? inProgressItem = null,
+        PixelRect? originBounds = null,
+        bool includeBaseLayerAnnotations = true,
+        bool excludeAutoRedactedMosaic = false,
+        PixelRect? mosaicSelectionBounds = null,
+        Func<PixelRect, AnnotationColor>? mosaicColorSampler = null)
+    {
+        ArgumentNullException.ThrowIfNull(sourceImage);
+        ArgumentNullException.ThrowIfNull(annotations);
+
+        int width = sourceImage.Width;
+        int height = sourceImage.Height;
+        long stride64 = (long)width * 4L;
+        long totalBytes64 = stride64 * height;
+        if (stride64 > int.MaxValue || totalBytes64 > int.MaxValue)
+        {
+            throw new InvalidOperationException("Spotlight backdrop pixel buffer exceeds maximum supported size.");
+        }
+
+        PixelRect effectiveOrigin = originBounds ?? (sourceImage.SourceBounds.IsEmpty
+            ? new PixelRect(0, 0, width, height)
+            : sourceImage.SourceBounds);
+
+        SKImageInfo surfaceInfo = new(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
+        using SKSurface? surface = SKSurface.Create(surfaceInfo);
+        if (surface is null)
+        {
+            throw new InvalidOperationException("Failed to create SkiaSharp surface for spotlight backdrop rendering.");
+        }
+
+        SKCanvas canvas = surface.Canvas;
+        SKImageInfo srcInfo = new(width, height, SKColorType.Bgra8888, SKAlphaType.Opaque);
+        using SKImage? baseImage = SKImage.FromPixelCopy(srcInfo, sourceImage.GetPixelBytes(), sourceImage.Stride);
+        if (baseImage is null)
+        {
+            throw new InvalidOperationException("Failed to create SkiaSharp image from captured pixels.");
+        }
+
+        using (SKPaint exactPaint = new()
+        {
+            IsAntialias = false,
+            FilterQuality = SKFilterQuality.None
+        })
+        {
+            canvas.DrawImage(baseImage, 0, 0, exactPaint);
+        }
+
+        RenderSpotlightBackdropToCanvas(
+            canvas,
+            sourceImage,
+            baseImage,
+            annotations,
+            inProgressItem,
+            effectiveOrigin,
+            width,
+            height,
+            includeBaseLayerAnnotations,
+            excludeAutoRedactedMosaic,
+            mosaicSelectionBounds,
+            mosaicColorSampler);
+
+        canvas.Flush();
+
+        using SKPixmap? pixmap = surface.PeekPixels();
+        if (pixmap is null)
+        {
+            throw new InvalidOperationException("Failed to read spotlight backdrop pixels from SkiaSharp surface.");
+        }
+
+        int stride = (int)stride64;
+        byte[] outputPixels = new byte[(int)totalBytes64];
+        ReadOnlySpan<byte> srcSpan = pixmap.GetPixelSpan();
+        int srcRowBytes = pixmap.RowBytes;
+
+        for (int row = 0; row < height; row++)
+        {
+            srcSpan.Slice(row * srcRowBytes, stride)
+                .CopyTo(outputPixels.AsSpan(row * stride, stride));
+        }
+
+        for (int alphaIdx = 3; alphaIdx < outputPixels.Length; alphaIdx += 4)
+        {
+            outputPixels[alphaIdx] = 255;
+        }
+
+        return new CapturedImage(effectiveOrigin, width, height, stride, outputPixels);
+    }
+
     private static void RenderWithSpotlights(
         SKSurface surface,
         SKCanvas canvas,
@@ -23,34 +118,23 @@ public static partial class AnnotationRenderer
         int originX = originBounds.Left;
         int originY = originBounds.Top;
 
-        // 1. 底图层先处理所有常规底层马赛克与橡皮擦（确保底层脱敏块参与聚光灯压暗且不被橡皮擦穿孔）。
-        for (int i = 0; i < annotations.Count; i++)
-        {
-            switch (annotations[i])
-            {
-                case MosaicAnnotation mosaic:
-                    DrawMosaic(canvas, sourceImage, mosaic, originBounds);
-                    break;
-
-                case MosaicRectAnnotation mosaicRect:
-                    DrawMosaicRect(canvas, sourceImage, mosaicRect, originBounds);
-                    break;
-
-                case EraserAnnotation eraser:
-                    DrawEraser(canvas, baseImage, eraser, originX, originY);
-                    break;
-
-                case EraserRectAnnotation eraserRect:
-                    DrawEraserRect(canvas, baseImage, eraserRect, originX, originY);
-                    break;
-            }
-        }
-
-        // 2. 聚光灯统一单层联合镂空暗幕与 1px 外缘微亮高光边。
-        DrawSpotlightLayer(canvas, annotations, width, height, originX, originY);
+        // 1~2. 底层马赛克/擦除 + 聚光灯统一单层联合镂空暗幕与 1px 外缘微亮高光边（与预览底图快照 100% 同源）。
+        RenderSpotlightBackdropToCanvas(
+            canvas,
+            sourceImage,
+            baseImage,
+            annotations,
+            inProgressItem: null,
+            originBounds,
+            width,
+            height,
+            includeBaseLayerAnnotations: true,
+            excludeAutoRedactedMosaic: false,
+            mosaicSelectionBounds: null,
+            mosaicColorSampler: null);
 
         // 3. 按 Z-order 绘制全部前景矢量标注；若前景之后仍存在局部橡皮擦，则基于含暗幕底图快照精准还原。
-        bool hasForegroundEraser = HasEraserAfterAnyForeground(annotations);
+        bool hasForegroundEraser = AnnotationExplainerMath.HasEraserAfterAnyForeground(annotations);
         using SKImage? postSpotlightImage = hasForegroundEraser ? surface.Snapshot() : null;
         bool seenForeground = false;
 
@@ -88,31 +172,84 @@ public static partial class AnnotationRenderer
         }
     }
 
-    private static bool HasEraserAfterAnyForeground(IReadOnlyList<AnnotationItem> annotations)
+    private static void RenderSpotlightBackdropToCanvas(
+        SKCanvas canvas,
+        CapturedImage sourceImage,
+        SKImage baseImage,
+        IReadOnlyList<AnnotationItem> annotations,
+        AnnotationItem? inProgressItem,
+        PixelRect originBounds,
+        int width,
+        int height,
+        bool includeBaseLayerAnnotations,
+        bool excludeAutoRedactedMosaic,
+        PixelRect? mosaicSelectionBounds,
+        Func<PixelRect, AnnotationColor>? mosaicColorSampler)
     {
-        bool seenForeground = false;
-        for (int i = 0; i < annotations.Count; i++)
+        if (includeBaseLayerAnnotations)
         {
-            AnnotationItem item = annotations[i];
-            if (item is MosaicAnnotation or MosaicRectAnnotation or SpotlightAnnotation)
+            for (int i = 0; i < annotations.Count; i++)
             {
-                continue;
+                DrawSingleSpotlightBaseLayerItem(
+                    canvas,
+                    sourceImage,
+                    baseImage,
+                    annotations[i],
+                    originBounds,
+                    excludeAutoRedactedMosaic,
+                    mosaicSelectionBounds,
+                    mosaicColorSampler);
             }
 
-            if (AnnotationEraserMath.IsEraserItem(item))
+            if (inProgressItem is not null)
             {
-                if (seenForeground)
-                {
-                    return true;
-                }
-
-                continue;
+                DrawSingleSpotlightBaseLayerItem(
+                    canvas,
+                    sourceImage,
+                    baseImage,
+                    inProgressItem,
+                    originBounds,
+                    excludeAutoRedactedMosaic,
+                    mosaicSelectionBounds,
+                    mosaicColorSampler);
             }
-
-            seenForeground = true;
         }
 
-        return false;
+        DrawSpotlightLayer(canvas, annotations, inProgressItem, width, height, originBounds.Left, originBounds.Top);
+    }
+
+    private static void DrawSingleSpotlightBaseLayerItem(
+        SKCanvas canvas,
+        CapturedImage sourceImage,
+        SKImage baseImage,
+        AnnotationItem item,
+        PixelRect originBounds,
+        bool excludeAutoRedactedMosaic,
+        PixelRect? mosaicSelectionBounds,
+        Func<PixelRect, AnnotationColor>? mosaicColorSampler)
+    {
+        switch (item)
+        {
+            case MosaicAnnotation mosaic:
+                DrawMosaic(canvas, sourceImage, mosaic, originBounds, mosaicSelectionBounds, mosaicColorSampler);
+                break;
+
+            case MosaicRectAnnotation mosaicRect:
+                if (!excludeAutoRedactedMosaic || !mosaicRect.IsAutoRedacted)
+                {
+                    DrawMosaicRect(canvas, sourceImage, mosaicRect, originBounds, mosaicSelectionBounds, mosaicColorSampler);
+                }
+
+                break;
+
+            case EraserAnnotation eraser:
+                DrawEraser(canvas, baseImage, eraser, originBounds.Left, originBounds.Top);
+                break;
+
+            case EraserRectAnnotation eraserRect:
+                DrawEraserRect(canvas, baseImage, eraserRect, originBounds.Left, originBounds.Top);
+                break;
+        }
     }
 
     private static void DrawSingleForegroundItem(SKCanvas canvas, AnnotationItem item, int originX, int originY)
@@ -133,12 +270,13 @@ public static partial class AnnotationRenderer
     private static void DrawSpotlightLayer(
         SKCanvas canvas,
         IReadOnlyList<AnnotationItem> annotations,
+        AnnotationItem? inProgressItem,
         int width,
         int height,
         int originX,
         int originY)
     {
-        byte dimAlpha = AnnotationExplainerMath.ResolveEffectiveSpotlightDimAlpha(annotations);
+        byte dimAlpha = AnnotationExplainerMath.ResolveEffectiveSpotlightDimAlpha(annotations, inProgressItem);
         if (dimAlpha == 0)
         {
             return;
@@ -151,6 +289,11 @@ public static partial class AnnotationRenderer
             {
                 spotlights.Add(spot);
             }
+        }
+
+        if (inProgressItem is SpotlightAnnotation { Bounds.IsEmpty: false } activeSpot)
+        {
+            spotlights.Add(activeSpot);
         }
 
         if (spotlights.Count == 0)

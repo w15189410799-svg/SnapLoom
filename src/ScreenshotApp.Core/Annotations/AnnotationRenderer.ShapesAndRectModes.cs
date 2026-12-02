@@ -1,3 +1,4 @@
+using ScreenshotApp.Core.Geometry;
 using ScreenshotApp.Core.Imaging;
 using ScreenshotApp.Platform.Abstractions.Primitives;
 using SkiaSharp;
@@ -59,20 +60,24 @@ public static partial class AnnotationRenderer
         SKCanvas canvas,
         CapturedImage sourceImage,
         MosaicRectAnnotation mosaicRect,
-        PixelRect originBounds)
+        PixelRect originBounds,
+        PixelRect? mosaicSelectionBounds = null,
+        Func<PixelRect, AnnotationColor>? mosaicColorSampler = null)
     {
+        PixelRect effectiveSelectionBounds = mosaicSelectionBounds ?? originBounds;
         IReadOnlyList<MosaicCell> cells = AnnotationGeometryMath.ComputeMosaicCellsForRect(
             mosaicRect.Bounds,
             mosaicRect.BlockSize,
-            originBounds);
-        DrawMosaicCells(canvas, sourceImage, cells, originBounds);
+            effectiveSelectionBounds);
+        DrawMosaicCells(canvas, sourceImage, cells, originBounds, mosaicColorSampler);
     }
 
     private static void DrawMosaicCells(
         SKCanvas canvas,
         CapturedImage sourceImage,
         IReadOnlyList<MosaicCell> cells,
-        PixelRect originBounds)
+        PixelRect originBounds,
+        Func<PixelRect, AnnotationColor>? mosaicColorSampler = null)
     {
         if (cells.Count == 0)
         {
@@ -93,14 +98,22 @@ public static partial class AnnotationRenderer
         for (int i = 0; i < cells.Count; i++)
         {
             PixelRect phys = cells[i].PhysicalBounds;
-            PixelRect local = new(
-                phys.Left - originBounds.Left,
-                phys.Top - originBounds.Top,
-                phys.Width,
-                phys.Height);
-            AnnotationColor avg = AnnotationGeometryMath.SampleAverageBgra(pixels, imgW, imgH, rowBytes, local);
+            PixelRect visiblePhys = SelectionMath.Clamp(phys, originBounds);
+            if (visiblePhys.IsEmpty)
+            {
+                continue;
+            }
+
+            PixelRect localDraw = new(
+                visiblePhys.Left - originBounds.Left,
+                visiblePhys.Top - originBounds.Top,
+                visiblePhys.Width,
+                visiblePhys.Height);
+            AnnotationColor avg = mosaicColorSampler is not null
+                ? mosaicColorSampler(phys)
+                : AnnotationGeometryMath.SampleAverageBgra(pixels, imgW, imgH, rowBytes, localDraw);
             fillPaint.Color = ToSkColor(avg);
-            canvas.DrawRect(local.Left, local.Top, local.Width, local.Height, fillPaint);
+            canvas.DrawRect(localDraw.Left, localDraw.Top, localDraw.Width, localDraw.Height, fillPaint);
         }
     }
 

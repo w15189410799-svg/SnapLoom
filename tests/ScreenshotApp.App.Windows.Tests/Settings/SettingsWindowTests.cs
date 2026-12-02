@@ -236,6 +236,128 @@ public sealed class SettingsWindowTests
         });
     }
 
+    [Fact]
+    public void SettingsWindow_HotkeyRecorder_CapturesCtrlTabCtrlShiftTabAndCtrlSpace_WithoutFocusEscape()
+    {
+        RunOnStaThread(() =>
+        {
+            MockSettingsHost host = new(new AppSettingsSnapshot
+            {
+                CaptureHotkey = HotkeyBinding.DefaultF1,
+                IsCaptureHotkeyRegistered = true,
+                IdleDestroyTimeoutMinutes = 5
+            });
+
+            SettingsWindow window = new(host.Bridge);
+            try
+            {
+                window.Show();
+                GeneralSettingsView general = Assert.IsType<GeneralSettingsView>(window.CurrentGeneralView);
+                PresentationSource source = PresentationSource.FromVisual(window)!;
+
+                ModifierKeys simulatedModifiers = ModifierKeys.None;
+                general.ModifiersProviderOverride = () => simulatedModifiers;
+
+                // 1. 录制 Ctrl+Tab：Window/Button PreviewKeyDown 必须完整吞掉按键、保留焦点且生效为 Ctrl+Tab
+                Click(general.RecordHotkeyButton);
+                Assert.True(general.IsRecordingHotkey);
+                Assert.Same(general.RecordHotkeyButton, Keyboard.FocusedElement);
+
+                simulatedModifiers = ModifierKeys.Control;
+                KeyEventArgs ctrlTabDown = new(Keyboard.PrimaryDevice, source, 0, Key.Tab)
+                {
+                    RoutedEvent = UIElement.PreviewKeyDownEvent
+                };
+                general.RecordHotkeyButton.RaiseEvent(ctrlTabDown);
+
+                Assert.True(ctrlTabDown.Handled);
+                Assert.False(general.IsRecordingHotkey);
+                Assert.Same(general.RecordHotkeyButton, Keyboard.FocusedElement);
+                Assert.Equal("Ctrl+Tab", general.CurrentHotkeyBadgeText.Text);
+                Assert.Equal(HotkeyModifiers.Control, host.AppliedHotkeys[^1].Modifiers);
+                Assert.Equal(0x09, host.AppliedHotkeys[^1].VirtualKey);
+
+                // 配对 Tab KeyUp 也必须被吞掉，避免残留副作用
+                KeyEventArgs ctrlTabUp = new(Keyboard.PrimaryDevice, source, 0, Key.Tab)
+                {
+                    RoutedEvent = UIElement.PreviewKeyUpEvent
+                };
+                general.RecordHotkeyButton.RaiseEvent(ctrlTabUp);
+                Assert.True(ctrlTabUp.Handled);
+
+                // 2. 录制 Ctrl+Shift+Tab：同样不切换焦点且显示 Ctrl+Shift+Tab
+                Click(general.RecordHotkeyButton);
+                Assert.True(general.IsRecordingHotkey);
+                simulatedModifiers = ModifierKeys.Control | ModifierKeys.Shift;
+                KeyEventArgs ctrlShiftTabDown = new(Keyboard.PrimaryDevice, source, 0, Key.Tab)
+                {
+                    RoutedEvent = UIElement.PreviewKeyDownEvent
+                };
+                general.RecordHotkeyButton.RaiseEvent(ctrlShiftTabDown);
+
+                Assert.True(ctrlShiftTabDown.Handled);
+                Assert.False(general.IsRecordingHotkey);
+                Assert.Same(general.RecordHotkeyButton, Keyboard.FocusedElement);
+                Assert.Equal("Ctrl+Shift+Tab", general.CurrentHotkeyBadgeText.Text);
+
+                // 3. 录制 Ctrl+Space：PreviewKeyDown 与配对 PreviewKeyUp 均被吞掉，不误触发 Button.Click 重进录制态
+                Click(general.RecordHotkeyButton);
+                Assert.True(general.IsRecordingHotkey);
+                simulatedModifiers = ModifierKeys.Control;
+                KeyEventArgs ctrlSpaceDown = new(Keyboard.PrimaryDevice, source, 0, Key.Space)
+                {
+                    RoutedEvent = UIElement.PreviewKeyDownEvent
+                };
+                general.RecordHotkeyButton.RaiseEvent(ctrlSpaceDown);
+
+                KeyEventArgs ctrlSpaceUp = new(Keyboard.PrimaryDevice, source, 0, Key.Space)
+                {
+                    RoutedEvent = UIElement.PreviewKeyUpEvent
+                };
+                general.RecordHotkeyButton.RaiseEvent(ctrlSpaceUp);
+
+                Assert.True(ctrlSpaceDown.Handled);
+                Assert.True(ctrlSpaceUp.Handled);
+                Assert.False(general.IsRecordingHotkey);
+                Assert.Same(general.RecordHotkeyButton, Keyboard.FocusedElement);
+                Assert.Equal("Ctrl+Space", general.CurrentHotkeyBadgeText.Text);
+
+                // 4. 录制态按裸 Tab 或高危 Alt+Tab：均完整吞掉、保留焦点、拒绝生效并展示清晰中文反馈
+                int countBeforeRejected = host.AppliedHotkeys.Count;
+
+                Click(general.RecordHotkeyButton);
+                simulatedModifiers = ModifierKeys.None;
+                KeyEventArgs bareTabDown = new(Keyboard.PrimaryDevice, source, 0, Key.Tab)
+                {
+                    RoutedEvent = UIElement.PreviewKeyDownEvent
+                };
+                general.RecordHotkeyButton.RaiseEvent(bareTabDown);
+                Assert.True(bareTabDown.Handled);
+                Assert.False(general.IsRecordingHotkey);
+                Assert.Same(general.RecordHotkeyButton, Keyboard.FocusedElement);
+                Assert.Equal(countBeforeRejected, host.AppliedHotkeys.Count);
+                Assert.Equal(Visibility.Visible, general.HotkeyFeedbackBorder.Visibility);
+
+                Click(general.RecordHotkeyButton);
+                simulatedModifiers = ModifierKeys.Alt;
+                KeyEventArgs altTabDown = new(Keyboard.PrimaryDevice, source, 0, Key.Tab)
+                {
+                    RoutedEvent = UIElement.PreviewKeyDownEvent
+                };
+                general.RecordHotkeyButton.RaiseEvent(altTabDown);
+                Assert.True(altTabDown.Handled);
+                Assert.False(general.IsRecordingHotkey);
+                Assert.Same(general.RecordHotkeyButton, Keyboard.FocusedElement);
+                Assert.Equal(countBeforeRejected, host.AppliedHotkeys.Count);
+                Assert.Contains("Alt+Tab", general.HotkeyFeedbackText.Text, StringComparison.Ordinal);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     internal static void Click(ButtonBase button)
     {
         button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));

@@ -161,14 +161,17 @@ public static partial class AnnotationRenderer
         SKCanvas canvas,
         CapturedImage sourceImage,
         MosaicAnnotation mosaic,
-        PixelRect originBounds)
+        PixelRect originBounds,
+        PixelRect? mosaicSelectionBounds = null,
+        Func<PixelRect, AnnotationColor>? mosaicColorSampler = null)
     {
+        PixelRect effectiveSelectionBounds = mosaicSelectionBounds ?? originBounds;
         IReadOnlyList<MosaicCell> cells = AnnotationGeometryMath.ComputeMosaicCells(
             mosaic.Points,
             mosaic.BrushRadius,
             mosaic.BlockSize,
-            originBounds);
-        DrawMosaicCells(canvas, sourceImage, cells, originBounds);
+            effectiveSelectionBounds);
+        DrawMosaicCells(canvas, sourceImage, cells, originBounds, mosaicColorSampler);
     }
 
     private static void DrawText(SKCanvas canvas, TextAnnotation textAnnotation, int originX, int originY)

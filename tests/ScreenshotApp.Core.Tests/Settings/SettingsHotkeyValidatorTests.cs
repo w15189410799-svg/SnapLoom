@@ -138,6 +138,30 @@ public sealed class SettingsHotkeyValidatorTests
     [InlineData(HotkeyModifiers.Win | HotkeyModifiers.Shift, 0x51, "Shift+Win+Q")]
     [InlineData(HotkeyModifiers.Control, 0x72, "Ctrl+F3")]
     [InlineData(HotkeyModifiers.Alt, 0x2C, "Alt+PrintScreen")]
+    [InlineData(HotkeyModifiers.Control, 0x09, "Ctrl+Tab")]
+    [InlineData(HotkeyModifiers.Control | HotkeyModifiers.Shift, 0x09, "Ctrl+Shift+Tab")]
+    [InlineData(HotkeyModifiers.Control, 0x20, "Ctrl+Space")]
+    [InlineData(HotkeyModifiers.Control | HotkeyModifiers.Shift, 0x20, "Ctrl+Shift+Space")]
+    [InlineData(HotkeyModifiers.Control | HotkeyModifiers.Alt, 0x20, "Ctrl+Alt+Space")]
+    [InlineData(HotkeyModifiers.Control, 0x7C, "Ctrl+F13")]
+    [InlineData(HotkeyModifiers.Control, 0x87, "Ctrl+F24")]
+    [InlineData(HotkeyModifiers.Control, 0xC0, "Ctrl+~")]
+    [InlineData(HotkeyModifiers.Control, 0xBD, "Ctrl+-")]
+    [InlineData(HotkeyModifiers.Control, 0xBB, "Ctrl+=")]
+    [InlineData(HotkeyModifiers.Control, 0xDB, "Ctrl+[")]
+    [InlineData(HotkeyModifiers.Control, 0xDD, "Ctrl+]")]
+    [InlineData(HotkeyModifiers.Control, 0xDC, @"Ctrl+\")]
+    [InlineData(HotkeyModifiers.Control, 0xBA, "Ctrl+;")]
+    [InlineData(HotkeyModifiers.Control, 0xDE, "Ctrl+'")]
+    [InlineData(HotkeyModifiers.Control, 0xBC, "Ctrl+,")]
+    [InlineData(HotkeyModifiers.Control, 0xBE, "Ctrl+.")]
+    [InlineData(HotkeyModifiers.Control, 0xBF, "Ctrl+/")]
+    [InlineData(HotkeyModifiers.Control, 0xDF, "Ctrl+OEM8")]
+    [InlineData(HotkeyModifiers.Control, 0x2D, "Ctrl+Insert")]
+    [InlineData(HotkeyModifiers.Control, 0x24, "Ctrl+Home")]
+    [InlineData(HotkeyModifiers.Control, 0x23, "Ctrl+End")]
+    [InlineData(HotkeyModifiers.Control, 0x21, "Ctrl+PageUp")]
+    [InlineData(HotkeyModifiers.Control, 0x22, "Ctrl+PageDown")]
     public void ValidateCaptureHotkey_SafeModifiedCombinations_SucceedWithCanonicalDisplayName(
         HotkeyModifiers modifiers,
         int virtualKey,
@@ -149,6 +173,7 @@ public sealed class SettingsHotkeyValidatorTests
         Assert.Null(result.ErrorMessage);
         Assert.NotNull(result.Binding);
         Assert.Equal(expectedDisplayName, result.Binding.Value.DisplayName);
+        Assert.DoesNotContain("0x", result.Binding.Value.DisplayName, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]
@@ -190,10 +215,42 @@ public sealed class SettingsHotkeyValidatorTests
     }
 
     [Theory]
-    [InlineData(HotkeyModifiers.Alt, 0x09)]     // Alt+Tab
+    [InlineData(HotkeyModifiers.Alt, 0x09, "Alt+Tab")]
+    [InlineData(HotkeyModifiers.Alt | HotkeyModifiers.Shift, 0x09, "Alt+Tab")]
+    [InlineData(HotkeyModifiers.Control | HotkeyModifiers.Alt, 0x09, "Alt+Tab")]
+    [InlineData(HotkeyModifiers.Win, 0x09, "Win+Tab")]
+    [InlineData(HotkeyModifiers.Win | HotkeyModifiers.Shift, 0x09, "Win+Tab")]
+    [InlineData(HotkeyModifiers.Alt, 0x73, "Alt+F4")]
+    [InlineData(HotkeyModifiers.Alt | HotkeyModifiers.Shift, 0x73, "Alt+F4")]
+    [InlineData(HotkeyModifiers.Win, 0x20, "Win+Space")]
+    [InlineData(HotkeyModifiers.Win | HotkeyModifiers.Shift, 0x20, "Win+Space")]
+    [InlineData(HotkeyModifiers.Alt, 0x20, "Alt+Space")]
+    [InlineData(HotkeyModifiers.Alt | HotkeyModifiers.Shift, 0x20, "Alt+Space")]
+    [InlineData(HotkeyModifiers.Control | HotkeyModifiers.Alt, 0x2E, "Ctrl+Alt+Delete")]
+    [InlineData(HotkeyModifiers.Control | HotkeyModifiers.Alt | HotkeyModifiers.Shift, 0x2E, "Ctrl+Alt+Delete")]
+    public void ValidateCaptureHotkey_DangerousSystemHotkeys_AreBlockedWithClearChineseMessage(
+        HotkeyModifiers modifiers,
+        int virtualKey,
+        string expectedKeyword)
+    {
+        SettingsHotkeyValidationResult result = SettingsHotkeyValidator.ValidateCaptureHotkey(modifiers, virtualKey);
+
+        Assert.False(result.IsValid);
+        Assert.Null(result.Binding);
+        Assert.NotNull(result.ErrorMessage);
+        Assert.Contains(expectedKeyword, result.ErrorMessage, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(HotkeyModifiers.Control, 0x1B)] // Ctrl+Esc
-    [InlineData(HotkeyModifiers.Control, 0x20)] // Ctrl+Space
-    public void ValidateCaptureHotkey_ModifiedSystemOrControlKeys_AreRejected(
+    [InlineData(HotkeyModifiers.Control, 0x0D)] // Ctrl+Enter
+    [InlineData(HotkeyModifiers.Control, 0x08)] // Ctrl+Backspace
+    [InlineData(HotkeyModifiers.Control, 0x2E)] // Ctrl+Delete
+    [InlineData(HotkeyModifiers.None, 0x7C)]    // F13 without modifier
+    [InlineData(HotkeyModifiers.Shift, 0x09)]   // Shift+Tab
+    [InlineData(HotkeyModifiers.Shift, 0xC0)]   // Shift+~
+    [InlineData(HotkeyModifiers.Shift, 0x24)]   // Shift+Home
+    public void ValidateCaptureHotkey_DisallowedOrBoundaryKeys_AreRejected(
         HotkeyModifiers modifiers,
         int virtualKey)
     {
@@ -202,5 +259,32 @@ public sealed class SettingsHotkeyValidatorTests
         Assert.False(result.IsValid);
         Assert.Null(result.Binding);
         Assert.False(string.IsNullOrWhiteSpace(result.ErrorMessage));
+    }
+
+    [Fact]
+    public void HotkeyConfig_Normalize_FormatsExpandedKeysWithoutHexFallback()
+    {
+        (HotkeyModifiers Modifiers, int Vk, string Expected)[] samples =
+        [
+            (HotkeyModifiers.Control, 0x09, "Ctrl+Tab"),
+            (HotkeyModifiers.Control | HotkeyModifiers.Shift, 0x09, "Ctrl+Shift+Tab"),
+            (HotkeyModifiers.Control, 0x20, "Ctrl+Space"),
+            (HotkeyModifiers.Alt, 0xC0, "Alt+~"),
+            (HotkeyModifiers.Control, 0x2D, "Ctrl+Insert"),
+            (HotkeyModifiers.Control, 0x21, "Ctrl+PageUp"),
+            (HotkeyModifiers.Control, 0x87, "Ctrl+F24")
+        ];
+
+        foreach ((HotkeyModifiers modifiers, int vk, string expected) in samples)
+        {
+            ScreenshotApp.Core.Configuration.HotkeyConfig normalized = new ScreenshotApp.Core.Configuration.HotkeyConfig
+            {
+                Modifiers = modifiers,
+                VirtualKey = vk,
+                DisplayName = string.Empty
+            }.Normalize();
+
+            Assert.Equal(expected, normalized.DisplayName);
+        }
     }
 }

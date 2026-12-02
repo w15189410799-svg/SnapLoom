@@ -115,10 +115,29 @@ public sealed record HotkeyConfig
     {
         return virtualKey switch
         {
+            0x09 => "Tab",
+            0x20 => "Space",
+            0x21 => "PageUp",
+            0x22 => "PageDown",
+            0x23 => "End",
+            0x24 => "Home",
             HotkeyBinding.VirtualKeyPrintScreen => "PrintScreen",
+            0x2D => "Insert",
             >= 0x70 and <= 0x87 => string.Create(CultureInfo.InvariantCulture, $"F{virtualKey - 0x6F}"),
             >= 0x30 and <= 0x39 => ((char)virtualKey).ToString(),
             >= 0x41 and <= 0x5A => ((char)virtualKey).ToString(),
+            0xBA => ";",
+            0xBB => "=",
+            0xBC => ",",
+            0xBD => "-",
+            0xBE => ".",
+            0xBF => "/",
+            0xC0 => "~",
+            0xDB => "[",
+            0xDC => @"\",
+            0xDD => "]",
+            0xDE => "'",
+            0xDF => "OEM8",
             _ => string.Create(CultureInfo.InvariantCulture, $"0x{virtualKey:X2}")
         };
     }
