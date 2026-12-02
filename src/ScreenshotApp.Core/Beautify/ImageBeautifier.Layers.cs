@@ -122,7 +122,7 @@ public static partial class ImageBeautifier
         canvas.DrawCircle(startX + (gap * 2f), centerY, dotRadius, dotPaint);
     }
 
-    private static void DrawSourceImage(SKCanvas canvas, CapturedImage source, PixelRect destRect)
+    private static void DrawSourceImage(SKCanvas canvas, CapturedImage source, PixelRect destRect, bool isScaledOutput)
     {
         SKImageInfo srcInfo = new(source.Width, source.Height, SKColorType.Bgra8888, SKAlphaType.Opaque);
         using SKImage? skImage = SKImage.FromPixelCopy(srcInfo, source.GetPixelBytes(), source.Stride);
@@ -131,7 +131,7 @@ public static partial class ImageBeautifier
             throw new InvalidOperationException("Failed to create SkiaSharp source image for beautify rendering.");
         }
 
-        bool isExactOneToOne = destRect.Width == source.Width && destRect.Height == source.Height;
+        bool isExactOneToOne = !isScaledOutput && destRect.Width == source.Width && destRect.Height == source.Height;
         using SKPaint imagePaint = new()
         {
             IsAntialias = !isExactOneToOne,

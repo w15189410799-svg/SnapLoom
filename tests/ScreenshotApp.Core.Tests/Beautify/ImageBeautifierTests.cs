@@ -126,9 +126,50 @@ public sealed class ImageBeautifierTests
 
         CapturedImage preview = ImageBeautifier.RenderPreview(large, options, maxPreviewEdge: 600);
 
-        Assert.True(preview.Width < 800, $"Expected preview width < 800, got {preview.Width}.");
-        Assert.True(preview.Height < 600, $"Expected preview height < 600, got {preview.Height}.");
+        Assert.InRange(Math.Max(preview.Width, preview.Height), 1, 600);
         AssertAllPixelsOpaque(preview);
+    }
+
+    [Theory]
+    [InlineData(3840, 2160, BeautifyPaddingPreset.Balanced, BeautifyAspectRatio.Auto, 600)]
+    [InlineData(1200, 1200, BeautifyPaddingPreset.Spacious, BeautifyAspectRatio.Ratio16x9, 1200)]
+    [InlineData(1200, 12000, BeautifyPaddingPreset.Balanced, BeautifyAspectRatio.Ratio16x9, 600)]
+    public void RenderPreview_4KLongAndFixedAspectRatio_StrictlyCapsEdgeAndMatchesFullExportProportions(
+        int sourceWidth,
+        int sourceHeight,
+        BeautifyPaddingPreset padding,
+        BeautifyAspectRatio aspectRatio,
+        int maxPreviewEdge)
+    {
+        CapturedImage source = CreateSolidImage(sourceWidth, sourceHeight, r: 235, g: 30, b: 30);
+        BeautifyOptions options = new()
+        {
+            Background = BeautifyBackgroundPreset.PureWhite,
+            Padding = padding,
+            CornerRadius = BeautifyCornerRadiusPreset.Sharp,
+            Shadow = BeautifyShadowPreset.None,
+            AspectRatio = aspectRatio,
+            WindowChrome = BeautifyWindowChromeStyle.None
+        };
+
+        BeautifyLayoutResult fullLayout = BeautifyLayoutMath.ComputeLayout(sourceWidth, sourceHeight, options);
+        CapturedImage preview = ImageBeautifier.RenderPreview(source, options, maxPreviewEdge);
+
+        Assert.InRange(Math.Max(preview.Width, preview.Height), 1, maxPreviewEdge);
+        AssertAllPixelsOpaque(preview);
+
+        double fullRatio = (double)fullLayout.CanvasWidth / fullLayout.CanvasHeight;
+        double previewRatio = (double)preview.Width / preview.Height;
+        Assert.InRange(Math.Abs(previewRatio - fullRatio), 0.0, 0.015);
+
+        (int redWidth, int redHeight) = MeasureRedContentSpan(preview);
+        double expectedWidthFraction = (double)fullLayout.ImageRect.Width / fullLayout.CanvasWidth;
+        double expectedHeightFraction = (double)fullLayout.ImageRect.Height / fullLayout.CanvasHeight;
+        double actualWidthFraction = (double)redWidth / preview.Width;
+        double actualHeightFraction = (double)redHeight / preview.Height;
+
+        Assert.InRange(Math.Abs(actualWidthFraction - expectedWidthFraction), 0.0, 0.02);
+        Assert.InRange(Math.Abs(actualHeightFraction - expectedHeightFraction), 0.0, 0.02);
     }
 
     [Fact]
@@ -201,6 +242,37 @@ public sealed class ImageBeautifierTests
         ReadOnlySpan<byte> bytes = image.GetPixelBytes();
         int idx = (y * image.Stride) + (x * 4);
         return (bytes[idx], bytes[idx + 1], bytes[idx + 2], bytes[idx + 3]);
+    }
+
+    private static (int Width, int Height) MeasureRedContentSpan(CapturedImage image)
+    {
+        ReadOnlySpan<byte> bytes = image.GetPixelBytes();
+        int minX = image.Width;
+        int maxX = -1;
+        int minY = image.Height;
+        int maxY = -1;
+
+        for (int y = 0; y < image.Height; y++)
+        {
+            int rowStart = y * image.Stride;
+            for (int x = 0; x < image.Width; x++)
+            {
+                int idx = rowStart + (x * 4);
+                byte b = bytes[idx];
+                byte g = bytes[idx + 1];
+                byte r = bytes[idx + 2];
+                if (r > 180 && g < 100 && b < 100)
+                {
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                }
+            }
+        }
+
+        Assert.True(maxX >= minX && maxY >= minY, "Expected red card content to be visible in preview output.");
+        return (maxX - minX + 1, maxY - minY + 1);
     }
 
     private static void AssertAllPixelsOpaque(CapturedImage image)

@@ -56,6 +56,8 @@ public sealed class BeautifyPreviewWindowTests
             BeautifyPreviewWindow preview = manager.ActiveBeautifyWindows[0];
             Assert.False(preview.AllowsTransparency);
             Assert.True(preview.ShowInTaskbar);
+            Assert.True(preview.Topmost);
+            Assert.Null(preview.Owner);
             Assert.NotNull(preview.CurrentPreviewSource);
 
             // 切为纯白无阴影方便精确验证导出中心像素来自合成图（蓝）而非原底图（红）。

@@ -31,6 +31,7 @@ public sealed partial class PinWindowManager
         _activeBeautifyWindows.Add(window);
         window.Show();
         _ = window.Activate();
+        _ = window.Focus();
         return window;
     }
 

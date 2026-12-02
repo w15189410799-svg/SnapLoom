@@ -8,6 +8,7 @@
         MinHeight="500"
         AllowsTransparency="False"
         ShowInTaskbar="True"
+        Topmost="True"
         WindowStartupLocation="CenterScreen"
         Background="#FF12161C"
         Foreground="#FFF1F5F9"

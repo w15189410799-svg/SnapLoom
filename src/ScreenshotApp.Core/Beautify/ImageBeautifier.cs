@@ -17,9 +17,46 @@ public static partial class ImageBeautifier
 
         BeautifyOptions effective = (options ?? BeautifyOptions.Default).Normalize();
         BeautifyLayoutResult layout = BeautifyLayoutMath.ComputeLayout(source.Width, source.Height, effective);
+        return RenderWithLayout(source, effective, layout, layout.CanvasWidth, layout.CanvasHeight);
+    }
+
+    public static CapturedImage RenderPreview(
+        CapturedImage source,
+        BeautifyOptions? options = null,
+        int maxPreviewEdge = DefaultMaxPreviewEdge)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (maxPreviewEdge <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxPreviewEdge), maxPreviewEdge, "Max preview edge must be positive.");
+        }
+
+        int effectiveMaxEdge = Math.Max(64, maxPreviewEdge);
+        BeautifyOptions effective = (options ?? BeautifyOptions.Default).Normalize();
+        BeautifyLayoutResult fullLayout = BeautifyLayoutMath.ComputeLayout(source.Width, source.Height, effective);
+
+        int maxCanvasEdge = Math.Max(fullLayout.CanvasWidth, fullLayout.CanvasHeight);
+        if (maxCanvasEdge <= effectiveMaxEdge)
+        {
+            return RenderWithLayout(source, effective, fullLayout, fullLayout.CanvasWidth, fullLayout.CanvasHeight);
+        }
+
+        double previewScale = (double)effectiveMaxEdge / maxCanvasEdge;
+        int previewW = Math.Clamp((int)Math.Round(fullLayout.CanvasWidth * previewScale, MidpointRounding.AwayFromZero), 1, effectiveMaxEdge);
+        int previewH = Math.Clamp((int)Math.Round(fullLayout.CanvasHeight * previewScale, MidpointRounding.AwayFromZero), 1, effectiveMaxEdge);
+        return RenderWithLayout(source, effective, fullLayout, previewW, previewH);
+    }
+
+    private static CapturedImage RenderWithLayout(
+        CapturedImage source,
+        BeautifyOptions effective,
+        BeautifyLayoutResult layout,
+        int outputWidth,
+        int outputHeight)
+    {
         BeautifyBackgroundDescriptor bg = BeautifyBackgroundCatalog.Get(effective.Background);
 
-        SKImageInfo surfaceInfo = new(layout.CanvasWidth, layout.CanvasHeight, SKColorType.Bgra8888, SKAlphaType.Premul);
+        SKImageInfo surfaceInfo = new(outputWidth, outputHeight, SKColorType.Bgra8888, SKAlphaType.Premul);
         using SKSurface? surface = SKSurface.Create(surfaceInfo);
         if (surface is null)
         {
@@ -27,6 +64,12 @@ public static partial class ImageBeautifier
         }
 
         SKCanvas canvas = surface.Canvas;
+        bool isScaledOutput = outputWidth != layout.CanvasWidth || outputHeight != layout.CanvasHeight;
+        if (isScaledOutput)
+        {
+            canvas.Scale((float)outputWidth / layout.CanvasWidth, (float)outputHeight / layout.CanvasHeight);
+        }
+
         DrawBackground(canvas, layout.CanvasWidth, layout.CanvasHeight, bg);
 
         SKRect cardRect = ToSkRect(layout.CardRect);
@@ -61,37 +104,13 @@ public static partial class ImageBeautifier
             DrawMacDotsHeader(canvas, layout.CardRect, layout.ChromeHeaderHeight, useDarkHeader);
         }
 
-        DrawSourceImage(canvas, source, layout.ImageRect);
+        DrawSourceImage(canvas, source, layout.ImageRect, isScaledOutput);
         canvas.Restore();
 
         DrawCardInnerBorder(canvas, cardRect, radius, bg.IsLightBackground);
         canvas.Flush();
 
-        return ReadOpaqueBgraImage(surface, layout.CanvasWidth, layout.CanvasHeight);
-    }
-
-    public static CapturedImage RenderPreview(
-        CapturedImage source,
-        BeautifyOptions? options = null,
-        int maxPreviewEdge = DefaultMaxPreviewEdge)
-    {
-        ArgumentNullException.ThrowIfNull(source);
-        if (maxPreviewEdge <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(maxPreviewEdge), maxPreviewEdge, "Max preview edge must be positive.");
-        }
-
-        int effectiveMaxEdge = Math.Max(64, maxPreviewEdge);
-        if (source.Width <= effectiveMaxEdge && source.Height <= effectiveMaxEdge)
-        {
-            return Render(source, options);
-        }
-
-        double scale = Math.Min((double)effectiveMaxEdge / source.Width, (double)effectiveMaxEdge / source.Height);
-        int targetW = Math.Max(1, (int)Math.Round(source.Width * scale, MidpointRounding.AwayFromZero));
-        int targetH = Math.Max(1, (int)Math.Round(source.Height * scale, MidpointRounding.AwayFromZero));
-        CapturedImage downsampled = DownsampleSource(source, targetW, targetH);
-        return Render(downsampled, options);
+        return ReadOpaqueBgraImage(surface, outputWidth, outputHeight);
     }
 
     internal static bool IsDarkTopEdge(CapturedImage source)
@@ -117,33 +136,6 @@ public static partial class ImageBeautifier
         }
 
         return sampleCount > 0 && (luminanceSum / sampleCount) < 128.0;
-    }
-
-    private static CapturedImage DownsampleSource(CapturedImage source, int targetWidth, int targetHeight)
-    {
-        SKImageInfo srcInfo = new(source.Width, source.Height, SKColorType.Bgra8888, SKAlphaType.Opaque);
-        using SKImage? srcImage = SKImage.FromPixelCopy(srcInfo, source.GetPixelBytes(), source.Stride);
-        if (srcImage is null)
-        {
-            throw new InvalidOperationException("Failed to create SkiaSharp source image for preview downsampling.");
-        }
-
-        SKImageInfo dstInfo = new(targetWidth, targetHeight, SKColorType.Bgra8888, SKAlphaType.Premul);
-        using SKSurface? surface = SKSurface.Create(dstInfo);
-        if (surface is null)
-        {
-            throw new InvalidOperationException("Failed to create SkiaSharp surface for preview downsampling.");
-        }
-
-        using SKPaint paint = new()
-        {
-            IsAntialias = true,
-            FilterQuality = SKFilterQuality.High
-        };
-        surface.Canvas.Clear(SKColors.Black);
-        surface.Canvas.DrawImage(srcImage, new SKRect(0, 0, targetWidth, targetHeight), paint);
-        surface.Canvas.Flush();
-        return ReadOpaqueBgraImage(surface, targetWidth, targetHeight);
     }
 
     private static CapturedImage ReadOpaqueBgraImage(SKSurface surface, int width, int height)
