@@ -358,6 +358,112 @@ public sealed class SettingsWindowTests
         });
     }
 
+    [Fact]
+    public void SettingsWindow_HotkeyRecorder_SwallowsPostRecordKeyRepeatsAndInterceptedGlobalHotkeyKeyUp()
+    {
+        RunOnStaThread(() =>
+        {
+            MockSettingsHost host = new(new AppSettingsSnapshot
+            {
+                CaptureHotkey = HotkeyBinding.DefaultF1,
+                IsCaptureHotkeyRegistered = true,
+                IdleDestroyTimeoutMinutes = 5
+            });
+
+            SettingsWindow window = new(host.Bridge);
+            try
+            {
+                window.Show();
+                GeneralSettingsView general = Assert.IsType<GeneralSettingsView>(window.CurrentGeneralView);
+                PresentationSource source = PresentationSource.FromVisual(window)!;
+
+                ModifierKeys simulatedModifiers = ModifierKeys.None;
+                general.ModifiersProviderOverride = () => simulatedModifiers;
+
+                // 1. 录制 Ctrl+Tab 稍长按触发重复 PreviewKeyDown：不穿透焦点，且配对 PreviewKeyUp 仍被吞掉
+                Click(general.RecordHotkeyButton);
+                simulatedModifiers = ModifierKeys.Control;
+                KeyEventArgs tabFirst = new(Keyboard.PrimaryDevice, source, 0, Key.Tab) { RoutedEvent = UIElement.PreviewKeyDownEvent };
+                general.RecordHotkeyButton.RaiseEvent(tabFirst);
+                Assert.True(tabFirst.Handled);
+                Assert.False(general.IsRecordingHotkey);
+
+                KeyEventArgs tabRepeat = new(Keyboard.PrimaryDevice, source, 0, Key.Tab) { RoutedEvent = UIElement.PreviewKeyDownEvent };
+                general.RecordHotkeyButton.RaiseEvent(tabRepeat);
+                Assert.True(tabRepeat.Handled);
+                Assert.Same(general.RecordHotkeyButton, Keyboard.FocusedElement);
+
+                KeyEventArgs tabUp = new(Keyboard.PrimaryDevice, source, 0, Key.Tab) { RoutedEvent = UIElement.PreviewKeyUpEvent };
+                general.RecordHotkeyButton.RaiseEvent(tabUp);
+                Assert.True(tabUp.Handled);
+                Assert.Same(general.RecordHotkeyButton, Keyboard.FocusedElement);
+
+                // 2. 录制 Ctrl+Space 稍长按触发重复 PreviewKeyDown 与尾部 PreviewKeyUp：不误触发 Button.Click 重进录制态
+                Click(general.RecordHotkeyButton);
+                simulatedModifiers = ModifierKeys.Control;
+                KeyEventArgs spaceFirst = new(Keyboard.PrimaryDevice, source, 0, Key.Space) { RoutedEvent = UIElement.PreviewKeyDownEvent };
+                general.RecordHotkeyButton.RaiseEvent(spaceFirst);
+                Assert.True(spaceFirst.Handled);
+                Assert.False(general.IsRecordingHotkey);
+
+                KeyEventArgs spaceRepeat = new(Keyboard.PrimaryDevice, source, 0, Key.Space) { RoutedEvent = UIElement.PreviewKeyDownEvent };
+                general.RecordHotkeyButton.RaiseEvent(spaceRepeat);
+                KeyEventArgs spaceUp = new(Keyboard.PrimaryDevice, source, 0, Key.Space) { RoutedEvent = UIElement.PreviewKeyUpEvent };
+                general.RecordHotkeyButton.RaiseEvent(spaceUp);
+                Assert.True(spaceRepeat.Handled);
+                Assert.True(spaceUp.Handled);
+                Assert.False(general.IsRecordingHotkey);
+                Assert.Same(general.RecordHotkeyButton, Keyboard.FocusedElement);
+
+                // 3. 全局热键拦截路径（如再次按下当前已生效的 Ctrl+Space）退出录制后，尾部连发与 PreviewKeyUp 均被吞掉
+                Click(general.RecordHotkeyButton);
+                Assert.True(general.IsRecordingHotkey);
+                host.Bridge.ForwardInterceptedGlobalHotkey(new HotkeyBinding(HotkeyModifiers.Control, 0x20, "Ctrl+Space"));
+                Assert.False(general.IsRecordingHotkey);
+
+                KeyEventArgs interceptedRepeat = new(Keyboard.PrimaryDevice, source, 0, Key.Space) { RoutedEvent = UIElement.PreviewKeyDownEvent };
+                general.RecordHotkeyButton.RaiseEvent(interceptedRepeat);
+                KeyEventArgs interceptedUp = new(Keyboard.PrimaryDevice, source, 0, Key.Space) { RoutedEvent = UIElement.PreviewKeyUpEvent };
+                general.RecordHotkeyButton.RaiseEvent(interceptedUp);
+                Assert.True(interceptedRepeat.Handled);
+                Assert.True(interceptedUp.Handled);
+                Assert.False(general.IsRecordingHotkey);
+                Assert.Same(general.RecordHotkeyButton, Keyboard.FocusedElement);
+
+                // 4. 按 Esc 取消录制稍长按触发重复 PreviewKeyDown：不误关设置窗；松手后再次按 Esc 正常关闭
+                Click(general.RecordHotkeyButton);
+                simulatedModifiers = ModifierKeys.None;
+                KeyEventArgs escFirst = new(Keyboard.PrimaryDevice, source, 0, Key.Escape) { RoutedEvent = UIElement.PreviewKeyDownEvent };
+                general.RecordHotkeyButton.RaiseEvent(escFirst);
+                Assert.True(escFirst.Handled);
+                Assert.False(general.IsRecordingHotkey);
+                Assert.True(window.IsVisible);
+
+                KeyEventArgs escRepeat = new(Keyboard.PrimaryDevice, source, 0, Key.Escape) { RoutedEvent = UIElement.PreviewKeyDownEvent };
+                general.RecordHotkeyButton.RaiseEvent(escRepeat);
+                Assert.True(escRepeat.Handled);
+                Assert.True(window.IsVisible);
+
+                KeyEventArgs escUp = new(Keyboard.PrimaryDevice, source, 0, Key.Escape) { RoutedEvent = UIElement.PreviewKeyUpEvent };
+                general.RecordHotkeyButton.RaiseEvent(escUp);
+                Assert.True(escUp.Handled);
+                Assert.True(window.IsVisible);
+
+                KeyEventArgs escClose = new(Keyboard.PrimaryDevice, source, 0, Key.Escape) { RoutedEvent = UIElement.PreviewKeyDownEvent };
+                general.RecordHotkeyButton.RaiseEvent(escClose);
+                Assert.True(escClose.Handled);
+                Assert.False(window.IsVisible);
+            }
+            finally
+            {
+                if (window.IsVisible)
+                {
+                    window.Close();
+                }
+            }
+        });
+    }
+
     internal static void Click(ButtonBase button)
     {
         button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));

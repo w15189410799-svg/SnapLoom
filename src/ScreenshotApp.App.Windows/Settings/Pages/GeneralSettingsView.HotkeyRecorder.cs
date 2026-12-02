@@ -32,13 +32,20 @@ public partial class GeneralSettingsView
 
     internal bool HandleWindowPreviewKeyDown(KeyEventArgs e)
     {
+        Key realKey = ResolveEffectiveKey(e);
         if (!_isRecordingHotkey)
         {
+            if (_pendingSwallowKeyUp != Key.None && realKey == _pendingSwallowKeyUp)
+            {
+                // 录制刚结束但用户尚未松开主键触发自动连发（KeyRepeat），继续吞掉直至配对 KeyUp 到达。
+                e.Handled = true;
+                return true;
+            }
+
             _pendingSwallowKeyUp = Key.None;
             return false;
         }
 
-        Key realKey = ResolveEffectiveKey(e);
         if (realKey != Key.None && ProcessRecordedKeyInput(realKey, GetCurrentModifiers()) && !_isRecordingHotkey)
         {
             _pendingSwallowKeyUp = realKey;
@@ -130,6 +137,12 @@ public partial class GeneralSettingsView
         }
 
         CompleteRecordedHotkey(binding.Modifiers, binding.VirtualKey);
+        Key swallowedKey = KeyInterop.KeyFromVirtualKey(binding.VirtualKey);
+        if (swallowedKey != Key.None)
+        {
+            _pendingSwallowKeyUp = swallowedKey;
+        }
+
         return true;
     }
 
