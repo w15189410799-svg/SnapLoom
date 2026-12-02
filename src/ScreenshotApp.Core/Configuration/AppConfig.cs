@@ -355,6 +355,8 @@ public sealed record AppConfig
 
     public BeautifyOptions Beautify { get; init; } = BeautifyOptions.Default;
 
+    public PipelinePreferences Pipeline { get; init; } = new();
+
     public static AppConfig CreateDefault() => new AppConfig().Normalize();
 
     public TimeSpan GetIdleDestroyTimeout()
@@ -380,7 +382,8 @@ public sealed record AppConfig
             Privacy = (Privacy ?? new PrivacyPreferences()).Normalize(),
             Ocr = (Ocr ?? new OcrPreferences()).Normalize(),
             Pin = (Pin ?? new PinPreferences()).Normalize(),
-            Beautify = (Beautify ?? BeautifyOptions.Default).Normalize()
+            Beautify = (Beautify ?? BeautifyOptions.Default).Normalize(),
+            Pipeline = (Pipeline ?? new PipelinePreferences()).Normalize()
         };
     }
 

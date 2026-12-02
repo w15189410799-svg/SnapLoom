@@ -440,6 +440,12 @@ internal static unsafe partial class NativeMethods
     [LibraryImport("user32.dll")]
     public static partial nint GetForegroundWindow();
 
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int GetWindowTextLengthW(nint hWnd);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static unsafe partial int GetWindowTextW(nint hWnd, char* lpString, int nMaxCount);
+
     [LibraryImport("user32.dll")]
     public static partial nint GetShellWindow();
 

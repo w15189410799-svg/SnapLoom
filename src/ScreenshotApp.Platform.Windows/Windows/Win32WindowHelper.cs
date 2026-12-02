@@ -35,6 +35,38 @@ public static partial class Win32WindowHelper
         return NativeMethods.GetForegroundWindow();
     }
 
+    /// <summary>
+    /// 一次性读取指定窗口句柄的标题文本（不发送 WM_GETTEXT 跨进程消息，无挂起死锁风险，严禁后台轮询）。
+    /// </summary>
+    public static unsafe bool TryGetWindowTitle(nint hwnd, out string title, int maxChars = 512)
+    {
+        title = string.Empty;
+        if (hwnd == nint.Zero || maxChars <= 0 || !NativeMethods.IsWindow(hwnd))
+        {
+            return false;
+        }
+
+        int rawLength = NativeMethods.GetWindowTextLengthW(hwnd);
+        if (rawLength <= 0)
+        {
+            return false;
+        }
+
+        int bufferLength = Math.Min(rawLength, maxChars) + 1;
+        char[] buffer = new char[bufferLength];
+        fixed (char* ptr = buffer)
+        {
+            int copied = NativeMethods.GetWindowTextW(hwnd, ptr, bufferLength);
+            if (copied <= 0)
+            {
+                return false;
+            }
+
+            title = new string(buffer, 0, Math.Min(copied, bufferLength - 1));
+            return true;
+        }
+    }
+
     public static bool TryRestoreForegroundWindow(nint hwnd)
     {
         if (hwnd == nint.Zero || !NativeMethods.IsWindow(hwnd) || !NativeMethods.IsWindowVisible(hwnd))

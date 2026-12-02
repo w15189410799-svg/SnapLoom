@@ -77,6 +77,13 @@ public sealed class QueueDockManager : IDisposable
 
     public event Action? QueueStateChanged;
 
+    public event Action<CustomActionConfig>? CustomActionRequested;
+
+    /// <summary>
+    /// 当前已启用且支持 Queue/Both 作用域的自定义动作提供者；为空或返回空列表时队列胶囊完全隐藏入口。
+    /// </summary>
+    public Func<IReadOnlyList<CustomActionConfig>>? QueueCustomActionsProvider { get; set; }
+
     public int QueueCount => _queue.Count;
 
     public int MaxItems => _queue.Options.MaxItems;
@@ -244,6 +251,90 @@ public sealed class QueueDockManager : IDisposable
     public void RequestContinueCapture()
     {
         ContinueCaptureRequested?.Invoke();
+    }
+
+    internal IReadOnlyList<CustomActionConfig> GetAvailableQueueCustomActions()
+    {
+        IReadOnlyList<CustomActionConfig>? actions = QueueCustomActionsProvider?.Invoke();
+        if (actions is null || actions.Count == 0)
+        {
+            return [];
+        }
+
+        List<CustomActionConfig>? matched = null;
+        for (int i = 0; i < actions.Count; i++)
+        {
+            CustomActionConfig? action = actions[i];
+            if (action is not null && action.Enabled && action.SupportsQueue)
+            {
+                matched ??= [];
+                matched.Add(action);
+            }
+        }
+
+        return matched is null ? [] : matched;
+    }
+
+    public void RequestRunCustomAction(CustomActionConfig action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+
+        if (Volatile.Read(ref _disposed) != 0 || _queue.IsEmpty)
+        {
+            return;
+        }
+
+        CustomActionRequested?.Invoke(action);
+    }
+
+    public void ShowCustomActionFeedback(string message, bool isError)
+    {
+        if (Volatile.Read(ref _disposed) != 0 || string.IsNullOrWhiteSpace(message))
+        {
+            return;
+        }
+
+        void Apply()
+        {
+            if (Volatile.Read(ref _disposed) == 0 && _dockWindow is { IsVisible: true })
+            {
+                _dockWindow.ShowFeedback(message, isError);
+            }
+        }
+
+        if (_dispatcher.CheckAccess())
+        {
+            Apply();
+        }
+        else
+        {
+            _ = _dispatcher.BeginInvoke(Apply);
+        }
+    }
+
+    public void RefreshCustomActionsUi()
+    {
+        if (Volatile.Read(ref _disposed) != 0 || _dockWindow is null)
+        {
+            return;
+        }
+
+        void Apply()
+        {
+            if (Volatile.Read(ref _disposed) == 0)
+            {
+                _dockWindow?.SyncCustomActionButtons();
+            }
+        }
+
+        if (_dispatcher.CheckAccess())
+        {
+            Apply();
+        }
+        else
+        {
+            _ = _dispatcher.BeginInvoke(Apply);
+        }
     }
 
     public QueueDeliveryResult DeliverFileDropList()

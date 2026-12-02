@@ -65,6 +65,10 @@ public sealed class PinWindowCallbacks
 
     public Action<BeautifyOptions>? UpdateBeautifyPreferences { get; init; }
 
+    public Func<IReadOnlyList<CustomActionConfig>>? GetSingleCustomActions { get; init; }
+
+    public Action<PinWindow, CustomActionConfig, CapturedImage>? RequestRunCustomAction { get; init; }
+
     public Action<PinWindow>? PinActivated { get; init; }
 
     public Action? CloseAll { get; init; }
@@ -112,7 +116,8 @@ public sealed partial class PinWindow : Window
         double initialDpiScaleX = 1.0,
         double initialDpiScaleY = 1.0,
         PinWindowCallbacks? callbacks = null,
-        IReadOnlyList<AnnotationItem>? initialAnnotations = null)
+        IReadOnlyList<AnnotationItem>? initialAnnotations = null,
+        string? sourceWindowTitle = null)
     {
         ArgumentNullException.ThrowIfNull(image);
 
@@ -120,6 +125,7 @@ public sealed partial class PinWindow : Window
         _committedAnnotations = NormalizeInitialAnnotations(initialAnnotations);
         _renderedImage = BuildRenderedImage(_baseImage, _committedAnnotations);
         _callbacks = callbacks;
+        SourceWindowTitle = sourceWindowTitle ?? string.Empty;
         _currentPhysicalBounds = initialPlacement.WindowPhysicalBounds;
         _currentScale = initialPlacement.Scale;
         _minScale = Math.Clamp(Math.Min(PinWindowMath.MinScale, initialPlacement.Scale), PinWindowMath.AbsoluteMinScale, PinWindowMath.MinScale);
@@ -166,6 +172,8 @@ public sealed partial class PinWindow : Window
     public int SourceWidth => _baseImage.Width;
 
     public int SourceHeight => _baseImage.Height;
+
+    public string SourceWindowTitle { get; }
 
     internal bool IsHoverCloseButtonVisible => HoverCloseButton.Visibility == Visibility.Visible;
 
@@ -381,6 +389,7 @@ public sealed partial class PinWindow : Window
         SyncRulerMenuState();
         SyncExtractTextMenuItemState();
         SyncCompareMenuState();
+        SyncCustomActionsMenuState();
         SyncOpacityAndClickThroughMenuState();
         SyncThumbnailAndQueueMenuState();
         SyncEdgeDockingMenuState();
@@ -645,6 +654,7 @@ public sealed partial class PinWindow : Window
     private void OnPinContextMenuClosed(object sender, RoutedEventArgs e)
     {
         ScheduleClearCompareSubMenuItems();
+        ScheduleClearCustomActionSubMenuItems();
         UpdateHoverControlsVisibility(IsMouseOver);
     }
 

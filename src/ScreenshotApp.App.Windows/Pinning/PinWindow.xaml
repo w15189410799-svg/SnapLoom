@@ -349,6 +349,23 @@
           <Path Data="{StaticResource IconComparePinsGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
         </MenuItem.Icon>
       </MenuItem>
+      <MenuItem x:Name="CustomActionSingleMenuItem"
+                Header="自定义动作"
+                Visibility="Collapsed"
+                Style="{StaticResource PinMenuItemStyle}"
+                Click="OnCustomActionSingleMenuItemClick">
+        <MenuItem.Icon>
+          <Path Data="{StaticResource IconCustomActionGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </MenuItem.Icon>
+      </MenuItem>
+      <MenuItem x:Name="CustomActionsSubMenuItem"
+                Header="自定义动作"
+                Visibility="Collapsed"
+                Style="{StaticResource PinSubMenuItemStyle}">
+        <MenuItem.Icon>
+          <Path Data="{StaticResource IconCustomActionGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </MenuItem.Icon>
+      </MenuItem>
       <Separator Style="{StaticResource PinMenuSeparatorStyle}" />
       <MenuItem x:Name="OpacitySubMenuItem"
                 Header="透明度"

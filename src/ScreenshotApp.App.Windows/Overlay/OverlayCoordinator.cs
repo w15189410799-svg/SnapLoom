@@ -20,7 +20,8 @@ public enum SelectionOutcomeKind
     CopyToClipboard,
     SaveAsPng,
     PinToScreen,
-    EnqueueToStaging
+    EnqueueToStaging,
+    RunCustomAction
 }
 
 public sealed record SelectionCompletedInfo(
@@ -28,7 +29,9 @@ public sealed record SelectionCompletedInfo(
     SelectionOutcomeKind Outcome,
     CapturedImage Image,
     double LastActivationMs,
-    IReadOnlyList<AnnotationItem>? InitialPinAnnotations = null);
+    IReadOnlyList<AnnotationItem>? InitialPinAnnotations = null,
+    string SourceWindowTitle = "",
+    CustomActionConfig? CustomAction = null);
 
 public sealed record ColorPickedInfo(
     int PhysicalX,
@@ -233,6 +236,7 @@ public sealed partial class OverlayCoordinator : IDisposable
 
         Stopwatch sw = Stopwatch.StartNew();
         _previousForegroundHwnd = Win32WindowHelper.GetForegroundWindowHandle();
+        CaptureSourceWindowTitleOnce(_previousForegroundHwnd);
 
         IReadOnlyList<MonitorInfo> monitors = _monitorService.GetMonitors();
         if (monitors.Count == 0)
@@ -1321,13 +1325,15 @@ public sealed partial class OverlayCoordinator : IDisposable
         bool notifyCancelled,
         bool restorePreviousForeground,
         PixelRect? scrollingCaptureSelection = null,
-        OcrTextExtractedInfo? extractedOcrText = null)
+        OcrTextExtractedInfo? extractedOcrText = null,
+        CustomActionConfig? customAction = null)
     {
         CancelActiveOcrOperation(clearFeedback: true);
 
         CapturedImage? croppedImage = null;
         IReadOnlyList<AnnotationItem>? initialPinAnnotations = null;
         Exception? cropException = null;
+        string sourceWindowTitle = _capturedSourceWindowTitle;
         bool shouldNotifyCaptureEnded = _captureSuspendedNotified;
         _captureSuspendedNotified = false;
 
@@ -1387,6 +1393,7 @@ public sealed partial class OverlayCoordinator : IDisposable
 
             nint previousHwnd = _previousForegroundHwnd;
             _previousForegroundHwnd = nint.Zero;
+            _capturedSourceWindowTitle = string.Empty;
             if (restorePreviousForeground || cropException is not null)
             {
                 _ = Win32WindowHelper.TryRestoreForegroundWindow(previousHwnd);
@@ -1431,7 +1438,9 @@ public sealed partial class OverlayCoordinator : IDisposable
                     outcome,
                     croppedImage,
                     LastActivationElapsedMs,
-                    initialPinAnnotations));
+                    initialPinAnnotations,
+                    sourceWindowTitle,
+                    customAction));
             }
             else if (notifyCancelled)
             {

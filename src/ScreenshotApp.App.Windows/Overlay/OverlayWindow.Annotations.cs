@@ -90,6 +90,7 @@ public sealed partial class OverlayWindow
         UndoButton.IsEnabled = annotations.CanUndo;
         RedoButton.IsEnabled = annotations.CanRedo;
         SyncOcrToolbarBusyState();
+        SyncCustomActionsToolbarState();
 
         int queueCount = _coordinator.CurrentStagingQueueCount;
         if (queueCount > 0)

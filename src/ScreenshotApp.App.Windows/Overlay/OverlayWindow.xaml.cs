@@ -326,6 +326,7 @@ public sealed partial class OverlayWindow : Window
         InlineTextEditorBorder.Visibility = Visibility.Collapsed;
 
         OverlayCanvas.ClearState();
+        CloseCustomActionsPopupMenu();
         HideTransientFeedback();
         AnnotationStyleBar.Visibility = Visibility.Collapsed;
         ActionToolbar.Visibility = Visibility.Collapsed;

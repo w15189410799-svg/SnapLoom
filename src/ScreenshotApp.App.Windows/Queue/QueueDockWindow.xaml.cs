@@ -125,6 +125,7 @@ public sealed partial class QueueDockWindow : Window
         }
 
         SyncOptionButtons();
+        SyncCustomActionButtons();
     }
 
     public void SyncOptionButtons()
@@ -232,6 +233,7 @@ public sealed partial class QueueDockWindow : Window
     {
         _feedbackTimer.Stop();
         _feedbackTimer.Tick -= OnFeedbackTimerTick;
+        ClearCustomActionButtons();
 
         if (_hwndSource is not null)
         {

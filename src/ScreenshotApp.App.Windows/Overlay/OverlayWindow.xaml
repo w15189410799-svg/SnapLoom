@@ -198,6 +198,56 @@
           </Setter.Value>
         </Setter>
       </Style>
+
+      <Style x:Key="OverlayDarkContextMenuStyle" TargetType="ContextMenu">
+        <Setter Property="Background" Value="#F4181C22" />
+        <Setter Property="BorderBrush" Value="#4AFFFFFF" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="4" />
+        <Setter Property="HasDropShadow" Value="True" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="ContextMenu">
+              <Border Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}"
+                      CornerRadius="7"
+                      Padding="{TemplateBinding Padding}">
+                <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+              </Border>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <Style x:Key="OverlayDarkMenuItemStyle" TargetType="MenuItem">
+        <Setter Property="Foreground" Value="#FFF1F5F9" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Padding" Value="10,6" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="MenuItem">
+              <Border x:Name="ItemBorder"
+                      Background="{TemplateBinding Background}"
+                      CornerRadius="4"
+                      Padding="{TemplateBinding Padding}"
+                      MinWidth="156">
+                <ContentPresenter ContentSource="Header"
+                                  RecognizesAccessKey="True"
+                                  VerticalAlignment="Center" />
+              </Border>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+          <Trigger Property="IsHighlighted" Value="True">
+            <Setter Property="Background" Value="#2EFFFFFF" />
+          </Trigger>
+        </Style.Triggers>
+      </Style>
     </ResourceDictionary>
   </Window.Resources>
 
@@ -364,6 +414,15 @@
                                VerticalAlignment="Center" />
                   </Border>
                 </StackPanel>
+              </Button>
+            </StackPanel>
+
+            <StackPanel x:Name="CustomActionsExtensionHost" Orientation="Horizontal" Visibility="Collapsed">
+              <Button x:Name="CustomActionsButton"
+                      ToolTip="自定义动作"
+                      Style="{StaticResource ToolbarActionButtonStyle}"
+                      Click="OnCustomActionsButtonClick">
+                <Path Data="{StaticResource IconCustomActionGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
               </Button>
             </StackPanel>
 

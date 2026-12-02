@@ -34,7 +34,9 @@ public sealed partial class PinWindowManager : IDisposable
         Func<CapturedImage, bool>? pushToQueueAction = null,
         Func<PrivacyPreferences>? privacyPreferencesProvider = null,
         Func<BeautifyOptions>? beautifyPreferencesProvider = null,
-        Action<BeautifyOptions>? beautifyPreferencesChangedHandler = null)
+        Action<BeautifyOptions>? beautifyPreferencesChangedHandler = null,
+        Func<IReadOnlyList<CustomActionConfig>>? getSingleCustomActions = null,
+        Action<PinWindow, CustomActionConfig, CapturedImage>? requestRunCustomAction = null)
     {
         ArgumentNullException.ThrowIfNull(monitorService);
         _monitorService = monitorService;
@@ -60,6 +62,8 @@ public sealed partial class PinWindowManager : IDisposable
             RequestBeautify = HandleBeautifyPinRequested,
             GetBeautifyPreferences = beautifyPreferencesProvider,
             UpdateBeautifyPreferences = beautifyPreferencesChangedHandler,
+            GetSingleCustomActions = getSingleCustomActions,
+            RequestRunCustomAction = requestRunCustomAction,
             PinActivated = OnPinWindowActivated,
             CloseAll = CloseAll,
             GetActiveCount = () => ActiveCount,
@@ -74,7 +78,10 @@ public sealed partial class PinWindowManager : IDisposable
     /// <summary>
     /// 从截屏选区原位贴图：图像像素与原截屏选区 1:1 零偏移重合，支持无损透传初始本地矢量标注栈。
     /// </summary>
-    public PinWindow PinAtSelection(CapturedImage image, IReadOnlyList<AnnotationItem>? initialAnnotations = null)
+    public PinWindow PinAtSelection(
+        CapturedImage image,
+        IReadOnlyList<AnnotationItem>? initialAnnotations = null,
+        string? sourceWindowTitle = null)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         ArgumentNullException.ThrowIfNull(image);
@@ -91,7 +98,7 @@ public sealed partial class PinWindowManager : IDisposable
             sourceBounds,
             PinWindow.BorderPhysicalPixels);
 
-        return CreateAndTrackWindow(image, placement, targetMonitor, initialAnnotations);
+        return CreateAndTrackWindow(image, placement, targetMonitor, initialAnnotations, sourceWindowTitle);
     }
 
     /// <summary>
@@ -217,7 +224,8 @@ public sealed partial class PinWindowManager : IDisposable
         CapturedImage image,
         PinPlacementResult placement,
         MonitorInfo? targetMonitor,
-        IReadOnlyList<AnnotationItem>? initialAnnotations = null)
+        IReadOnlyList<AnnotationItem>? initialAnnotations = null,
+        string? sourceWindowTitle = null)
     {
         if (_areAllHidden)
         {
@@ -228,7 +236,7 @@ public sealed partial class PinWindowManager : IDisposable
         double scaleX = targetMonitor?.ScaleX ?? 1.0;
         double scaleY = targetMonitor?.ScaleY ?? 1.0;
 
-        PinWindow window = new(image, placement, scaleX, scaleY, _windowCallbacks, initialAnnotations);
+        PinWindow window = new(image, placement, scaleX, scaleY, _windowCallbacks, initialAnnotations, sourceWindowTitle);
         window.Closed += OnPinWindowClosed;
         _activeWindows.Add(window);
         window.Present(activate: true);

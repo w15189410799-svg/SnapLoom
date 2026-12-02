@@ -339,6 +339,21 @@
         </Button>
       </Grid>
 
+      <!-- 零噪音自定义 CLI 动作行（仅配置了匹配 Queue/Both 的已启用动作时展示，默认隐藏） -->
+      <Border x:Name="CustomActionsRow"
+              Visibility="Collapsed"
+              Margin="0,0,0,7">
+        <ScrollViewer x:Name="CustomActionsScrollViewer"
+                      HorizontalScrollBarVisibility="Auto"
+                      VerticalScrollBarVisibility="Disabled"
+                      Focusable="False"
+                      PreviewMouseWheel="OnCustomActionsScrollPreviewMouseWheel">
+          <StackPanel x:Name="CustomActionsPanel"
+                      Orientation="Horizontal"
+                      VerticalAlignment="Center" />
+        </ScrollViewer>
+      </Border>
+
       <!-- 轻量参数行：拼图布局 / 角标 / 路径格式 / 交付后清空开关 -->
       <Grid>
         <Grid.ColumnDefinitions>

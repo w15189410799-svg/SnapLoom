@@ -69,6 +69,11 @@ public partial class App : Application, IDisposable
         _clipboardService = new Win32ClipboardService();
         InitializeOcrSubsystem();
         InitializePinWorkspaceSubsystem();
+
+        DiskQueueImageStore queueStore = new(DiskQueueImageStore.GetDefaultCacheDirectory());
+        StagingQueueController stagingQueue = new(queueStore);
+        InitializePipelineSubsystem(queueStore, stagingQueue);
+
         _pinWindowManager = new PinWindowManager(
             monitorService,
             copyImageAction: CopyImageToClipboard,
@@ -80,10 +85,10 @@ public partial class App : Application, IDisposable
             pushToQueueAction: TryEnqueuePinImage,
             privacyPreferencesProvider: () => _appConfig.Privacy,
             beautifyPreferencesProvider: () => _appConfig.Beautify,
-            beautifyPreferencesChangedHandler: OnBeautifyPreferencesChanged);
+            beautifyPreferencesChangedHandler: OnBeautifyPreferencesChanged,
+            getSingleCustomActions: GetEnabledSingleCustomActions,
+            requestRunCustomAction: OnPinCustomActionRequested);
 
-        DiskQueueImageStore queueStore = new(DiskQueueImageStore.GetDefaultCacheDirectory());
-        StagingQueueController stagingQueue = new(queueStore);
         QueueDeliveryService deliveryService = new(stagingQueue, queueStore, _clipboardService);
         _queueDockManager = new QueueDockManager(
             stagingQueue,
@@ -91,6 +96,8 @@ public partial class App : Application, IDisposable
             monitorService,
             Dispatcher,
             initialPreferences: _appConfig.Queue);
+        _queueDockManager.QueueCustomActionsProvider = GetEnabledQueueCustomActions;
+        _queueDockManager.CustomActionRequested += OnQueueCustomActionRequested;
         _queueDockManager.ContinueCaptureRequested += OnTriggerCaptureRequested;
         _queueDockManager.DeliveryCompleted += OnQueueDeliveryCompleted;
         _queueDockManager.PreferencesChanged += OnQueuePreferencesChanged;
@@ -109,6 +116,7 @@ public partial class App : Application, IDisposable
         _overlayCoordinator.BeforeScreenCapture += OnBeforeScreenCapture;
         _overlayCoordinator.CaptureSessionEnded += OnCaptureSessionEnded;
         _overlayCoordinator.StagingQueueCountProvider = () => _queueDockManager?.QueueCount ?? 0;
+        _overlayCoordinator.SingleCustomActionsProvider = GetEnabledSingleCustomActions;
         _overlayCoordinator.CanStartCaptureGuard = () => _scrollingCaptureCoordinator is not { IsSessionActive: true };
         _overlayCoordinator.CopyTextToClipboard = CopyTextToClipboard;
         _overlayCoordinator.SelectionCompleted += OnSelectionCompleted;
@@ -228,6 +236,7 @@ public partial class App : Application, IDisposable
             _overlayCoordinator.BeforeScreenCapture -= OnBeforeScreenCapture;
             _overlayCoordinator.CaptureSessionEnded -= OnCaptureSessionEnded;
             _overlayCoordinator.StagingQueueCountProvider = null;
+            _overlayCoordinator.SingleCustomActionsProvider = null;
             _overlayCoordinator.CanStartCaptureGuard = null;
             _overlayCoordinator.CopyTextToClipboard = null;
             _overlayCoordinator.SelectionCompleted -= OnSelectionCompleted;
@@ -244,6 +253,8 @@ public partial class App : Application, IDisposable
 
         if (_queueDockManager is not null)
         {
+            _queueDockManager.QueueCustomActionsProvider = null;
+            _queueDockManager.CustomActionRequested -= OnQueueCustomActionRequested;
             _queueDockManager.ContinueCaptureRequested -= OnTriggerCaptureRequested;
             _queueDockManager.DeliveryCompleted -= OnQueueDeliveryCompleted;
             _queueDockManager.PreferencesChanged -= OnQueuePreferencesChanged;
@@ -253,6 +264,8 @@ public partial class App : Application, IDisposable
 
         _pinWindowManager?.Dispose();
         _pinWindowManager = null;
+
+        DisposePipelineSubsystem();
 
         _clipboardService?.Dispose();
         _clipboardService = null;
@@ -618,11 +631,20 @@ public partial class App : Application, IDisposable
                     break;
 
                 case SelectionOutcomeKind.PinToScreen:
-                    _ = _pinWindowManager?.PinAtSelection(args.Image, args.InitialPinAnnotations);
+                    _ = _pinWindowManager?.PinAtSelection(args.Image, args.InitialPinAnnotations, args.SourceWindowTitle);
                     break;
 
                 case SelectionOutcomeKind.EnqueueToStaging:
+                    _lastQueueSourceWindowTitle = args.SourceWindowTitle;
                     EnqueueCapturedImage(args.Image);
+                    break;
+
+                case SelectionOutcomeKind.RunCustomAction:
+                    if (args.CustomAction is not null)
+                    {
+                        OnOverlayCustomActionRequested(args.CustomAction, args.Image, args.SourceWindowTitle);
+                    }
+
                     break;
             }
         }
