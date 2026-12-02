@@ -22,7 +22,7 @@ public enum SettingsNavigationSection
 public sealed record AppSettingsSnapshot
 {
     // 应用与开源品牌元信息
-    public string AppVersion { get; init; } = "1.5.0";
+    public string AppVersion { get; init; } = "1.6.0";
 
     public string BrandName { get; init; } = "SnapLoom";
 

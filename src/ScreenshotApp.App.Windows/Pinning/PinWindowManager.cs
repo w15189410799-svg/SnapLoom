@@ -1,5 +1,6 @@
 using System.Windows;
 using ScreenshotApp.Core.Annotations;
+using ScreenshotApp.Core.Beautify;
 using ScreenshotApp.Core.Configuration;
 using ScreenshotApp.Core.Geometry;
 using ScreenshotApp.Core.Imaging;
@@ -31,7 +32,9 @@ public sealed partial class PinWindowManager : IDisposable
         Func<string, bool>? copyTextAction = null,
         Action<OcrRecognitionResult>? ocrCompletedHandler = null,
         Func<CapturedImage, bool>? pushToQueueAction = null,
-        Func<PrivacyPreferences>? privacyPreferencesProvider = null)
+        Func<PrivacyPreferences>? privacyPreferencesProvider = null,
+        Func<BeautifyOptions>? beautifyPreferencesProvider = null,
+        Action<BeautifyOptions>? beautifyPreferencesChangedHandler = null)
     {
         ArgumentNullException.ThrowIfNull(monitorService);
         _monitorService = monitorService;
@@ -54,6 +57,9 @@ public sealed partial class PinWindowManager : IDisposable
             EditModeEntering = OnPinWindowEditModeEntering,
             GetCompareCandidates = GetCompareMenuOptions,
             RequestCompareWithPin = HandleComparePinRequested,
+            RequestBeautify = HandleBeautifyPinRequested,
+            GetBeautifyPreferences = beautifyPreferencesProvider,
+            UpdateBeautifyPreferences = beautifyPreferencesChangedHandler,
             PinActivated = OnPinWindowActivated,
             CloseAll = CloseAll,
             GetActiveCount = () => ActiveCount,
@@ -175,6 +181,7 @@ public sealed partial class PinWindowManager : IDisposable
 
     public void CloseAll()
     {
+        CloseAllBeautifyWindows();
         CloseAllCompareWindows();
         CloseAllEdgeShelves();
 

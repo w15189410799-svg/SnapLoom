@@ -4,25 +4,26 @@
 
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?style=flat-square)
 ![.NET](https://img.shields.io/badge/.NET-8.0-512BD4?style=flat-square)
-![Version](https://img.shields.io/badge/Version-v1.5.0-00A8FF?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v1.6.0-00A8FF?style=flat-square)
 ![License](https://img.shields.io/badge/License-GPL--3.0-22C55E?style=flat-square)
 
-**SnapLoom** is an open-source, **100% local offline**, ultra-fast and low-memory screenshot & desktop visual studio for **Windows** (**v1.5.0**).  
-Built around crisp native screenshot ergonomics and pixel-accurate high-DPI alignment, SnapLoom unifies a **Multi-Capture Staging Queue** (paste multiple images at once via `Ctrl+V`, smart collage, or Coding Agent `@path` export), **Dual-Mode Scrolling Capture**, **Dual-Track Multi-Language Offline OCR & Smart Redaction**, a **Live Pinboard Studio**, and a **Zero-Dependency Native Dark Settings Center** — with zero ads, zero telemetry, zero login, and zero bundled heavy model bloat.
+**SnapLoom** is an open-source, **100% local offline**, ultra-fast and low-memory screenshot & desktop visual studio for **Windows** (**v1.6.0**).  
+Built around crisp native screenshot ergonomics and pixel-accurate high-DPI alignment, SnapLoom unifies a **Multi-Capture Staging Queue** (paste multiple images at once via `Ctrl+V`, smart collage, or Coding Agent `@path` export), **Dual-Mode Scrolling Capture**, **Dual-Track Multi-Language Offline OCR & Smart Redaction**, **Step Counter / Spotlight Async Communication Tools**, a **Live Pinboard Studio with One-Click Beautify Frame**, and a **Zero-Dependency Native Dark Settings Center** — with zero ads, zero telemetry, zero login, and zero bundled heavy model bloat.
 
 ---
 
-## Key Features (v1.5.0)
+## Key Features (v1.6.0)
 
 ### 1. Ultra-Fast Capture, High-DPI 1:1 Alignment & Vector Annotations
 - **Sub-50ms Warm Activation**: Resides quietly in the system tray with a customizable global hotkey (default `F1`); median GDI `SRCCOPY` capture `< 30ms` and warm overlay wake-up `~11ms`.
 - **Per-Monitor High-DPI 1:1 Precision**: Per-monitor `PerMonitorV2` overlay windows with `Math.BitIncrement` logical bounds guard eliminate 150% DPI 1px edge gaps and blur; physical `PixelRect` serves as the single source of truth.
 - **DWM Window Snapping & Pixel Magnifier**: Automatically snaps to visible top-level windows in Z-order (excluding drop shadows) without distracting full-screen outlines on empty desktop; pixel loupe supports `HEX` / `RGB` toggling and one-key copy.
-- **7 Grouped Annotation Tools + Select Tool (`V`)**:
-  - **Select (`V`)**: Pick and edit existing vector annotations (move, recolor, restyle, `Delete`) while preserving exact Z-order;
+- **9 Grouped Annotation Tools + Select Tool (`V`)**:
+  - **Select (`V`)**: Pick and edit existing vector annotations (move, recolor, restyle, renumber steps, `Delete`) while preserving exact Z-order;
   - **Shapes (`1`)**: Rectangle, rounded rectangle, and ellipse (stroke or fill, `Shift` constrains proportions);
   - **Lines (`2`)**: Arrow and straight line supporting single-drag segments and multi-point **polylines / polyline arrows** (`Shift` locks 45°, `Backspace` removes last vertex);
-  - **Pen (`3`) · Highlighter (`4`) · Mosaic (`5`) · Text (`6`) · Eraser (`7`)**: Dual brush/rectangle modes for highlighter, mosaic, and eraser; eraser supports non-penetrating protection, localized damage locking, and full-object erase; full operation-level `Ctrl+Z` / `Ctrl+Y` undo/redo.
+  - **Pen (`3`) · Highlighter (`4`) · Mosaic (`5`) · Text (`6`) · Eraser (`7`)**: Dual brush/rectangle modes for highlighter, mosaic, and eraser; eraser supports non-penetrating protection, localized damage locking, and full-object erase; full operation-level `Ctrl+Z` / `Ctrl+Y` undo/redo;
+  - **Step Counter (`8`) · Spotlight Focus (`9`)**: Click to stamp auto-incrementing numbered badges or drag to add directional callout tails (synced live with undo/redo and `Select` edits); Spotlight punches multiple highlight zones through a single unified dimmed mask with adjustable opacity across both overlay and live pin editing.
 
 ### 2. Multi-Capture Staging Queue
 - **Uninterrupted Multi-Shot Capture**: Press `Space` in capture selection, click **Enqueue** after scrolling capture, or press `Space` on a live pin to stage images to disk and immediately restore focus. A non-activating **floating queue dock** appears on the screen edge with drag-to-reorder, per-item deletion, and quick clear.
@@ -47,8 +48,9 @@ Built around crisp native screenshot ergonomics and pixel-accurate high-DPI alig
 ### 5. Live Pinboard & Desktop Visual Studio
 - **Fluid Floating Controls**: Pin from selection or clipboard (`F3`), adjust opacity with `Ctrl+Wheel`, toggle click-through (`T`, with global safety escape `Alt+F3`), double-click to collapse into a compact thumbnail capsule, rotate 90° (`R`), and flip horizontally (`H`).
 - **Same-Edge Aggregation & Preview Drawer**: Dock pins to physical outer monitor edges (never snapping to multi-monitor seams), hover the aggregated edge handle to reveal a thumbnail drawer, and save/restore local workspace snapshots (auto-restore defaults to off for privacy).
-- **In-Place Editing, Dual-Pin Diff & Pixel Ruler**:
-  - Press `E` for **non-destructive in-place vector annotation & smart redaction** on any live pin;
+- **In-Place Editing, One-Click Beautify Frame, Dual-Pin Diff & Pixel Ruler**:
+  - Press `E` for **non-destructive in-place vector annotation (including Step Counter `8` & Spotlight `9`) & smart redaction** on any live pin;
+  - Press `B` to launch the **One-Click Beautify Frame Preview** with 8 curated gradient/solid backgrounds, 4 padding & corner-radius presets, soft/deep shadows, Auto/`16:9`/`4:3`/`1:1` aspect ratios, and an adaptive light/dark minimal Mac-dots window header — rendering from the latest annotated/redacted composite with one-key copy (`Ctrl+C`), enqueue (`Space`), or PNG save (`Ctrl+S`), persisted preferences, and zero idle RAM after close;
   - Press `D` to open the **Dual-Pin Compare Window** featuring **Curtain Wipe / Pixel Diff Heatmap / Overlay Blend**;
   - Press `M` for **pixel distance measurement & color sampling**; press `O` for instant offline OCR extraction.
 
@@ -71,11 +73,11 @@ Built around crisp native screenshot ergonomics and pixel-accurate high-DPI alig
 | **Redaction & OCR** | `M` / `O` (selection active) | `M` one-click offline smart redaction; `O` offline OCR text extraction to clipboard |
 | **Redaction Tweak** | Click auto-redacted block / Hold `Alt` | Dismiss single block (`Ctrl+Z` restores); hold `Alt` to peek at preview (exports remain 100% redacted) |
 | **Scrolling** | `L` (selection active) | Launch dual-mode scrolling capture (`Slow/Normal/Fast`, auto-brake, enqueue/pin/save/copy) |
-| **Annotations** | `V` · `1`–`7` | `V` Select · `1` Shapes · `2` Line/Polyline · `3` Pen · `4` Highlighter · `5` Mosaic · `6` Text · `7` Eraser |
+| **Annotations** | `V` · `1`–`9` | `V` Select · `1` Shapes · `2` Line/Polyline · `3` Pen · `4` Highlighter · `5` Mosaic · `6` Text · `7` Eraser · `8` Step Counter · `9` Spotlight |
 | **Annot. Helpers** | `Shift` / `Backspace` / `Delete` / `Ctrl+Z` & `Ctrl+Y` | Constrain shape/angle / Pop polyline vertex / Delete selected / Undo & Redo |
 | **Cancel** | Right-click / `Esc` | Right-click steps back cleanly; `Esc` exits capture immediately |
 | **Live Pin** | Drag / Wheel / `Ctrl+Wheel` / `Ctrl+0` / Double-click | Move / Zoom / Opacity / Reset 100% / Collapse or expand thumbnail |
-| **Live Pin Pro** | `T` / `R` / `H` / `E` / `M` / `D` / `O` / `Space` | Click-through / Rotate 90° / Flip H / In-place annotate & redact / Pixel ruler / Dual-pin diff / OCR / Enqueue |
+| **Live Pin Pro** | `T` / `R` / `H` / `E` / `B` / `M` / `D` / `O` / `Space` | Click-through / Rotate 90° / Flip H / In-place annotate & redact / Beautify frame / Pixel ruler / Dual-pin diff / OCR / Enqueue |
 | **Live Pin Output** | `Ctrl+C` / `Ctrl+S` / Middle-click & `Esc` & `×` | Copy pin / Save PNG / Close pin |
 
 ---
@@ -116,7 +118,7 @@ pwsh -File ./check.ps1
 
 ### Publish Portable Build & Verify Zero Bloat
 ```powershell
-# Default: runs check.ps1 -> publishes framework-dependent win-x64 build + SnapLoom-v1.5.0-win-x64-fd.zip
+# Default: runs check.ps1 -> publishes framework-dependent win-x64 build + SnapLoom-v1.6.0-win-x64-fd.zip
 pwsh -File ./publish.ps1
 
 # Directory & bloat-gate verification only (skip zip and check.ps1)

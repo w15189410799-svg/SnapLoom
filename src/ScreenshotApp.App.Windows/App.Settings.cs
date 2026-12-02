@@ -302,7 +302,7 @@ public partial class App
         }
 
         Version? version = assembly.GetName().Version;
-        return version is not null ? $"{version.Major}.{version.Minor}.{version.Build}" : "1.5.0";
+        return version is not null ? $"{version.Major}.{version.Minor}.{version.Build}" : "1.6.0";
     }
 
     internal static bool TryValidateSafeHttpsUrl(string? url, out Uri? validatedUri)

@@ -1,5 +1,6 @@
 using System.Globalization;
 using ScreenshotApp.Core.Annotations;
+using ScreenshotApp.Core.Beautify;
 using ScreenshotApp.Core.Collage;
 using ScreenshotApp.Core.Delivery;
 using ScreenshotApp.Core.Lifecycle;
@@ -333,6 +334,8 @@ public sealed record AppConfig
 
     public PinPreferences Pin { get; init; } = new();
 
+    public BeautifyOptions Beautify { get; init; } = BeautifyOptions.Default;
+
     public static AppConfig CreateDefault() => new AppConfig().Normalize();
 
     public TimeSpan GetIdleDestroyTimeout()
@@ -357,7 +360,8 @@ public sealed record AppConfig
             Scrolling = (Scrolling ?? new ScrollingPreferences()).Normalize(),
             Privacy = (Privacy ?? new PrivacyPreferences()).Normalize(),
             Ocr = (Ocr ?? new OcrPreferences()).Normalize(),
-            Pin = (Pin ?? new PinPreferences()).Normalize()
+            Pin = (Pin ?? new PinPreferences()).Normalize(),
+            Beautify = (Beautify ?? BeautifyOptions.Default).Normalize()
         };
     }
 

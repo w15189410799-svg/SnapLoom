@@ -78,7 +78,9 @@ public partial class App : Application, IDisposable
             copyTextAction: CopyTextToClipboard,
             ocrCompletedHandler: OnPinOcrCompleted,
             pushToQueueAction: TryEnqueuePinImage,
-            privacyPreferencesProvider: () => _appConfig.Privacy);
+            privacyPreferencesProvider: () => _appConfig.Privacy,
+            beautifyPreferencesProvider: () => _appConfig.Beautify,
+            beautifyPreferencesChangedHandler: OnBeautifyPreferencesChanged);
 
         DiskQueueImageStore queueStore = new(DiskQueueImageStore.GetDefaultCacheDirectory());
         StagingQueueController stagingQueue = new(queueStore);

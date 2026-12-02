@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using ScreenshotApp.Core.Beautify;
 using ScreenshotApp.Core.Configuration;
 using ScreenshotApp.Core.Lifecycle;
 using ScreenshotApp.Platform.Abstractions.Services;
@@ -126,6 +127,14 @@ public partial class App
             Scrolling = preferences
         });
         NotifySettingsWindowStateChanged();
+    }
+
+    private void OnBeautifyPreferencesChanged(BeautifyOptions options)
+    {
+        PersistConfigMutation(config => config with
+        {
+            Beautify = options
+        });
     }
 
     private void PersistOcrEngineModeChange(OcrEngineMode engineMode)

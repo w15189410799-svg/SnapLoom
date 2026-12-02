@@ -295,6 +295,15 @@
           <Path Data="{StaticResource IconPenGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
         </MenuItem.Icon>
       </MenuItem>
+      <MenuItem x:Name="BeautifyMenuItem"
+                Header="美化出片..."
+                InputGestureText="B"
+                Style="{StaticResource PinMenuItemStyle}"
+                Click="OnBeautifyMenuItemClick">
+        <MenuItem.Icon>
+          <Path Data="{StaticResource IconBeautifyGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </MenuItem.Icon>
+      </MenuItem>
       <MenuItem x:Name="RulerMenuItem"
                 Header="像素测距 / 取色"
                 InputGestureText="M"

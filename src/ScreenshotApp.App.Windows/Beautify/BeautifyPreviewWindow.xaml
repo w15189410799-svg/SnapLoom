@@ -1,0 +1,246 @@
+<Window x:Class="ScreenshotApp.App.Windows.Beautify.BeautifyPreviewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SnapLoom 美化出片"
+        Width="920"
+        Height="620"
+        MinWidth="760"
+        MinHeight="500"
+        AllowsTransparency="False"
+        ShowInTaskbar="True"
+        WindowStartupLocation="CenterScreen"
+        Background="#FF12161C"
+        Foreground="#FFF1F5F9"
+        FontFamily="Segoe UI, Microsoft YaHei UI"
+        SnapsToDevicePixels="True"
+        UseLayoutRounding="True">
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/ScreenshotApp.App.Windows;component/Settings/SettingsStyles.xaml" />
+        <ResourceDictionary Source="/ScreenshotApp.App.Windows;component/Resources/VectorIcons.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+
+      <DrawingBrush x:Key="PreviewCheckerboardBrush" TileMode="Tile" Viewport="0,0,16,16" ViewportUnits="Absolute">
+        <DrawingBrush.Drawing>
+          <DrawingGroup>
+            <GeometryDrawing Brush="#FF10151D" Geometry="M 0,0 H 16 V 16 H 0 Z" />
+            <GeometryDrawing Brush="#FF151C26" Geometry="M 0,0 H 8 V 8 H 0 Z M 8,8 H 16 V 16 H 8 Z" />
+          </DrawingGroup>
+        </DrawingBrush.Drawing>
+      </DrawingBrush>
+
+      <Style x:Key="BeautifySectionLabelStyle" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{StaticResource SettingsTextSecondaryBrush}" />
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Margin" Value="0,0,0,7" />
+      </Style>
+
+      <Style x:Key="BeautifySegmentRadioStyle" TargetType="RadioButton" BasedOn="{StaticResource SettingsSegmentRadioStyle}">
+        <Setter Property="Padding" Value="4,6" />
+        <Setter Property="Margin" Value="2,0" />
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="Focusable" Value="False" />
+      </Style>
+
+      <Style x:Key="BeautifySwatchRadioStyle" TargetType="RadioButton">
+        <Setter Property="Width" Value="48" />
+        <Setter Property="Height" Value="34" />
+        <Setter Property="Margin" Value="3" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="ToolTipService.InitialShowDelay" Value="180" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="RadioButton">
+              <Border x:Name="OuterRing"
+                      CornerRadius="8"
+                      Padding="2"
+                      BorderBrush="#2CFFFFFF"
+                      BorderThickness="1.5"
+                      Background="Transparent"
+                      SnapsToDevicePixels="True">
+                <ContentPresenter />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="OuterRing" Property="BorderBrush" Value="#88FFFFFF" />
+                </Trigger>
+                <Trigger Property="IsChecked" Value="True">
+                  <Setter TargetName="OuterRing" Property="BorderBrush" Value="{StaticResource SettingsAccentBrush}" />
+                  <Setter TargetName="OuterRing" Property="BorderThickness" Value="2" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <Style x:Key="BeautifyLinkButtonStyle" TargetType="Button">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Foreground" Value="{StaticResource SettingsTextSecondaryBrush}" />
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="Padding" Value="6,3" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+          <Trigger Property="IsMouseOver" Value="True">
+            <Setter Property="Foreground" Value="{StaticResource SettingsTextPrimaryBrush}" />
+          </Trigger>
+        </Style.Triggers>
+      </Style>
+    </ResourceDictionary>
+  </Window.Resources>
+
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="*" />
+      <ColumnDefinition Width="260" />
+    </Grid.ColumnDefinitions>
+
+    <!-- 左侧实时预览区 -->
+    <Grid Grid.Column="0" Background="{StaticResource PreviewCheckerboardBrush}" ClipToBounds="True">
+      <Grid Margin="22,20,22,42">
+        <Image x:Name="PreviewImage"
+               Stretch="Uniform"
+               HorizontalAlignment="Center"
+               VerticalAlignment="Center"
+               RenderOptions.BitmapScalingMode="HighQuality"
+               SnapsToDevicePixels="True" />
+      </Grid>
+
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="14,0,14,12" IsHitTestVisible="False">
+        <Border x:Name="ResolutionBadge" Background="#D812161C" BorderBrush="#36FFFFFF" BorderThickness="1" CornerRadius="5" Padding="8,3">
+          <TextBlock x:Name="ResolutionBadgeText" Foreground="#FFE2E8F0" FontFamily="Consolas, Segoe UI, Microsoft YaHei UI" FontSize="11.5" FontWeight="SemiBold" Text="0 × 0 px" />
+        </Border>
+        <Border x:Name="StatusBadge" Visibility="Collapsed" Margin="8,0,0,0" Background="#E00C2B1B" BorderBrush="#8822C55E" BorderThickness="1" CornerRadius="5" Padding="8,3">
+          <TextBlock x:Name="StatusBadgeText" Foreground="#FF86EFAC" FontSize="11.5" FontWeight="SemiBold" />
+        </Border>
+      </StackPanel>
+    </Grid>
+
+    <!-- 右侧紧凑参数与交付面板 -->
+    <Border Grid.Column="1"
+            Background="#FF151A22"
+            BorderBrush="{StaticResource SettingsDividerBrush}"
+            BorderThickness="1,0,0,0">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ScrollViewer Grid.Row="0"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled"
+                      Padding="16,14,16,12">
+          <StackPanel>
+            <TextBlock Text="画布背景" Style="{StaticResource BeautifySectionLabelStyle}" />
+            <UniformGrid x:Name="BackgroundSwatchesGrid" Rows="2" Columns="4" Margin="-3,0,-3,14" />
+
+            <TextBlock Text="外边距" Style="{StaticResource BeautifySectionLabelStyle}" />
+            <UniformGrid Columns="4" Margin="-2,0,-2,14">
+              <RadioButton x:Name="PaddingNoneRadio" GroupName="BeautifyPadding" Content="无" Tag="None" Style="{StaticResource BeautifySegmentRadioStyle}" Checked="OnPaddingRadioChecked" />
+              <RadioButton x:Name="PaddingCompactRadio" GroupName="BeautifyPadding" Content="紧凑" Tag="Compact" Style="{StaticResource BeautifySegmentRadioStyle}" Checked="OnPaddingRadioChecked" />
+              <RadioButton x:Name="PaddingBalancedRadio" GroupName="BeautifyPadding" Content="适中" Tag="Balanced" Style="{StaticResource BeautifySegmentRadioStyle}" Checked="OnPaddingRadioChecked" />
+              <RadioButton x:Name="PaddingSpaciousRadio" GroupName="BeautifyPadding" Content="宽裕" Tag="Spacious" Style="{StaticResource BeautifySegmentRadioStyle}" Checked="OnPaddingRadioChecked" />
+            </UniformGrid>
+
+            <TextBlock Text="圆角" Style="{StaticResource BeautifySectionLabelStyle}" />
+            <UniformGrid Columns="4" Margin="-2,0,-2,14">
+              <RadioButton x:Name="RadiusSharpRadio" GroupName="BeautifyRadius" Content="直角" Tag="Sharp" Style="{StaticResource BeautifySegmentRadioStyle}" Checked="OnCornerRadiusRadioChecked" />
+              <RadioButton x:Name="RadiusSubtleRadio" GroupName="BeautifyRadius" Content="微圆" Tag="Subtle" Style="{StaticResource BeautifySegmentRadioStyle}" Checked="OnCornerRadiusRadioChecked" />
+              <RadioButton x:Name="RadiusRoundedRadio" GroupName="BeautifyRadius" Content="圆角" Tag="Rounded" Style="{StaticResource BeautifySegmentRadioStyle}" Checked="OnCornerRadiusRadioChecked" />
+              <RadioButton x:Name="RadiusLargeRadio" GroupName="BeautifyRadius" Content="大圆" Tag="Large" Style="{StaticResource BeautifySegmentRadioStyle}" Checked="OnCornerRadiusRadioChecked" />
+            </UniformGrid>
+
+            <TextBlock Text="阴影" Style="{StaticResource BeautifySectionLabelStyle}" />
+            <UniformGrid Columns="3" Margin="-2,0,-2,14">
+              <RadioButton x:Name="ShadowNoneRadio" GroupName="BeautifyShadow" Content="无" Tag="None" Style="{StaticResource BeautifySegmentRadioStyle}" Checked="OnShadowRadioChecked" />
+              <RadioButton x:Name="ShadowSoftRadio" GroupName="BeautifyShadow" Content="柔和" Tag="Soft" Style="{StaticResource BeautifySegmentRadioStyle}" Checked="OnShadowRadioChecked" />
+              <RadioButton x:Name="ShadowDeepRadio" GroupName="BeautifyShadow" Content="深邃" Tag="Deep" Style="{StaticResource BeautifySegmentRadioStyle}" Checked="OnShadowRadioChecked" />
+            </UniformGrid>
+
+            <TextBlock Text="输出画幅" Style="{StaticResource BeautifySectionLabelStyle}" />
+            <UniformGrid Columns="4" Margin="-2,0,-2,16">
+              <RadioButton x:Name="RatioAutoRadio" GroupName="BeautifyRatio" Content="自适应" Tag="Auto" Style="{StaticResource BeautifySegmentRadioStyle}" Checked="OnAspectRatioRadioChecked" />
+              <RadioButton x:Name="Ratio16x9Radio" GroupName="BeautifyRatio" Content="16:9" Tag="Ratio16x9" Style="{StaticResource BeautifySegmentRadioStyle}" Checked="OnAspectRatioRadioChecked" />
+              <RadioButton x:Name="Ratio4x3Radio" GroupName="BeautifyRatio" Content="4:3" Tag="Ratio4x3" Style="{StaticResource BeautifySegmentRadioStyle}" Checked="OnAspectRatioRadioChecked" />
+              <RadioButton x:Name="Ratio1x1Radio" GroupName="BeautifyRatio" Content="1:1" Tag="Ratio1x1" Style="{StaticResource BeautifySegmentRadioStyle}" Checked="OnAspectRatioRadioChecked" />
+            </UniformGrid>
+
+            <Border Background="{StaticResource SettingsCardBgBrush}"
+                    BorderBrush="{StaticResource SettingsCardBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="7"
+                    Padding="11,9">
+              <DockPanel LastChildFill="True">
+                <CheckBox x:Name="MacDotsChromeToggle"
+                          DockPanel.Dock="Right"
+                          Focusable="False"
+                          Style="{StaticResource SettingsToggleSwitchStyle}"
+                          Checked="OnMacDotsChromeToggleChanged"
+                          Unchecked="OnMacDotsChromeToggleChanged" />
+                <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                  <TextBlock Text="三点装饰栏" Foreground="{StaticResource SettingsTextPrimaryBrush}" FontSize="12" FontWeight="Medium" />
+                  <TextBlock Text="按图顶亮度自动配明暗" Foreground="{StaticResource SettingsTextMutedBrush}" FontSize="10.5" Margin="0,2,0,0" />
+                </StackPanel>
+              </DockPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+
+        <!-- 底部固定交付操作区 -->
+        <Border Grid.Row="1"
+                BorderBrush="{StaticResource SettingsDividerBrush}"
+                BorderThickness="0,1,0,0"
+                Background="#FF12171F"
+                Padding="16,12,16,10">
+          <StackPanel>
+            <Button x:Name="CopyBeautifiedButton"
+                    Content="复制美化图 (Ctrl+C)"
+                    Height="34"
+                    Focusable="False"
+                    Style="{StaticResource SettingsPrimaryButtonStyle}"
+                    Click="OnCopyBeautifiedClick" />
+            <UniformGrid Columns="2" Margin="-3,8,-3,0">
+              <Button x:Name="EnqueueBeautifiedButton"
+                      Content="加入队列 (Space)"
+                      Margin="3,0"
+                      Padding="6,7"
+                      Focusable="False"
+                      Style="{StaticResource SettingsSecondaryButtonStyle}"
+                      Click="OnEnqueueBeautifiedClick" />
+              <Button x:Name="SaveBeautifiedButton"
+                      Content="保存 PNG (Ctrl+S)"
+                      Margin="3,0"
+                      Padding="6,7"
+                      Focusable="False"
+                      Style="{StaticResource SettingsSecondaryButtonStyle}"
+                      Click="OnSaveBeautifiedClick" />
+            </UniformGrid>
+            <Button x:Name="ResetDefaultsButton"
+                    Content="恢复默认"
+                    HorizontalAlignment="Center"
+                    Margin="0,6,0,0"
+                    Style="{StaticResource BeautifyLinkButtonStyle}"
+                    Click="OnResetDefaultsClick" />
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

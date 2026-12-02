@@ -269,7 +269,7 @@ public partial class SettingsWindow : Window
         SidebarBrandText.Text = brand;
         Title = $"{brand} 设置";
 
-        string version = string.IsNullOrWhiteSpace(snapshot.AppVersion) ? "1.5.0" : snapshot.AppVersion.Trim();
+        string version = string.IsNullOrWhiteSpace(snapshot.AppVersion) ? "1.6.0" : snapshot.AppVersion.Trim();
         VersionBadgeText.Text = version.StartsWith('v') || version.StartsWith('V') ? version : $"v{version}";
     }
 }

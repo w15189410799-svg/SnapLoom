@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using ScreenshotApp.Core.Annotations;
+using ScreenshotApp.Core.Beautify;
 using ScreenshotApp.Core.Configuration;
 using ScreenshotApp.Core.Geometry;
 using ScreenshotApp.Core.Imaging;
@@ -57,6 +58,12 @@ public sealed class PinWindowCallbacks
     public Func<PinWindow, IReadOnlyList<PinCompareMenuOption>>? GetCompareCandidates { get; init; }
 
     public Func<PinWindow, PinWindow?, bool>? RequestCompareWithPin { get; init; }
+
+    public Action<PinWindow>? RequestBeautify { get; init; }
+
+    public Func<BeautifyOptions>? GetBeautifyPreferences { get; init; }
+
+    public Action<BeautifyOptions>? UpdateBeautifyPreferences { get; init; }
 
     public Action<PinWindow>? PinActivated { get; init; }
 
@@ -171,6 +178,8 @@ public sealed partial class PinWindow : Window
     internal MenuItem CopyMenuItemControl => CopyMenuItem;
 
     internal MenuItem SaveMenuItemControl => SaveMenuItem;
+
+    internal MenuItem BeautifyMenuItemControl => BeautifyMenuItem;
 
     internal MenuItem ExtractTextMenuItemControl => ExtractTextMenuItem;
 
@@ -313,6 +322,27 @@ public sealed partial class PinWindow : Window
         ExecuteCallbackSafely(() => _callbacks.SaveImage(output, this));
     }
 
+    internal void RequestBeautify()
+    {
+        if (_isClosed || _callbacks?.RequestBeautify is null)
+        {
+            return;
+        }
+
+        if (_isRulerMode)
+        {
+            ExitRulerMode();
+        }
+
+        if (_isAnnotationEditMode)
+        {
+            ExitAnnotationEditMode(commitPending: true);
+        }
+
+        DismissComparePrompt();
+        ExecuteCallbackSafely(() => _callbacks.RequestBeautify(this));
+    }
+
     internal void CloseAllPins()
     {
         if (_callbacks?.CloseAll is not null)
@@ -346,6 +376,7 @@ public sealed partial class PinWindow : Window
     {
         CopyMenuItem.IsEnabled = _callbacks?.CopyImage is not null;
         SaveMenuItem.IsEnabled = _callbacks?.SaveImage is not null;
+        BeautifyMenuItem.IsEnabled = !_isClosed && _callbacks?.RequestBeautify is not null;
         SyncAnnotationMenuState();
         SyncRulerMenuState();
         SyncExtractTextMenuItemState();
@@ -625,6 +656,11 @@ public sealed partial class PinWindow : Window
     private void OnSaveMenuItemClick(object sender, RoutedEventArgs e)
     {
         SaveImage();
+    }
+
+    private void OnBeautifyMenuItemClick(object sender, RoutedEventArgs e)
+    {
+        RequestBeautify();
     }
 
     private void OnResetZoomMenuItemClick(object sender, RoutedEventArgs e)
@@ -980,6 +1016,11 @@ public sealed partial class PinWindow : Window
 
             case Key.D when !ctrlPressed && !altPressed && !shiftPressed:
                 RequestCompareWithOtherPin();
+                e.Handled = true;
+                break;
+
+            case Key.B when !ctrlPressed && !altPressed && !shiftPressed:
+                RequestBeautify();
                 e.Handled = true;
                 break;
 

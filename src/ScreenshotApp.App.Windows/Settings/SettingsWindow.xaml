@@ -49,7 +49,7 @@
                     CornerRadius="8"
                     Padding="7,2">
               <TextBlock x:Name="VersionBadgeText"
-                         Text="v1.5.0"
+                         Text="v1.6.0"
                          FontSize="11"
                          FontWeight="SemiBold"
                          Foreground="{StaticResource SettingsAccentBrush}" />
