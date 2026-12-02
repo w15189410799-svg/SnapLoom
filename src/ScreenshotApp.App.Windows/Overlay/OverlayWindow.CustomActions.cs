@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using System.Windows.Threading;
 using ScreenshotApp.Core.Configuration;
 
 namespace ScreenshotApp.App.Windows.Overlay;
@@ -15,6 +16,7 @@ namespace ScreenshotApp.App.Windows.Overlay;
 public sealed partial class OverlayWindow
 {
     private ContextMenu? _customActionsPopupMenu;
+    private int _customActionsMenuGeneration;
 
     internal bool IsCustomActionEntryVisible => CustomActionsExtensionHost.Visibility == Visibility.Visible;
 
@@ -63,6 +65,7 @@ public sealed partial class OverlayWindow
     private void OpenCustomActionsPopupMenu(IReadOnlyList<CustomActionConfig> actions)
     {
         CloseCustomActionsPopupMenu();
+        _customActionsMenuGeneration++;
 
         ContextMenu menu = new()
         {
@@ -113,14 +116,28 @@ public sealed partial class OverlayWindow
 
     private void OnCustomActionsPopupMenuClosed(object sender, RoutedEventArgs e)
     {
-        if (ReferenceEquals(sender, _customActionsPopupMenu))
+        if (sender is ContextMenu closedMenu && ReferenceEquals(closedMenu, _customActionsPopupMenu))
         {
-            DetachCustomActionsPopupMenu();
+            // WPF 点击 ContextMenu 子项时 Closed 先于 DispatcherPriority.Render 的 MenuItem.Click 触发，
+            // 必须延后至 Background 优先级再解绑与清空，避免在 Click 执行前销毁 Tag/事件处理器。
+            int generation = _customActionsMenuGeneration;
+            _ = Dispatcher.BeginInvoke(
+                DispatcherPriority.Background,
+                new Action(() =>
+                {
+                    if (ReferenceEquals(_customActionsPopupMenu, closedMenu) &&
+                        !closedMenu.IsOpen &&
+                        _customActionsMenuGeneration == generation)
+                    {
+                        DetachCustomActionsPopupMenu();
+                    }
+                }));
         }
     }
 
     private void CloseCustomActionsPopupMenu()
     {
+        _customActionsMenuGeneration++;
         if (_customActionsPopupMenu is null)
         {
             return;

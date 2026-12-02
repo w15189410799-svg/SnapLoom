@@ -105,6 +105,88 @@ public sealed class CustomActionZeroNoiseEntriesTests
     }
 
     [Fact]
+    public void OverlayToolbar_MultiActionPopupMenu_ClosedBeforeRenderClickStillExecutesSelectedActionAndCleansUpOnBackground()
+    {
+        RunOnStaThread(dispatcher =>
+        {
+            FakeMonitorService monitors = new(Primary150);
+            SimpleCaptureService capture = new();
+            EmptyWindowDetector detector = new();
+
+            CustomActionConfig action1 = new()
+            {
+                Id = "multi-1",
+                Name = "动作一",
+                Enabled = true,
+                Executable = "tool1.exe",
+                Arguments = ["{file}"],
+                TargetScope = CustomActionTargetScope.Single
+            };
+            CustomActionConfig action2 = new()
+            {
+                Id = "multi-2",
+                Name = "动作二",
+                Enabled = true,
+                Executable = "tool2.exe",
+                Arguments = ["{file}"],
+                TargetScope = CustomActionTargetScope.Both
+            };
+
+            List<SelectionCompletedInfo> completed = [];
+            using OverlayCoordinator coordinator = new(
+                monitors,
+                capture,
+                detector,
+                new OverlayLifecycleOptions(),
+                dispatcher);
+            coordinator.SingleCustomActionsProvider = () => [action1, action2];
+            coordinator.SelectionCompleted += completed.Add;
+
+            Assert.True(coordinator.StartCaptureSession());
+            coordinator.HandleLeftButtonDown(100, 100);
+            coordinator.HandlePointerMove(420, 340);
+            coordinator.HandleLeftButtonUp(420, 340);
+
+            OverlayWindow overlay = Assert.Single(coordinator.OverlayWindows);
+            Assert.True(overlay.IsCustomActionEntryVisible);
+            Assert.Equal("自定义动作 (2)", overlay.CustomActionsButtonControl.ToolTip as string);
+
+            // 1. 打开多动作弹出菜单后直接关闭且不点击 -> Background 清理释放引用与菜单项
+            overlay.CustomActionsButtonControl.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, overlay.CustomActionsButtonControl));
+            ContextMenu dismissMenu = Assert.IsType<ContextMenu>(overlay.CustomActionsPopupMenuForTesting);
+            Assert.Equal(2, dismissMenu.Items.Count);
+            dismissMenu.IsOpen = false;
+            dismissMenu.RaiseEvent(new RoutedEventArgs(ContextMenu.ClosedEvent, dismissMenu));
+            DrainDispatcher(dispatcher, DispatcherPriority.Background);
+            Assert.Null(overlay.CustomActionsPopupMenuForTesting);
+            Assert.Empty(dismissMenu.Items);
+
+            // 2. 再次打开菜单，模拟 WPF 真实点击顺序：Closed 同步先触发，随后 DispatcherPriority.Render 派发 MenuItem.Click
+            overlay.CustomActionsButtonControl.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, overlay.CustomActionsButtonControl));
+            ContextMenu activeMenu = Assert.IsType<ContextMenu>(overlay.CustomActionsPopupMenuForTesting);
+            MenuItem secondItem = Assert.IsType<MenuItem>(activeMenu.Items[1]);
+            Assert.Same(action2, secondItem.Tag);
+
+            activeMenu.IsOpen = false;
+            activeMenu.RaiseEvent(new RoutedEventArgs(ContextMenu.ClosedEvent, activeMenu));
+
+            // 此时 Background 清理尚未运行，Render 优先级的 Click 必须仍可读取到 Tag 并执行动作二
+            _ = dispatcher.BeginInvoke(
+                DispatcherPriority.Render,
+                new Action(() => secondItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, secondItem))));
+
+            DrainDispatcher(dispatcher, DispatcherPriority.Background);
+
+            Assert.False(coordinator.IsSessionActive);
+            Assert.Equal(0, GdiResourceTracker.LiveDIBs);
+            Assert.Null(overlay.CustomActionsPopupMenuForTesting);
+            SelectionCompletedInfo info = Assert.Single(completed);
+            Assert.Equal(SelectionOutcomeKind.RunCustomAction, info.Outcome);
+            Assert.Same(action2, info.CustomAction);
+        });
+    }
+
+    [Fact]
     public void QueueDockWindow_HidesCustomActionsRowWhenNoQueueActionMatchesAndShowsNonFocusableButtonsWhenEnabled()
     {
         RunOnStaThread(dispatcher =>
@@ -276,6 +358,13 @@ public sealed class CustomActionZeroNoiseEntriesTests
         {
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(captured).Throw();
         }
+    }
+
+    private static void DrainDispatcher(Dispatcher dispatcher, DispatcherPriority priority)
+    {
+        DispatcherFrame frame = new();
+        _ = dispatcher.BeginInvoke(priority, new Action(() => frame.Continue = false));
+        Dispatcher.PushFrame(frame);
     }
 
     private static CapturedImage CreateSolidImage(int width, int height, byte r, byte g, byte b)

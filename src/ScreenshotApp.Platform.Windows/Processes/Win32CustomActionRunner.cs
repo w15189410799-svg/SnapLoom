@@ -31,6 +31,7 @@ public sealed class Win32CustomActionRunner : ICustomActionRunner
     private readonly object _activeJobsLock = new();
     private readonly HashSet<ChildProcessJobObject> _activeJobs = [];
     private readonly CancellationTokenSource _disposeCts = new();
+    private int _disposeCtsRefCount = 1;
     private int _disposed;
 
     public Win32CustomActionRunner(
@@ -73,6 +74,15 @@ public sealed class Win32CustomActionRunner : ICustomActionRunner
             };
         }
 
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return new CustomActionExecutionResult
+            {
+                Status = CustomActionExecutionStatus.Cancelled,
+                ErrorMessage = "动作已取消。"
+            };
+        }
+
         if (string.IsNullOrWhiteSpace(request.Executable))
         {
             return new CustomActionExecutionResult
@@ -82,12 +92,23 @@ public sealed class Win32CustomActionRunner : ICustomActionRunner
             };
         }
 
-        if (!await _concurrencyGate.WaitAsync(0, cancellationToken).ConfigureAwait(false))
+        if (!await _concurrencyGate.WaitAsync(0, CancellationToken.None).ConfigureAwait(false))
         {
             return new CustomActionExecutionResult
             {
                 Status = CustomActionExecutionStatus.ConcurrencyLimitReached,
                 ErrorMessage = "当前并发执行的自定义动作已达上限，请等待现有任务完成后再试。"
+            };
+        }
+
+        bool acquiredDisposeCtsRef = TryAcquireDisposeCtsRef();
+        if (!acquiredDisposeCtsRef)
+        {
+            TryReleaseConcurrencyGate();
+            return new CustomActionExecutionResult
+            {
+                Status = CustomActionExecutionStatus.Cancelled,
+                ErrorMessage = "自定义动作执行器已关闭。"
             };
         }
 
@@ -155,6 +176,17 @@ public sealed class Win32CustomActionRunner : ICustomActionRunner
             try
             {
                 jobObject.AssignProcess(process);
+            }
+            catch (ObjectDisposedException) when (Volatile.Read(ref _disposed) != 0)
+            {
+                TerminateProcessTree(jobObject, process);
+                stopwatch.Stop();
+                return new CustomActionExecutionResult
+                {
+                    Status = CustomActionExecutionStatus.Cancelled,
+                    Elapsed = stopwatch.Elapsed,
+                    ErrorMessage = "自定义动作执行器已关闭。"
+                };
             }
             catch (Win32Exception) when (process.HasExited)
             {
@@ -276,6 +308,26 @@ public sealed class Win32CustomActionRunner : ICustomActionRunner
                 Elapsed = stopwatch.Elapsed
             };
         }
+        catch (ObjectDisposedException) when (Volatile.Read(ref _disposed) != 0)
+        {
+            stopwatch.Stop();
+            return new CustomActionExecutionResult
+            {
+                Status = CustomActionExecutionStatus.Cancelled,
+                Elapsed = stopwatch.Elapsed,
+                ErrorMessage = "自定义动作执行器已关闭。"
+            };
+        }
+        catch (OperationCanceledException)
+        {
+            stopwatch.Stop();
+            return new CustomActionExecutionResult
+            {
+                Status = CustomActionExecutionStatus.Cancelled,
+                Elapsed = stopwatch.Elapsed,
+                ErrorMessage = "动作已取消。"
+            };
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or Win32Exception)
         {
             stopwatch.Stop();
@@ -302,15 +354,8 @@ public sealed class Win32CustomActionRunner : ICustomActionRunner
             }
 
             CleanupTempFilesQuietly(createdTempFiles);
-
-            try
-            {
-                _concurrencyGate.Release();
-            }
-            catch (ObjectDisposedException)
-            {
-                // Ignore if runner disposed concurrently.
-            }
+            ReleaseDisposeCtsRef();
+            TryReleaseConcurrencyGate();
         }
     }
 
@@ -343,7 +388,44 @@ public sealed class Win32CustomActionRunner : ICustomActionRunner
             snapshot[i].Dispose();
         }
 
-        _disposeCts.Dispose();
+        ReleaseDisposeCtsRef();
+    }
+
+    private bool TryAcquireDisposeCtsRef()
+    {
+        while (true)
+        {
+            int current = Volatile.Read(ref _disposeCtsRefCount);
+            if (current <= 0 || Volatile.Read(ref _disposed) != 0)
+            {
+                return false;
+            }
+
+            if (Interlocked.CompareExchange(ref _disposeCtsRefCount, current + 1, current) == current)
+            {
+                return true;
+            }
+        }
+    }
+
+    private void ReleaseDisposeCtsRef()
+    {
+        if (Interlocked.Decrement(ref _disposeCtsRefCount) == 0)
+        {
+            _disposeCts.Dispose();
+        }
+    }
+
+    private void TryReleaseConcurrencyGate()
+    {
+        try
+        {
+            _concurrencyGate.Release();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Ignore if runner disposed concurrently.
+        }
     }
 
     private bool TryRegisterActiveJob(ChildProcessJobObject job)

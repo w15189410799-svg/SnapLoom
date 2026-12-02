@@ -131,7 +131,7 @@ public static class CustomActionValidator
                 {
                     errors.Add(new CustomActionValidationError(
                         CustomActionValidationErrorCode.BatBadButUnsafePlaceholder,
-                        $"安全拦截（CVE-2024-24576）：目标为批处理或 cmd.exe 时，禁止在命令行参数中直接使用 {CustomActionPlaceholders.Window} 或 {CustomActionPlaceholders.Ocr}。请改用自动注入的环境变量 SNAPLOOM_WINDOW / SNAPLOOM_OCR_FILE / SNAPLOOM_META_FILE，或传递 {CustomActionPlaceholders.MetaFile} 路径。",
+                        $"安全拦截（CVE-2024-24576）：目标为批处理或 cmd.exe 时，禁止在命令行参数中直接使用 {CustomActionPlaceholders.Window} 或 {CustomActionPlaceholders.Ocr}。获取窗口标题请直接读取自动注入的环境变量 SNAPLOOM_WINDOW；需要 OCR 文本时请在参数中传递 {CustomActionPlaceholders.OcrFile} 或 {CustomActionPlaceholders.MetaFile}（启用后同时会注入 SNAPLOOM_OCR_FILE / SNAPLOOM_META_FILE 环境变量）。",
                         i));
                 }
 

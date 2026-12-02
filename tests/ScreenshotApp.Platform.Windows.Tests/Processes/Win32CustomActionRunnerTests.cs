@@ -261,6 +261,82 @@ public sealed class Win32CustomActionRunnerTests
     }
 
     [Fact]
+    public async Task RunAsync_PreCancelledToken_ReturnsCancelledWithoutThrowing()
+    {
+        using Win32CustomActionRunner runner = new();
+        using CancellationTokenSource cts = new();
+        cts.Cancel();
+
+        CustomActionExecutionResult result = await runner.RunAsync(
+            new CustomActionExecutionRequest
+            {
+                Executable = PowerShellExe,
+                Arguments = ["-NoProfile", "-Command", "Write-Output 'SHOULD_NOT_RUN'"],
+                Timeout = TimeSpan.FromSeconds(5)
+            },
+            cts.Token);
+
+        Assert.Equal(CustomActionExecutionStatus.Cancelled, result.Status);
+    }
+
+    [Fact]
+    public async Task RunAsync_ConcurrentDisposeDuringExecutionOrStartup_ReturnsCancelledAndNeverStartFailed()
+    {
+        string tempDir = CreateTempDirectory();
+        try
+        {
+            string scriptPath = Path.Combine(tempDir, "sleep_ready.ps1");
+            string readyFile = Path.Combine(tempDir, "ready.flag");
+            File.WriteAllText(
+                scriptPath,
+                """
+                param([string]$readyFile)
+                [System.IO.File]::WriteAllText($readyFile, '1')
+                Start-Sleep -Seconds 30
+                """,
+                Utf8NoBom);
+
+            // 场景 1：进程进入运行态后并发调用 Dispose() -> 强杀并返回 Cancelled
+            Win32CustomActionRunner activeRunner = new();
+            Task<CustomActionExecutionResult> runningTask = activeRunner.RunAsync(new CustomActionExecutionRequest
+            {
+                Executable = PowerShellExe,
+                Arguments = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", scriptPath, readyFile],
+                Timeout = TimeSpan.FromSeconds(20)
+            });
+
+            await WaitForFileAsync(readyFile, TimeSpan.FromSeconds(8));
+            activeRunner.Dispose();
+
+            CustomActionExecutionResult activeResult = await runningTask;
+            Assert.Equal(CustomActionExecutionStatus.Cancelled, activeResult.Status);
+
+            // 场景 2：启动阶段与 Dispose() 贴身竞争 -> 绝不因 ObjectDisposedException 误报为 StartFailed
+            for (int attempt = 0; attempt < 6; attempt++)
+            {
+                Win32CustomActionRunner raceRunner = new();
+                Task<CustomActionExecutionResult> raceTask = Task.Run(() => raceRunner.RunAsync(new CustomActionExecutionRequest
+                {
+                    Executable = PowerShellExe,
+                    Arguments = ["-NoProfile", "-NonInteractive", "-Command", "Start-Sleep -Seconds 10"],
+                    Timeout = TimeSpan.FromSeconds(15)
+                }));
+
+                await Task.Delay(attempt * 15);
+                raceRunner.Dispose();
+
+                CustomActionExecutionResult raceResult = await raceTask;
+                Assert.NotEqual(CustomActionExecutionStatus.StartFailed, raceResult.Status);
+                Assert.Equal(CustomActionExecutionStatus.Cancelled, raceResult.Status);
+            }
+        }
+        finally
+        {
+            TryDeleteDirectory(tempDir);
+        }
+    }
+
+    [Fact]
     public void Win32WindowHelper_TryGetWindowTitle_HandlesZeroHandleSafely()
     {
         Assert.False(Win32WindowHelper.TryGetWindowTitle(nint.Zero, out string title));

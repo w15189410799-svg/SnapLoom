@@ -173,8 +173,10 @@ public sealed class CustomActionValidatorAndBuilderTests
         Assert.False(result.IsValid);
         CustomActionValidationError err = Assert.Single(result.Errors, e => e.Code == CustomActionValidationErrorCode.BatBadButUnsafePlaceholder);
         Assert.Contains("SNAPLOOM_WINDOW", err.Message, StringComparison.Ordinal);
-        Assert.Contains("SNAPLOOM_META_FILE", err.Message, StringComparison.Ordinal);
+        Assert.Contains("{ocr_file}", err.Message, StringComparison.Ordinal);
         Assert.Contains("{meta_file}", err.Message, StringComparison.Ordinal);
+        Assert.Contains("SNAPLOOM_OCR_FILE", err.Message, StringComparison.Ordinal);
+        Assert.Contains("SNAPLOOM_META_FILE", err.Message, StringComparison.Ordinal);
     }
 
     [Fact]
