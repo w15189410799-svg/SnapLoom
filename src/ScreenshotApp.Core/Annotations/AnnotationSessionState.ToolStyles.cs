@@ -15,6 +15,8 @@ public sealed partial class AnnotationSessionState
     private AnnotationSizePreset _mosaicSizePreset = AnnotationToolStyle.GetDefaultSizePreset(AnnotationToolGroup.Mosaic);
     private AnnotationToolStyle _textStyle = AnnotationToolStyle.GetDefault(AnnotationToolGroup.Text);
     private AnnotationSizePreset _eraserSizePreset = AnnotationToolStyle.GetDefaultSizePreset(AnnotationToolGroup.Eraser);
+    private AnnotationToolStyle _stepCounterStyle = AnnotationToolStyle.GetDefault(AnnotationToolGroup.StepCounter);
+    private AnnotationSizePreset _spotlightSizePreset = AnnotationToolStyle.GetDefaultSizePreset(AnnotationToolGroup.Spotlight);
 
     // 无工具态（AnnotationTool.None）与选择工具态回退读值及旧版顶层配置兼容槽位。
     private AnnotationColor _fallbackColor = AnnotationColor.Red;
@@ -27,6 +29,7 @@ public sealed partial class AnnotationSessionState
         AnnotationToolGroup.Pen => _penStyle.Color,
         AnnotationToolGroup.Highlighter => _highlighterStyle.Color,
         AnnotationToolGroup.Text => _textStyle.Color,
+        AnnotationToolGroup.StepCounter => _stepCounterStyle.Color,
         _ => _fallbackColor
     };
 
@@ -39,6 +42,8 @@ public sealed partial class AnnotationSessionState
         AnnotationToolGroup.Mosaic => _mosaicSizePreset,
         AnnotationToolGroup.Text => _textStyle.SizePreset,
         AnnotationToolGroup.Eraser => _eraserSizePreset,
+        AnnotationToolGroup.StepCounter => _stepCounterStyle.SizePreset,
+        AnnotationToolGroup.Spotlight => _spotlightSizePreset,
         _ => _fallbackSizePreset
     };
 
@@ -55,6 +60,7 @@ public sealed partial class AnnotationSessionState
             AnnotationToolGroup.Pen => _penStyle.Color,
             AnnotationToolGroup.Highlighter => _highlighterStyle.Color,
             AnnotationToolGroup.Text => _textStyle.Color,
+            AnnotationToolGroup.StepCounter => _stepCounterStyle.Color,
             _ => AnnotationToolStyle.GetDefaultColor(group)
         };
     }
@@ -70,6 +76,8 @@ public sealed partial class AnnotationSessionState
             AnnotationToolGroup.Mosaic => _mosaicSizePreset,
             AnnotationToolGroup.Text => _textStyle.SizePreset,
             AnnotationToolGroup.Eraser => _eraserSizePreset,
+            AnnotationToolGroup.StepCounter => _stepCounterStyle.SizePreset,
+            AnnotationToolGroup.Spotlight => _spotlightSizePreset,
             _ => AnnotationToolStyle.GetDefaultSizePreset(group)
         };
     }
@@ -89,7 +97,9 @@ public sealed partial class AnnotationSessionState
             Highlighter = _highlighterStyle,
             MosaicSizePreset = _mosaicSizePreset,
             Text = _textStyle,
-            EraserSizePreset = _eraserSizePreset
+            EraserSizePreset = _eraserSizePreset,
+            StepCounter = _stepCounterStyle,
+            SpotlightSizePreset = _spotlightSizePreset
         };
     }
 
@@ -140,6 +150,15 @@ public sealed partial class AnnotationSessionState
                 }
 
                 _textStyle = _textStyle with { Color = color };
+                return true;
+
+            case AnnotationToolGroup.StepCounter:
+                if (_stepCounterStyle.Color == color)
+                {
+                    return false;
+                }
+
+                _stepCounterStyle = _stepCounterStyle with { Color = color };
                 return true;
 
             default:
@@ -219,6 +238,24 @@ public sealed partial class AnnotationSessionState
                 _eraserSizePreset = preset;
                 return true;
 
+            case AnnotationToolGroup.StepCounter:
+                if (_stepCounterStyle.SizePreset == preset)
+                {
+                    return false;
+                }
+
+                _stepCounterStyle = _stepCounterStyle with { SizePreset = preset };
+                return true;
+
+            case AnnotationToolGroup.Spotlight:
+                if (_spotlightSizePreset == preset)
+                {
+                    return false;
+                }
+
+                _spotlightSizePreset = preset;
+                return true;
+
             default:
                 return false;
         }
@@ -250,6 +287,8 @@ public sealed partial class AnnotationSessionState
         _mosaicSizePreset = SanitizeSizePreset(AnnotationToolGroup.Mosaic, styles.MosaicSizePreset);
         _textStyle = SanitizeToolStyle(AnnotationToolGroup.Text, styles.Text);
         _eraserSizePreset = SanitizeSizePreset(AnnotationToolGroup.Eraser, styles.EraserSizePreset);
+        _stepCounterStyle = SanitizeToolStyle(AnnotationToolGroup.StepCounter, styles.StepCounter);
+        _spotlightSizePreset = SanitizeSizePreset(AnnotationToolGroup.Spotlight, styles.SpotlightSizePreset);
 
         _fallbackColor = fallbackColor ?? _shapeStyle.Color;
         _fallbackSizePreset = fallbackSizePreset is { } fbSize && Enum.IsDefined(fbSize)

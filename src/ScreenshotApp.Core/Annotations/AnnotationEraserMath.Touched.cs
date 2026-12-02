@@ -20,7 +20,7 @@ public static partial class AnnotationEraserMath
         }
 
         AnnotationItem candidate = committedItems[candidateIndex];
-        if (!AnnotationEditMath.SupportsActiveEdit(candidate))
+        if (!AnnotationEditMath.SupportsActiveEdit(candidate) || candidate is SpotlightAnnotation)
         {
             return false;
         }
@@ -60,6 +60,7 @@ public static partial class AnnotationEraserMath
             ShapeAnnotation shape => IsShapeTouchedByEraser(shape, eraser),
             PolylineAnnotation polyline => IsPolylineTouchedByEraser(polyline, eraser),
             TextAnnotation text => IsTextTouchedByEraser(text, eraser),
+            StepAnnotation step => IsStepTouchedByEraser(step, eraser),
             _ => false
         };
     }

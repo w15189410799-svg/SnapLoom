@@ -16,7 +16,9 @@ public readonly record struct AnnotationToolStyle(
             or AnnotationToolGroup.Highlighter
             or AnnotationToolGroup.Mosaic
             or AnnotationToolGroup.Text
-            or AnnotationToolGroup.Eraser;
+            or AnnotationToolGroup.Eraser
+            or AnnotationToolGroup.StepCounter
+            or AnnotationToolGroup.Spotlight;
     }
 
     public static bool SupportsColor(AnnotationToolGroup group)
@@ -25,7 +27,8 @@ public readonly record struct AnnotationToolStyle(
             or AnnotationToolGroup.Line
             or AnnotationToolGroup.Pen
             or AnnotationToolGroup.Highlighter
-            or AnnotationToolGroup.Text;
+            or AnnotationToolGroup.Text
+            or AnnotationToolGroup.StepCounter;
     }
 
     public static bool SupportsSizePreset(AnnotationToolGroup group)
@@ -76,6 +79,10 @@ public sealed record AnnotationToolStyleSet
 
     public AnnotationSizePreset EraserSizePreset { get; init; } = AnnotationToolStyle.GetDefaultSizePreset(AnnotationToolGroup.Eraser);
 
+    public AnnotationToolStyle StepCounter { get; init; } = AnnotationToolStyle.GetDefault(AnnotationToolGroup.StepCounter);
+
+    public AnnotationSizePreset SpotlightSizePreset { get; init; } = AnnotationToolStyle.GetDefaultSizePreset(AnnotationToolGroup.Spotlight);
+
     public AnnotationColor GetColor(AnnotationToolGroup group)
     {
         return group switch
@@ -85,6 +92,7 @@ public sealed record AnnotationToolStyleSet
             AnnotationToolGroup.Pen => Pen.Color,
             AnnotationToolGroup.Highlighter => Highlighter.Color,
             AnnotationToolGroup.Text => Text.Color,
+            AnnotationToolGroup.StepCounter => StepCounter.Color,
             _ => AnnotationToolStyle.GetDefaultColor(group)
         };
     }
@@ -100,6 +108,8 @@ public sealed record AnnotationToolStyleSet
             AnnotationToolGroup.Mosaic => MosaicSizePreset,
             AnnotationToolGroup.Text => Text.SizePreset,
             AnnotationToolGroup.Eraser => EraserSizePreset,
+            AnnotationToolGroup.StepCounter => StepCounter.SizePreset,
+            AnnotationToolGroup.Spotlight => SpotlightSizePreset,
             _ => AnnotationToolStyle.GetDefaultSizePreset(group)
         };
     }

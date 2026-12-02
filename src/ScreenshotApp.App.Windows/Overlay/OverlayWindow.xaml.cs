@@ -97,6 +97,8 @@ public sealed partial class OverlayWindow : Window
         MosaicToolButton,
         TextToolButton,
         EraserToolButton,
+        StepCounterToolButton,
+        SpotlightToolButton,
         UndoButton,
         RedoButton,
         SmartRedactButton,
@@ -117,7 +119,9 @@ public sealed partial class OverlayWindow : Window
         HighlighterToolButton,
         MosaicToolButton,
         TextToolButton,
-        EraserToolButton
+        EraserToolButton,
+        StepCounterToolButton,
+        SpotlightToolButton
     ];
 
     internal IReadOnlyList<Button> SizePresetButtons =>
@@ -951,6 +955,16 @@ public sealed partial class OverlayWindow : Window
 
             case Key.D7 when !ctrlPressed && !altPressed:
                 _coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Eraser);
+                e.Handled = true;
+                break;
+
+            case Key.D8 when !ctrlPressed && !altPressed:
+                _coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.StepCounter);
+                e.Handled = true;
+                break;
+
+            case Key.D9 when !ctrlPressed && !altPressed:
+                _coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Spotlight);
                 e.Handled = true;
                 break;
 

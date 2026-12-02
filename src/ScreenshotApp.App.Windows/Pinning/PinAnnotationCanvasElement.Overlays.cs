@@ -66,6 +66,33 @@ public sealed partial class PinAnnotationCanvasElement
                     logicalBounds.Height + 4.0);
                 DrawDashedBoundsRect(dc, padded);
                 break;
+
+            case StepAnnotation step:
+                Point stepCenter = ToCanvasPoint(step.Center.X, step.Center.Y);
+                double haloPx = Math.Max(1.0, step.Radius) + AnnotationExplainerMath.StepBadgeBorderWidthPixels + 3.0;
+                Pen haloUnderlay = new(ActiveDashUnderlayBrush, 1.5);
+                haloUnderlay.Freeze();
+                Pen haloDash = new(ActiveDashForegroundBrush, 1.1) { DashStyle = ActiveFrameDashStyle };
+                haloDash.Freeze();
+                dc.DrawEllipse(null, haloUnderlay, stepCenter, haloPx * _displayScaleX, haloPx * _displayScaleY);
+                dc.DrawEllipse(null, haloDash, stepCenter, haloPx * _displayScaleX, haloPx * _displayScaleY);
+
+                if (AnnotationExplainerMath.HasVisibleTail(step) && step.TailTip is { } tip)
+                {
+                    DrawCircularHandle(dc, tip, radiusLogical: 4.5);
+                }
+
+                break;
+
+            case SpotlightAnnotation spotlight when !spotlight.Bounds.IsEmpty:
+                DrawDashedBoundsRect(dc, ToCanvasRect(spotlight.Bounds));
+                (AnnotationEditHandle Handle, PixelPoint Position)[] spotHandles = AnnotationEditMath.GetShapeHandlePoints(spotlight.Bounds);
+                for (int i = 0; i < spotHandles.Length; i++)
+                {
+                    DrawCircularHandle(dc, spotHandles[i].Position, radiusLogical: 4.0);
+                }
+
+                break;
         }
     }
 

@@ -44,7 +44,8 @@ public sealed partial class AnnotationSessionState
                     dpiScale);
                 if (activeHit.Handle != AnnotationEditHandle.None &&
                     activeHit.Handle != AnnotationEditHandle.Body &&
-                    !AnnotationEraserMath.IsPointCoveredByAnyEraserAbove(_committedItems, activeIndex, physicalX, physicalY))
+                    (activeItem is SpotlightAnnotation ||
+                     !AnnotationEraserMath.IsPointCoveredByAnyEraserAbove(_committedItems, activeIndex, physicalX, physicalY)))
                 {
                     return new AnnotationSelectionHit(activeIndex, activeHit.Handle, activeHit.VertexIndex);
                 }
@@ -56,6 +57,10 @@ public sealed partial class AnnotationSessionState
             return AnnotationSelectionHit.None;
         }
 
+        // 命中仲裁优先级：前景可见矢量标注优先于聚光灯亮区（避免画了聚光灯后选不中亮区内的箭头/文字/序号）。
+        int firstHitSpotlightIndex = -1;
+        bool foregroundBlockedByEraser = false;
+
         for (int i = _committedItems.Count - 1; i >= 0; i--)
         {
             AnnotationItem candidate = _committedItems[i];
@@ -63,13 +68,25 @@ public sealed partial class AnnotationSessionState
             {
                 if (AnnotationEraserMath.IsPointCoveredByEraser(candidate, physicalX, physicalY))
                 {
-                    return AnnotationSelectionHit.None;
+                    foregroundBlockedByEraser = true;
                 }
 
                 continue;
             }
 
-            if (!AnnotationEditMath.SupportsActiveEdit(candidate) ||
+            if (candidate is SpotlightAnnotation)
+            {
+                if (firstHitSpotlightIndex < 0 &&
+                    AnnotationEditMath.HitTestBody(candidate, physicalX, physicalY, dpiScale))
+                {
+                    firstHitSpotlightIndex = i;
+                }
+
+                continue;
+            }
+
+            if (foregroundBlockedByEraser ||
+                !AnnotationEditMath.SupportsActiveEdit(candidate) ||
                 AnnotationEraserMath.IsEditableItemTouchedByAnyEraserAbove(_committedItems, i))
             {
                 continue;
@@ -81,7 +98,9 @@ public sealed partial class AnnotationSessionState
             }
         }
 
-        return AnnotationSelectionHit.None;
+        return firstHitSpotlightIndex >= 0
+            ? new AnnotationSelectionHit(firstHitSpotlightIndex, AnnotationEditHandle.Body, -1)
+            : AnnotationSelectionHit.None;
     }
 
     /// <summary>

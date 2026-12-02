@@ -27,6 +27,8 @@ public static partial class AnnotationEraserMath
             ShapeAnnotation shape => IsShapeFullyErased(shape, erasersAbove),
             PolylineAnnotation polyline => IsPolylineFullyErased(polyline, erasersAbove),
             TextAnnotation text => IsTextFullyErased(text, erasersAbove),
+            StepAnnotation step => IsStepFullyErased(step, erasersAbove),
+            SpotlightAnnotation => false,
             _ => false
         };
     }

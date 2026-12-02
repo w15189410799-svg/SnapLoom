@@ -56,6 +56,8 @@ public static partial class AnnotationEraserMath
         ArgumentNullException.ThrowIfNull(committedItems);
 
         float bodyTol = AnnotationEditMath.GetBodyHitTolerance(dpiScale);
+        int firstHitSpotlightIndex = -1;
+        bool foregroundBlockedByEraser = false;
 
         for (int i = committedItems.Count - 1; i >= 0; i--)
         {
@@ -64,15 +66,31 @@ public static partial class AnnotationEraserMath
             {
                 if (IsPointCoveredByEraser(candidate, physicalX, physicalY))
                 {
-                    return -1;
+                    foregroundBlockedByEraser = true;
                 }
 
                 continue;
             }
 
+            if (candidate is SpotlightAnnotation)
+            {
+                if (firstHitSpotlightIndex < 0 &&
+                    AnnotationEditMath.HitTestBody(candidate, physicalX, physicalY, dpiScale))
+                {
+                    firstHitSpotlightIndex = i;
+                }
+
+                continue;
+            }
+
+            if (foregroundBlockedByEraser)
+            {
+                continue;
+            }
+
             bool hit = candidate switch
             {
-                ShapeAnnotation or PolylineAnnotation or TextAnnotation =>
+                ShapeAnnotation or PolylineAnnotation or TextAnnotation or StepAnnotation =>
                     AnnotationEditMath.HitTestBody(candidate, physicalX, physicalY, dpiScale),
                 PenAnnotation pen =>
                     HitTestStrokePoints(pen.Points, MathF.Max(bodyTol, (pen.StrokeWidth * 0.5f) + 3f), physicalX, physicalY),
@@ -91,7 +109,7 @@ public static partial class AnnotationEraserMath
             }
         }
 
-        return -1;
+        return firstHitSpotlightIndex;
     }
 
     public static PixelRect GetAnnotationBoundingBox(AnnotationItem item)
@@ -104,6 +122,8 @@ public static partial class AnnotationEraserMath
             ArrowAnnotation arrow => ComputePointsBounds(arrow.Points, Math.Max(20, (int)MathF.Ceiling(arrow.StrokeWidth * 4.5f))),
             PolylineAnnotation line => ComputePointsBounds(line.Points, (int)MathF.Ceiling(line.StrokeWidth * 0.5f) + 2),
             TextAnnotation text => AnnotationTextMetrics.MeasureTextBounds(text),
+            StepAnnotation step => AnnotationExplainerMath.ComputeStepAnnotationBounds(step),
+            SpotlightAnnotation spotlight => spotlight.Bounds,
             PenAnnotation pen => ComputePointsBounds(pen.Points, (int)MathF.Ceiling(pen.StrokeWidth * 0.5f) + 2),
             HighlighterAnnotation hl => ComputePointsBounds(hl.Points, (int)MathF.Ceiling(hl.StrokeWidth * 0.5f) + 2),
             HighlighterRectAnnotation hlRect => hlRect.Bounds,

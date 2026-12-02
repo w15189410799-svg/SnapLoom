@@ -40,6 +40,31 @@ public sealed partial class OverlayWindow
 
     internal Button EraserObjectSubModeButton => EraserObjectModeButton;
 
+    internal bool IsStepCounterSubModeHostVisible => StepCounterSubModeHost.Visibility == Visibility.Visible;
+
+    internal bool IsSpotlightSubModeHostVisible => SpotlightSubModeHost.Visibility == Visibility.Visible;
+
+    internal bool IsSpotlightDimHostVisible => SpotlightDimHost.Visibility == Visibility.Visible;
+
+    internal string StepNumberDisplayText => StepNumberValueText.Text;
+
+    internal Button StepDecrementButtonControl => StepDecrementButton;
+
+    internal Button StepIncrementButtonControl => StepIncrementButton;
+
+    internal Button StepResetButtonControl => StepResetButton;
+
+    internal Button SpotlightRectButtonControl => SpotlightRectButton;
+
+    internal Button SpotlightRoundedRectButtonControl => SpotlightRoundedRectButton;
+
+    internal IReadOnlyList<Button> SpotlightDimButtons =>
+    [
+        SpotlightDimLightButton,
+        SpotlightDimMediumButton,
+        SpotlightDimDarkButton
+    ];
+
     private void SyncAnnotationToolbarState(AnnotationSessionState annotations)
     {
         Style normalStyle = (Style)FindResource("ToolbarActionButtonStyle");
@@ -57,6 +82,8 @@ public sealed partial class OverlayWindow
         MosaicToolButton.Style = activeGroup == AnnotationToolGroup.Mosaic ? activeStyle : normalStyle;
         TextToolButton.Style = activeGroup == AnnotationToolGroup.Text ? activeStyle : normalStyle;
         EraserToolButton.Style = activeGroup == AnnotationToolGroup.Eraser ? activeStyle : normalStyle;
+        StepCounterToolButton.Style = activeGroup == AnnotationToolGroup.StepCounter ? activeStyle : normalStyle;
+        SpotlightToolButton.Style = activeGroup == AnnotationToolGroup.Spotlight ? activeStyle : normalStyle;
 
         SyncDynamicGroupIconsAndTooltips(annotations, strokeIconStyle, fillIconStyle);
 
@@ -97,17 +124,23 @@ public sealed partial class OverlayWindow
         bool hasSubModeHost = SyncSecondarySubModeHost(annotations, normalStyle, activeStyle);
 
         bool showSizePresets = ShouldShowSizePresets(annotations);
+        bool showSpotlightDim = annotations.ActiveTool == AnnotationTool.Spotlight;
         SizePresetHost.Visibility = showSizePresets ? Visibility.Visible : Visibility.Collapsed;
+        SpotlightDimHost.Visibility = showSpotlightDim ? Visibility.Visible : Visibility.Collapsed;
         if (showSizePresets)
         {
             (string smallTip, string mediumTip, string largeTip) = GetSizePresetTooltips(annotations.ActiveTool);
             SyncSizePresetButtons(annotations.SizePreset, smallTip, mediumTip, largeTip, normalStyle, activeStyle);
         }
+        else if (showSpotlightDim)
+        {
+            SyncSpotlightDimButtons(annotations.SizePreset, normalStyle, activeStyle);
+        }
 
         bool showColors = AnnotationToolStyle.SupportsColor(activeGroup);
         ColorPaletteHost.Visibility = showColors ? Visibility.Visible : Visibility.Collapsed;
-        ColorPaletteDivider.Visibility = showSizePresets && showColors ? Visibility.Visible : Visibility.Collapsed;
-        SubModeDivider.Visibility = hasSubModeHost && (showSizePresets || showColors) ? Visibility.Visible : Visibility.Collapsed;
+        ColorPaletteDivider.Visibility = (showSizePresets || showSpotlightDim) && showColors ? Visibility.Visible : Visibility.Collapsed;
+        SubModeDivider.Visibility = hasSubModeHost && (showSizePresets || showSpotlightDim || showColors) ? Visibility.Visible : Visibility.Collapsed;
 
         if (showColors)
         {
@@ -123,6 +156,9 @@ public sealed partial class OverlayWindow
         Style activeStyle)
     {
         RegionDrawModeHost.Visibility = Visibility.Collapsed;
+        StepCounterSubModeHost.Visibility = Visibility.Collapsed;
+        SpotlightSubModeHost.Visibility = Visibility.Collapsed;
+        SpotlightDimHost.Visibility = Visibility.Collapsed;
 
         double styleDpiScale = _coordinator.ResolveActiveStyleDpiScale();
 
@@ -207,6 +243,44 @@ public sealed partial class OverlayWindow
 
                 AnnotationHintText.Margin = new Thickness(8, 0, 2, 0);
                 AnnotationHintText.Text = "双击改字 · Delete 删除";
+                return;
+
+            case StepAnnotation step:
+                ShapeSubModeHost.Visibility = Visibility.Collapsed;
+                LineSubModeHost.Visibility = Visibility.Collapsed;
+                StepCounterSubModeHost.Visibility = Visibility.Visible;
+                SyncStepNumberStepper(step.Number);
+
+                SizePresetHost.Visibility = Visibility.Visible;
+                AnnotationSizePreset stepPreset = AnnotationStyleMetrics.InferStepBadgeSizePreset(step.Radius, styleDpiScale);
+                SyncSizePresetButtons(stepPreset, "小号标号", "中号标号", "大号标号", normalStyle, activeStyle);
+
+                ColorPaletteHost.Visibility = Visibility.Visible;
+                ColorPaletteDivider.Visibility = Visibility.Visible;
+                SubModeDivider.Visibility = Visibility.Visible;
+                SyncColorSwatchSelection(step.Color);
+
+                AnnotationHintText.Margin = new Thickness(8, 0, 2, 0);
+                AnnotationHintText.Text = "拖尖尾/调编号 · Delete 删除";
+                return;
+
+            case SpotlightAnnotation spotlight:
+                ShapeSubModeHost.Visibility = Visibility.Collapsed;
+                LineSubModeHost.Visibility = Visibility.Collapsed;
+                SpotlightSubModeHost.Visibility = Visibility.Visible;
+                SpotlightRectButton.Style = spotlight.Shape == AnnotationSpotlightShape.Rectangle ? activeStyle : normalStyle;
+                SpotlightRoundedRectButton.Style = spotlight.Shape == AnnotationSpotlightShape.RoundedRectangle ? activeStyle : normalStyle;
+
+                SizePresetHost.Visibility = Visibility.Collapsed;
+                SpotlightDimHost.Visibility = Visibility.Visible;
+                SyncSpotlightDimButtons(AnnotationStyleMetrics.InferSpotlightSizePreset(spotlight.DimAlpha), normalStyle, activeStyle);
+
+                ColorPaletteHost.Visibility = Visibility.Collapsed;
+                ColorPaletteDivider.Visibility = Visibility.Collapsed;
+                SubModeDivider.Visibility = Visibility.Visible;
+
+                AnnotationHintText.Margin = new Thickness(8, 0, 2, 0);
+                AnnotationHintText.Text = "拖拽缩放亮区 · Delete 删除";
                 return;
 
             default:
@@ -299,6 +373,26 @@ public sealed partial class OverlayWindow
             AnnotationEraserMode.Object => "橡皮擦 · 对象整擦 (7)",
             _ => "橡皮擦 · 自由涂抹 (7)"
         };
+
+        SpotlightToolButton.ToolTip = annotations.SpotlightShape == AnnotationSpotlightShape.Rectangle
+            ? "聚光灯 · 矩形高亮 (9)"
+            : "聚光灯 · 圆角高亮 (9)";
+    }
+
+    private void SyncStepNumberStepper(int displayNumber)
+    {
+        int clamped = Math.Clamp(displayNumber, StepAnnotation.MinStepNumber, StepAnnotation.MaxStepNumber);
+        StepNumberValueText.Text = clamped.ToString(CultureInfo.InvariantCulture);
+        StepDecrementButton.IsEnabled = clamped > StepAnnotation.MinStepNumber;
+        StepIncrementButton.IsEnabled = clamped < StepAnnotation.MaxStepNumber;
+        StepResetButton.IsEnabled = clamped != StepAnnotation.MinStepNumber;
+    }
+
+    private void SyncSpotlightDimButtons(AnnotationSizePreset preset, Style normalStyle, Style activeStyle)
+    {
+        SpotlightDimLightButton.Style = preset == AnnotationSizePreset.Small ? activeStyle : normalStyle;
+        SpotlightDimMediumButton.Style = preset == AnnotationSizePreset.Medium ? activeStyle : normalStyle;
+        SpotlightDimDarkButton.Style = preset == AnnotationSizePreset.Large ? activeStyle : normalStyle;
     }
 
     private bool SyncSecondarySubModeHost(
@@ -310,10 +404,14 @@ public sealed partial class OverlayWindow
         bool showShapeSub = group == AnnotationToolGroup.Shape;
         bool showLineSub = group == AnnotationToolGroup.Line;
         bool showRegionSub = AnnotationToolMetadata.SupportsRegionDrawMode(annotations.ActiveTool);
+        bool showStepSub = group == AnnotationToolGroup.StepCounter;
+        bool showSpotlightSub = group == AnnotationToolGroup.Spotlight;
 
         ShapeSubModeHost.Visibility = showShapeSub ? Visibility.Visible : Visibility.Collapsed;
         LineSubModeHost.Visibility = showLineSub ? Visibility.Visible : Visibility.Collapsed;
         RegionDrawModeHost.Visibility = showRegionSub ? Visibility.Visible : Visibility.Collapsed;
+        StepCounterSubModeHost.Visibility = showStepSub ? Visibility.Visible : Visibility.Collapsed;
+        SpotlightSubModeHost.Visibility = showSpotlightSub ? Visibility.Visible : Visibility.Collapsed;
 
         if (showShapeSub)
         {
@@ -352,6 +450,19 @@ public sealed partial class OverlayWindow
             return true;
         }
 
+        if (showStepSub)
+        {
+            SyncStepNumberStepper(annotations.NextStepNumber);
+            return true;
+        }
+
+        if (showSpotlightSub)
+        {
+            SpotlightRectButton.Style = annotations.SpotlightShape == AnnotationSpotlightShape.Rectangle ? activeStyle : normalStyle;
+            SpotlightRoundedRectButton.Style = annotations.SpotlightShape == AnnotationSpotlightShape.RoundedRectangle ? activeStyle : normalStyle;
+            return true;
+        }
+
         return false;
     }
 
@@ -365,6 +476,8 @@ public sealed partial class OverlayWindow
                 annotations.HighlighterDrawMode == AnnotationRegionDrawMode.Brush,
             AnnotationTool.Eraser =>
                 annotations.EraserMode == AnnotationEraserMode.Brush,
+            AnnotationTool.Spotlight =>
+                false,
             _ => true
         };
     }
@@ -378,6 +491,7 @@ public sealed partial class OverlayWindow
             AnnotationTool.Pen => ("细画笔", "中画笔", "粗画笔"),
             AnnotationTool.Highlighter => ("细记号笔", "中记号笔", "粗记号笔"),
             AnnotationTool.Eraser => ("小橡皮", "中橡皮", "大橡皮"),
+            AnnotationTool.StepCounter => ("小号标号", "中号标号", "大号标号"),
             _ => ("细线宽", "中线宽", "粗线宽")
         };
     }
@@ -409,6 +523,8 @@ public sealed partial class OverlayWindow
                 AnnotationEraserMode.Object => "划过整条擦除 · 右键退回",
                 _ => "涂抹擦除 · 右键退回"
             },
+            AnnotationTool.StepCounter => "单击打编号 · 拖拽拉尖尾 · 右键退回",
+            AnnotationTool.Spotlight => "拖拽框选高亮区 · 可画多处 · 右键退回",
             _ => "右键退回 · Esc 退出"
         };
     }
@@ -501,5 +617,40 @@ public sealed partial class OverlayWindow
     private void OnEraserObjectModeButtonClick(object sender, RoutedEventArgs e)
     {
         _coordinator.HandleSetEraserMode(AnnotationEraserMode.Object);
+    }
+
+    private void OnStepCounterToolButtonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.StepCounter);
+    }
+
+    private void OnSpotlightToolButtonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Spotlight);
+    }
+
+    private void OnStepDecrementButtonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.HandleStepNumberAdjust(-1);
+    }
+
+    private void OnStepIncrementButtonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.HandleStepNumberAdjust(1);
+    }
+
+    private void OnStepResetButtonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.HandleStepNumberReset();
+    }
+
+    private void OnSpotlightRectButtonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.HandleSetSpotlightShape(AnnotationSpotlightShape.Rectangle);
+    }
+
+    private void OnSpotlightRoundedRectButtonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.HandleSetSpotlightShape(AnnotationSpotlightShape.RoundedRectangle);
     }
 }

@@ -187,6 +187,43 @@ public sealed partial class PinWindow
         RefreshAnnotationEditUi(repositionToolbar: true);
     }
 
+    internal void HandleToolbarSetSpotlightShape(AnnotationSpotlightShape shape)
+    {
+        if (!_isAnnotationEditMode || _editSession is null)
+        {
+            return;
+        }
+
+        _ = _editSession.SetSpotlightShape(shape);
+        RefreshAnnotationEditUi(repositionToolbar: false);
+    }
+
+    internal void HandleToolbarStepNumberAdjust(int delta)
+    {
+        if (!_isAnnotationEditMode || _editSession is null)
+        {
+            return;
+        }
+
+        if (_editSession.AdjustActiveOrNextStepNumber(delta))
+        {
+            RefreshAnnotationEditUi(repositionToolbar: false);
+        }
+    }
+
+    internal void HandleToolbarStepNumberReset()
+    {
+        if (!_isAnnotationEditMode || _editSession is null)
+        {
+            return;
+        }
+
+        if (_editSession.ResetActiveOrNextStepNumber())
+        {
+            RefreshAnnotationEditUi(repositionToolbar: false);
+        }
+    }
+
     internal void HandleToolbarSetSizePreset(AnnotationSizePreset preset)
     {
         if (!_isAnnotationEditMode || _editSession is null)

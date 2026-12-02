@@ -174,6 +174,12 @@ public static partial class PinAnnotationPayloadCodec
                 item = new EraserRectAnnotation(eraserRect);
                 return true;
 
+            case KindStep:
+                return TryReadStep(element, out item);
+
+            case KindSpotlight:
+                return TryReadSpotlight(element, out item);
+
             default:
                 return false;
         }
@@ -274,6 +280,61 @@ public static partial class PinAnnotationPayloadCodec
         }
 
         item = new TextAnnotation(anchor, text, color, fontSize, fontFamily);
+        return true;
+    }
+
+    private static bool TryReadStep(JsonElement element, out AnnotationItem? item)
+    {
+        item = null;
+        if (!TryReadPoint(element, "center", out PixelPoint center) ||
+            !TryReadInt32Property(element, "number", out int number) ||
+            number is < StepAnnotation.MinStepNumber or > StepAnnotation.MaxStepNumber ||
+            !TryReadColor(element, "color", out AnnotationColor color) ||
+            !TryReadPositiveFloat(element, "radius", out float radius))
+        {
+            return false;
+        }
+
+        PixelPoint? tailTip = null;
+        if (element.TryGetProperty("tailTip", out JsonElement tailProp) &&
+            tailProp.ValueKind != JsonValueKind.Null)
+        {
+            if (!TryReadPoint(element, "tailTip", out PixelPoint parsedTip))
+            {
+                return false;
+            }
+
+            if (AnnotationExplainerMath.HasVisibleTail(center, radius, parsedTip))
+            {
+                tailTip = parsedTip;
+            }
+        }
+
+        item = new StepAnnotation(center, number, color, radius, tailTip);
+        return true;
+    }
+
+    private static bool TryReadSpotlight(JsonElement element, out AnnotationItem? item)
+    {
+        item = null;
+        if (!TryReadRect(element, "bounds", out PixelRect bounds) ||
+            !element.TryGetProperty("shape", out JsonElement shapeProp) ||
+            shapeProp.ValueKind != JsonValueKind.String ||
+            !TryReadInt32Property(element, "dimAlpha", out int rawDimAlpha) ||
+            rawDimAlpha is < 1 or > 255)
+        {
+            return false;
+        }
+
+        string? rawShape = shapeProp.GetString();
+        if (string.IsNullOrWhiteSpace(rawShape) ||
+            !Enum.TryParse(rawShape, ignoreCase: true, out AnnotationSpotlightShape shape) ||
+            !Enum.IsDefined(shape))
+        {
+            return false;
+        }
+
+        item = new SpotlightAnnotation(bounds, shape, (byte)rawDimAlpha);
         return true;
     }
 }

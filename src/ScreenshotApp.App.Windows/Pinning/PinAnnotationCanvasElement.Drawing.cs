@@ -64,6 +64,10 @@ public sealed partial class PinAnnotationCanvasElement
             case EraserRectAnnotation eraserRect:
                 DrawEraserRectAnnotation(dc, eraserRect, imageBounds, isInProgress);
                 break;
+
+            case StepAnnotation step:
+                DrawStepAnnotation(dc, step);
+                break;
         }
     }
 

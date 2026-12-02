@@ -67,6 +67,35 @@ public sealed partial class PinAnnotationToolbarWindow : Window
 
     internal Button ShapeGroupButtonControl => ShapeGroupButton;
 
+    internal Button StepCounterToolButtonControl => StepCounterToolButton;
+
+    internal Button SpotlightToolButtonControl => SpotlightToolButton;
+
+    internal bool IsStepCounterSubModeHostVisible => StepCounterSubModeHost.Visibility == Visibility.Visible;
+
+    internal bool IsSpotlightSubModeHostVisible => SpotlightSubModeHost.Visibility == Visibility.Visible;
+
+    internal bool IsSpotlightDimHostVisible => SpotlightDimHost.Visibility == Visibility.Visible;
+
+    internal string StepNumberDisplayText => StepNumberValueText.Text;
+
+    internal Button StepDecrementButtonControl => StepDecrementButton;
+
+    internal Button StepIncrementButtonControl => StepIncrementButton;
+
+    internal Button StepResetButtonControl => StepResetButton;
+
+    internal Button SpotlightRectButtonControl => SpotlightRectButton;
+
+    internal Button SpotlightRoundedRectButtonControl => SpotlightRoundedRectButton;
+
+    internal IReadOnlyList<Button> SpotlightDimButtons =>
+    [
+        SpotlightDimLightButton,
+        SpotlightDimMediumButton,
+        SpotlightDimDarkButton
+    ];
+
     internal (int Width, int Height) MeasureDesiredPhysicalSize(double dpiScaleX, double dpiScaleY)
     {
         double safeScaleX = double.IsFinite(dpiScaleX) && dpiScaleX > 0d ? dpiScaleX : 1.0;
@@ -220,6 +249,20 @@ public sealed partial class PinAnnotationToolbarWindow : Window
     private void OnTextToolButtonClick(object sender, RoutedEventArgs e) => _ownerPin.HandleToolbarSelectToolGroup(AnnotationToolGroup.Text);
 
     private void OnEraserToolButtonClick(object sender, RoutedEventArgs e) => _ownerPin.HandleToolbarSelectToolGroup(AnnotationToolGroup.Eraser);
+
+    private void OnStepCounterToolButtonClick(object sender, RoutedEventArgs e) => _ownerPin.HandleToolbarSelectToolGroup(AnnotationToolGroup.StepCounter);
+
+    private void OnSpotlightToolButtonClick(object sender, RoutedEventArgs e) => _ownerPin.HandleToolbarSelectToolGroup(AnnotationToolGroup.Spotlight);
+
+    private void OnStepDecrementButtonClick(object sender, RoutedEventArgs e) => _ownerPin.HandleToolbarStepNumberAdjust(-1);
+
+    private void OnStepIncrementButtonClick(object sender, RoutedEventArgs e) => _ownerPin.HandleToolbarStepNumberAdjust(1);
+
+    private void OnStepResetButtonClick(object sender, RoutedEventArgs e) => _ownerPin.HandleToolbarStepNumberReset();
+
+    private void OnSpotlightRectButtonClick(object sender, RoutedEventArgs e) => _ownerPin.HandleToolbarSetSpotlightShape(AnnotationSpotlightShape.Rectangle);
+
+    private void OnSpotlightRoundedRectButtonClick(object sender, RoutedEventArgs e) => _ownerPin.HandleToolbarSetSpotlightShape(AnnotationSpotlightShape.RoundedRectangle);
 
     private void OnSmartRedactButtonClick(object sender, RoutedEventArgs e) => _ownerPin.StartSmartRedaction();
 

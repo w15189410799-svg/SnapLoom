@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
 using ScreenshotApp.Core.Annotations;
@@ -29,6 +30,8 @@ public sealed partial class PinAnnotationToolbarWindow
         MosaicToolButton.Style = activeGroup == AnnotationToolGroup.Mosaic ? activeStyle : normalStyle;
         TextToolButton.Style = activeGroup == AnnotationToolGroup.Text ? activeStyle : normalStyle;
         EraserToolButton.Style = activeGroup == AnnotationToolGroup.Eraser ? activeStyle : normalStyle;
+        StepCounterToolButton.Style = activeGroup == AnnotationToolGroup.StepCounter ? activeStyle : normalStyle;
+        SpotlightToolButton.Style = activeGroup == AnnotationToolGroup.Spotlight ? activeStyle : normalStyle;
 
         SyncDynamicIcons(session, strokeIconStyle, fillIconStyle);
 
@@ -54,16 +57,22 @@ public sealed partial class PinAnnotationToolbarWindow
 
         bool hasSubMode = SyncDrawingSubModeHost(session, normalStyle, activeStyle);
         bool showSize = ShouldShowSizePresets(session);
+        bool showSpotlightDim = session.ActiveTool == AnnotationTool.Spotlight;
         SizePresetHost.Visibility = showSize ? Visibility.Visible : Visibility.Collapsed;
+        SpotlightDimHost.Visibility = showSpotlightDim ? Visibility.Visible : Visibility.Collapsed;
         if (showSize)
         {
             SyncSizeButtons(session.SizePreset, session.ActiveTool, normalStyle, activeStyle);
         }
+        else if (showSpotlightDim)
+        {
+            SyncSpotlightDimButtons(session.SizePreset, normalStyle, activeStyle);
+        }
 
         bool showColors = AnnotationToolStyle.SupportsColor(activeGroup);
         ColorPaletteHost.Visibility = showColors ? Visibility.Visible : Visibility.Collapsed;
-        ColorPaletteDivider.Visibility = showSize && showColors ? Visibility.Visible : Visibility.Collapsed;
-        SubModeDivider.Visibility = hasSubMode && (showSize || showColors) ? Visibility.Visible : Visibility.Collapsed;
+        ColorPaletteDivider.Visibility = (showSize || showSpotlightDim) && showColors ? Visibility.Visible : Visibility.Collapsed;
+        SubModeDivider.Visibility = hasSubMode && (showSize || showSpotlightDim || showColors) ? Visibility.Visible : Visibility.Collapsed;
         if (showColors)
         {
             SyncColorSwatches(session.Color);
@@ -79,6 +88,9 @@ public sealed partial class PinAnnotationToolbarWindow
         Style activeStyle)
     {
         RegionDrawModeHost.Visibility = Visibility.Collapsed;
+        StepCounterSubModeHost.Visibility = Visibility.Collapsed;
+        SpotlightSubModeHost.Visibility = Visibility.Collapsed;
+        SpotlightDimHost.Visibility = Visibility.Collapsed;
 
         if (session.IsEditingText && session.ActiveTextDraft is { } draft)
         {
@@ -140,6 +152,35 @@ public sealed partial class PinAnnotationToolbarWindow
                 AnnotationHintText.Text = "双击改字 · Delete 删除";
                 return;
 
+            case StepAnnotation step:
+                ShapeSubModeHost.Visibility = Visibility.Collapsed;
+                LineSubModeHost.Visibility = Visibility.Collapsed;
+                StepCounterSubModeHost.Visibility = Visibility.Visible;
+                SyncStepNumberStepper(step.Number);
+                SizePresetHost.Visibility = Visibility.Visible;
+                SyncSizeButtons(AnnotationStyleMetrics.InferStepBadgeSizePreset(step.Radius, styleDpiScale), AnnotationTool.StepCounter, normalStyle, activeStyle);
+                ColorPaletteHost.Visibility = Visibility.Visible;
+                ColorPaletteDivider.Visibility = Visibility.Visible;
+                SubModeDivider.Visibility = Visibility.Visible;
+                SyncColorSwatches(step.Color);
+                AnnotationHintText.Text = "拖尖尾/调编号 · Delete 删除";
+                return;
+
+            case SpotlightAnnotation spotlight:
+                ShapeSubModeHost.Visibility = Visibility.Collapsed;
+                LineSubModeHost.Visibility = Visibility.Collapsed;
+                SpotlightSubModeHost.Visibility = Visibility.Visible;
+                SpotlightRectButton.Style = spotlight.Shape == AnnotationSpotlightShape.Rectangle ? activeStyle : normalStyle;
+                SpotlightRoundedRectButton.Style = spotlight.Shape == AnnotationSpotlightShape.RoundedRectangle ? activeStyle : normalStyle;
+                SizePresetHost.Visibility = Visibility.Collapsed;
+                SpotlightDimHost.Visibility = Visibility.Visible;
+                SyncSpotlightDimButtons(AnnotationStyleMetrics.InferSpotlightSizePreset(spotlight.DimAlpha), normalStyle, activeStyle);
+                ColorPaletteHost.Visibility = Visibility.Collapsed;
+                ColorPaletteDivider.Visibility = Visibility.Collapsed;
+                SubModeDivider.Visibility = Visibility.Visible;
+                AnnotationHintText.Text = "拖拽缩放亮区 · Delete 删除";
+                return;
+
             default:
                 ShapeSubModeHost.Visibility = Visibility.Collapsed;
                 LineSubModeHost.Visibility = Visibility.Collapsed;
@@ -157,10 +198,14 @@ public sealed partial class PinAnnotationToolbarWindow
         bool showShape = session.ActiveToolGroup == AnnotationToolGroup.Shape;
         bool showLine = session.ActiveToolGroup == AnnotationToolGroup.Line;
         bool showRegion = AnnotationToolMetadata.SupportsRegionDrawMode(session.ActiveTool);
+        bool showStep = session.ActiveToolGroup == AnnotationToolGroup.StepCounter;
+        bool showSpotlight = session.ActiveToolGroup == AnnotationToolGroup.Spotlight;
 
         ShapeSubModeHost.Visibility = showShape ? Visibility.Visible : Visibility.Collapsed;
         LineSubModeHost.Visibility = showLine ? Visibility.Visible : Visibility.Collapsed;
         RegionDrawModeHost.Visibility = showRegion ? Visibility.Visible : Visibility.Collapsed;
+        StepCounterSubModeHost.Visibility = showStep ? Visibility.Visible : Visibility.Collapsed;
+        SpotlightSubModeHost.Visibility = showSpotlight ? Visibility.Visible : Visibility.Collapsed;
 
         if (showShape)
         {
@@ -195,7 +240,36 @@ public sealed partial class PinAnnotationToolbarWindow
             return true;
         }
 
+        if (showStep)
+        {
+            SyncStepNumberStepper(session.NextStepNumber);
+            return true;
+        }
+
+        if (showSpotlight)
+        {
+            SpotlightRectButton.Style = session.SpotlightShape == AnnotationSpotlightShape.Rectangle ? activeStyle : normalStyle;
+            SpotlightRoundedRectButton.Style = session.SpotlightShape == AnnotationSpotlightShape.RoundedRectangle ? activeStyle : normalStyle;
+            return true;
+        }
+
         return false;
+    }
+
+    private void SyncStepNumberStepper(int displayNumber)
+    {
+        int clamped = Math.Clamp(displayNumber, StepAnnotation.MinStepNumber, StepAnnotation.MaxStepNumber);
+        StepNumberValueText.Text = clamped.ToString(CultureInfo.InvariantCulture);
+        StepDecrementButton.IsEnabled = clamped > StepAnnotation.MinStepNumber;
+        StepIncrementButton.IsEnabled = clamped < StepAnnotation.MaxStepNumber;
+        StepResetButton.IsEnabled = clamped != StepAnnotation.MinStepNumber;
+    }
+
+    private void SyncSpotlightDimButtons(AnnotationSizePreset preset, Style normalStyle, Style activeStyle)
+    {
+        SpotlightDimLightButton.Style = preset == AnnotationSizePreset.Small ? activeStyle : normalStyle;
+        SpotlightDimMediumButton.Style = preset == AnnotationSizePreset.Medium ? activeStyle : normalStyle;
+        SpotlightDimDarkButton.Style = preset == AnnotationSizePreset.Large ? activeStyle : normalStyle;
     }
 
     private void SyncShapeSubButtons(
@@ -235,6 +309,10 @@ public sealed partial class PinAnnotationToolbarWindow
             AnnotationEraserMode.Object => "橡皮擦 · 对象整擦 (7)",
             _ => "橡皮擦 · 自由涂抹 (7)"
         };
+
+        SpotlightToolButton.ToolTip = session.SpotlightShape == AnnotationSpotlightShape.Rectangle
+            ? "聚光灯 · 矩形高亮 (9)"
+            : "聚光灯 · 圆角高亮 (9)";
     }
 
     private void SyncSizeButtons(AnnotationSizePreset preset, AnnotationTool tool, Style normalStyle, Style activeStyle)
@@ -246,6 +324,7 @@ public sealed partial class PinAnnotationToolbarWindow
             AnnotationTool.Pen => ("细画笔", "中画笔", "粗画笔"),
             AnnotationTool.Highlighter => ("细记号笔", "中记号笔", "粗记号笔"),
             AnnotationTool.Eraser => ("小橡皮", "中橡皮", "大橡皮"),
+            AnnotationTool.StepCounter => ("小号标号", "中号标号", "大号标号"),
             _ => ("细线宽", "中线宽", "粗线宽")
         };
 
@@ -273,6 +352,7 @@ public sealed partial class PinAnnotationToolbarWindow
         AnnotationTool.Rectangle or AnnotationTool.RoundedRectangle or AnnotationTool.Ellipse => session.ShapeFillMode == AnnotationShapeFillMode.Stroke,
         AnnotationTool.Highlighter => session.HighlighterDrawMode == AnnotationRegionDrawMode.Brush,
         AnnotationTool.Eraser => session.EraserMode == AnnotationEraserMode.Brush,
+        AnnotationTool.Spotlight => false,
         _ => true
     };
 
@@ -294,6 +374,8 @@ public sealed partial class PinAnnotationToolbarWindow
                 AnnotationEraserMode.Object => "划过整条擦除 · Ctrl+Z 撤销",
                 _ => "涂抹擦除 · E/Esc 完成"
             },
+            AnnotationTool.StepCounter => "单击打编号 · 拖拽拉尖尾 · E/Esc 完成",
+            AnnotationTool.Spotlight => "拖拽框选高亮区 · 可画多处 · E/Esc 完成",
             _ => "滚轮缩放 · E/Esc 完成"
         };
     }

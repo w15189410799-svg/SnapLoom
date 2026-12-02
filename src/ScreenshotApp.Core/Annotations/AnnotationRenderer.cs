@@ -94,53 +94,36 @@ public static partial class AnnotationRenderer
             canvas.DrawImage(baseImage, 0, 0, exactPaint);
         }
 
-        foreach (AnnotationItem item in annotations)
+        if (AnnotationExplainerMath.HasAnySpotlight(annotations))
         {
-            switch (item)
+            RenderWithSpotlights(surface, canvas, sourceImage, baseImage, annotations, originBounds, width, height);
+        }
+        else
+        {
+            foreach (AnnotationItem item in annotations)
             {
-                case MosaicAnnotation mosaic:
-                    DrawMosaic(canvas, sourceImage, mosaic, originBounds);
-                    break;
+                switch (item)
+                {
+                    case MosaicAnnotation mosaic:
+                        DrawMosaic(canvas, sourceImage, mosaic, originBounds);
+                        break;
 
-                case MosaicRectAnnotation mosaicRect:
-                    DrawMosaicRect(canvas, sourceImage, mosaicRect, originBounds);
-                    break;
+                    case MosaicRectAnnotation mosaicRect:
+                        DrawMosaicRect(canvas, sourceImage, mosaicRect, originBounds);
+                        break;
 
-                case ShapeAnnotation shape:
-                    DrawShape(canvas, shape, originX, originY);
-                    break;
+                    case EraserAnnotation eraser:
+                        DrawEraser(canvas, baseImage, eraser, originX, originY);
+                        break;
 
-                case ArrowAnnotation arrow:
-                    DrawPolylineArrow(canvas, arrow, originX, originY);
-                    break;
+                    case EraserRectAnnotation eraserRect:
+                        DrawEraserRect(canvas, baseImage, eraserRect, originX, originY);
+                        break;
 
-                case TextAnnotation text:
-                    DrawText(canvas, text, originX, originY);
-                    break;
-
-                case LineAnnotation line:
-                    DrawPolyline(canvas, line, originX, originY);
-                    break;
-
-                case PenAnnotation pen:
-                    DrawPen(canvas, pen, originX, originY);
-                    break;
-
-                case HighlighterAnnotation highlighter:
-                    DrawHighlighter(canvas, highlighter, originX, originY);
-                    break;
-
-                case HighlighterRectAnnotation highlighterRect:
-                    DrawHighlighterRect(canvas, highlighterRect, originX, originY);
-                    break;
-
-                case EraserAnnotation eraser:
-                    DrawEraser(canvas, baseImage, eraser, originX, originY);
-                    break;
-
-                case EraserRectAnnotation eraserRect:
-                    DrawEraserRect(canvas, baseImage, eraserRect, originX, originY);
-                    break;
+                    default:
+                        DrawSingleForegroundItem(canvas, item, originX, originY);
+                        break;
+                }
             }
         }
 
@@ -324,8 +307,9 @@ public static partial class AnnotationRenderer
         }
     }
 
-    internal static SKTypeface? TryCreateTextTypeface(string? requestedFamily)
+    internal static SKTypeface? TryCreateTextTypeface(string? requestedFamily, SKFontStyle? fontStyle = null)
     {
+        SKFontStyle resolvedStyle = fontStyle ?? SKFontStyle.Normal;
         string[] candidates =
         [
             requestedFamily ?? string.Empty,
@@ -342,7 +326,7 @@ public static partial class AnnotationRenderer
                 continue;
             }
 
-            SKTypeface? typeface = SKTypeface.FromFamilyName(family, SKFontStyle.Normal);
+            SKTypeface? typeface = SKTypeface.FromFamilyName(family, resolvedStyle);
             if (typeface is not null && string.Equals(typeface.FamilyName, family, StringComparison.OrdinalIgnoreCase))
             {
                 return typeface;
@@ -351,7 +335,7 @@ public static partial class AnnotationRenderer
             typeface?.Dispose();
         }
 
-        return SKTypeface.FromFamilyName(null, SKFontStyle.Normal);
+        return SKTypeface.FromFamilyName(null, resolvedStyle);
     }
 
     private static SKColor ToSkColor(AnnotationColor color)

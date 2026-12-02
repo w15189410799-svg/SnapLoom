@@ -22,5 +22,7 @@ public sealed partial class AnnotationSessionState
                 _committedItems.Add(item);
             }
         }
+
+        SyncNextStepNumberFromCommittedItems();
     }
 }

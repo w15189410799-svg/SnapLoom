@@ -50,6 +50,60 @@ public sealed partial class OverlayCanvasElement
             case TextAnnotation text:
                 DrawActiveTextDashedFrame(dc, monitor, text, scaleX, scaleY);
                 break;
+
+            case StepAnnotation step:
+                DrawActiveStepOverlay(dc, monitor, step, scaleX, scaleY);
+                break;
+
+            case SpotlightAnnotation spotlight:
+                DrawActiveSpotlightHandles(dc, monitor, spotlight, scaleX, scaleY);
+                break;
+        }
+    }
+
+    private static void DrawActiveStepOverlay(
+        DrawingContext dc,
+        MonitorInfo monitor,
+        StepAnnotation step,
+        double scaleX,
+        double scaleY)
+    {
+        Point center = ToLocalPoint(step.Center.X, step.Center.Y, monitor, scaleX, scaleY);
+        double haloRadiusPx = Math.Max(1.0, step.Radius) + AnnotationExplainerMath.StepBadgeBorderWidthPixels + 3.0;
+        double rx = haloRadiusPx / scaleX;
+        double ry = haloRadiusPx / scaleY;
+
+        Pen underlayPen = new(ActiveDashUnderlayBrush, 1.6 / scaleX);
+        underlayPen.Freeze();
+        Pen dashPen = new(ActiveDashForegroundBrush, 1.25 / scaleX) { DashStyle = ActiveFrameDashStyle };
+        dashPen.Freeze();
+
+        dc.DrawEllipse(null, underlayPen, center, rx, ry);
+        dc.DrawEllipse(null, dashPen, center, rx, ry);
+
+        if (AnnotationExplainerMath.HasVisibleTail(step) && step.TailTip is { } tip)
+        {
+            DrawCircularHandle(dc, monitor, tip, radiusLogical: 4.5, scaleX, scaleY);
+        }
+    }
+
+    private static void DrawActiveSpotlightHandles(
+        DrawingContext dc,
+        MonitorInfo monitor,
+        SpotlightAnnotation spotlight,
+        double scaleX,
+        double scaleY)
+    {
+        if (spotlight.Bounds.IsEmpty)
+        {
+            return;
+        }
+
+        DrawDashedBoundsRect(dc, monitor, spotlight.Bounds, padPhysicalX: 0, padPhysicalY: 0, scaleX, scaleY);
+        (AnnotationEditHandle Handle, PixelPoint Position)[] handles = AnnotationEditMath.GetShapeHandlePoints(spotlight.Bounds);
+        for (int i = 0; i < handles.Length; i++)
+        {
+            DrawCircularHandle(dc, monitor, handles[i].Position, radiusLogical: 4.0, scaleX, scaleY);
         }
     }
 

@@ -192,21 +192,28 @@ public sealed partial class PinAnnotationCanvasElement : FrameworkElement
         drawingContext.PushClip(new RectangleGeometry(new Rect(0, 0, renderW, renderH)));
         try
         {
-            int hiddenReeditIndex = _session.HiddenReeditTextIndex;
-            IReadOnlyList<AnnotationItem> committed = _session.CommittedItems;
-            for (int i = 0; i < committed.Count; i++)
+            if (AnnotationExplainerMath.HasAnySpotlight(_session.CommittedItems, _session.InProgressItem))
             {
-                if (i == hiddenReeditIndex)
+                DrawAnnotationsWithSpotlights(drawingContext, _session, imageBounds, renderW, renderH);
+            }
+            else
+            {
+                int hiddenReeditIndex = _session.HiddenReeditTextIndex;
+                IReadOnlyList<AnnotationItem> committed = _session.CommittedItems;
+                for (int i = 0; i < committed.Count; i++)
                 {
-                    continue;
+                    if (i == hiddenReeditIndex)
+                    {
+                        continue;
+                    }
+
+                    DrawSingleAnnotation(drawingContext, committed[i], imageBounds, isInProgress: false);
                 }
 
-                DrawSingleAnnotation(drawingContext, committed[i], imageBounds, isInProgress: false);
-            }
-
-            if (_session.InProgressItem is not null)
-            {
-                DrawSingleAnnotation(drawingContext, _session.InProgressItem, imageBounds, isInProgress: true);
+                if (_session.InProgressItem is not null)
+                {
+                    DrawSingleAnnotation(drawingContext, _session.InProgressItem, imageBounds, isInProgress: true);
+                }
             }
 
             if (_session.HasActiveAnnotation || _session.IsClickPlacingLine)

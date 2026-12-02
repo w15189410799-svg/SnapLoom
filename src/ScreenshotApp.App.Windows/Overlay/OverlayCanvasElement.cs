@@ -571,6 +571,12 @@ public sealed partial class OverlayCanvasElement : FrameworkElement
         dc.PushClip(new RectangleGeometry(new Rect(localClipRect.X, localClipRect.Y, localClipRect.Width, localClipRect.Height)));
         try
         {
+            if (AnnotationExplainerMath.HasAnySpotlight(annotations.CommittedItems, annotations.InProgressItem))
+            {
+                DrawAnnotationsWithSpotlights(dc, monitor, annotations, selectionBounds, localClipRect, scaleX, scaleY);
+                return;
+            }
+
             int hiddenReeditIndex = annotations.HiddenReeditTextIndex;
             IReadOnlyList<AnnotationItem> committed = annotations.CommittedItems;
             for (int i = 0; i < committed.Count; i++)
@@ -647,6 +653,10 @@ public sealed partial class OverlayCanvasElement : FrameworkElement
 
             case EraserRectAnnotation eraserRect:
                 DrawEraserRectAnnotation(dc, monitor, eraserRect, scaleX, scaleY, isInProgress);
+                break;
+
+            case StepAnnotation step:
+                DrawStepAnnotation(dc, monitor, step, scaleX, scaleY);
                 break;
         }
     }

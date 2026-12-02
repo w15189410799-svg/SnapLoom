@@ -116,11 +116,15 @@ public sealed record AnnotationToolStylesPreferences
 
     public SizedToolStylePreference Eraser { get; init; } = SizedToolStylePreference.CreateDefault(AnnotationToolGroup.Eraser);
 
+    public ColoredToolStylePreference StepCounter { get; init; } = ColoredToolStylePreference.CreateDefault(AnnotationToolGroup.StepCounter);
+
+    public SizedToolStylePreference Spotlight { get; init; } = SizedToolStylePreference.CreateDefault(AnnotationToolGroup.Spotlight);
+
     public static AnnotationToolStylesPreferences CreateDefault() => new();
 
     /// <summary>
     /// 从旧版 config.json 顶层 colorHex / sizePreset 平滑迁移：
-    /// 通用绘制工具继承旧顶层设置，记号笔则自动初始化为专属开箱默认值（琥珀黄 #F59E0B + 粗号 Large）。
+    /// 通用绘制工具继承旧顶层设置，记号笔/步骤序号/聚光灯则自动初始化为专属开箱默认值。
     /// </summary>
     public static AnnotationToolStylesPreferences CreateFromLegacy(
         AnnotationColor legacyColor,
@@ -141,7 +145,9 @@ public sealed record AnnotationToolStylesPreferences
             Highlighter = ColoredToolStylePreference.CreateDefault(AnnotationToolGroup.Highlighter),
             Mosaic = legacySized,
             Text = legacyColored,
-            Eraser = legacySized
+            Eraser = legacySized,
+            StepCounter = ColoredToolStylePreference.CreateDefault(AnnotationToolGroup.StepCounter),
+            Spotlight = SizedToolStylePreference.CreateDefault(AnnotationToolGroup.Spotlight)
         };
     }
 
@@ -157,7 +163,9 @@ public sealed record AnnotationToolStylesPreferences
             Highlighter = ColoredToolStylePreference.FromToolStyle(styles.Highlighter).Normalize(AnnotationToolGroup.Highlighter),
             Mosaic = SizedToolStylePreference.Create(styles.MosaicSizePreset).Normalize(AnnotationToolGroup.Mosaic),
             Text = ColoredToolStylePreference.FromToolStyle(styles.Text).Normalize(AnnotationToolGroup.Text),
-            Eraser = SizedToolStylePreference.Create(styles.EraserSizePreset).Normalize(AnnotationToolGroup.Eraser)
+            Eraser = SizedToolStylePreference.Create(styles.EraserSizePreset).Normalize(AnnotationToolGroup.Eraser),
+            StepCounter = ColoredToolStylePreference.FromToolStyle(styles.StepCounter).Normalize(AnnotationToolGroup.StepCounter),
+            Spotlight = SizedToolStylePreference.Create(styles.SpotlightSizePreset).Normalize(AnnotationToolGroup.Spotlight)
         };
     }
 
@@ -171,7 +179,9 @@ public sealed record AnnotationToolStylesPreferences
             Highlighter = (Highlighter ?? ColoredToolStylePreference.CreateDefault(AnnotationToolGroup.Highlighter)).Normalize(AnnotationToolGroup.Highlighter),
             Mosaic = (Mosaic ?? SizedToolStylePreference.CreateDefault(AnnotationToolGroup.Mosaic)).Normalize(AnnotationToolGroup.Mosaic),
             Text = (Text ?? ColoredToolStylePreference.CreateDefault(AnnotationToolGroup.Text)).Normalize(AnnotationToolGroup.Text),
-            Eraser = (Eraser ?? SizedToolStylePreference.CreateDefault(AnnotationToolGroup.Eraser)).Normalize(AnnotationToolGroup.Eraser)
+            Eraser = (Eraser ?? SizedToolStylePreference.CreateDefault(AnnotationToolGroup.Eraser)).Normalize(AnnotationToolGroup.Eraser),
+            StepCounter = (StepCounter ?? ColoredToolStylePreference.CreateDefault(AnnotationToolGroup.StepCounter)).Normalize(AnnotationToolGroup.StepCounter),
+            Spotlight = (Spotlight ?? SizedToolStylePreference.CreateDefault(AnnotationToolGroup.Spotlight)).Normalize(AnnotationToolGroup.Spotlight)
         };
     }
 
@@ -186,7 +196,9 @@ public sealed record AnnotationToolStylesPreferences
             Highlighter = normalized.Highlighter.ToToolStyle(AnnotationToolGroup.Highlighter),
             MosaicSizePreset = normalized.Mosaic.GetSizePreset(AnnotationToolGroup.Mosaic),
             Text = normalized.Text.ToToolStyle(AnnotationToolGroup.Text),
-            EraserSizePreset = normalized.Eraser.GetSizePreset(AnnotationToolGroup.Eraser)
+            EraserSizePreset = normalized.Eraser.GetSizePreset(AnnotationToolGroup.Eraser),
+            StepCounter = normalized.StepCounter.ToToolStyle(AnnotationToolGroup.StepCounter),
+            SpotlightSizePreset = normalized.Spotlight.GetSizePreset(AnnotationToolGroup.Spotlight)
         };
     }
 
@@ -199,6 +211,7 @@ public sealed record AnnotationToolStylesPreferences
             AnnotationToolGroup.Pen => (Pen ?? ColoredToolStylePreference.CreateDefault(group)).GetColor(group),
             AnnotationToolGroup.Highlighter => (Highlighter ?? ColoredToolStylePreference.CreateDefault(group)).GetColor(group),
             AnnotationToolGroup.Text => (Text ?? ColoredToolStylePreference.CreateDefault(group)).GetColor(group),
+            AnnotationToolGroup.StepCounter => (StepCounter ?? ColoredToolStylePreference.CreateDefault(group)).GetColor(group),
             _ => AnnotationToolStyle.GetDefaultColor(group)
         };
     }
@@ -214,6 +227,8 @@ public sealed record AnnotationToolStylesPreferences
             AnnotationToolGroup.Mosaic => (Mosaic ?? SizedToolStylePreference.CreateDefault(group)).GetSizePreset(group),
             AnnotationToolGroup.Text => (Text ?? ColoredToolStylePreference.CreateDefault(group)).GetSizePreset(group),
             AnnotationToolGroup.Eraser => (Eraser ?? SizedToolStylePreference.CreateDefault(group)).GetSizePreset(group),
+            AnnotationToolGroup.StepCounter => (StepCounter ?? ColoredToolStylePreference.CreateDefault(group)).GetSizePreset(group),
+            AnnotationToolGroup.Spotlight => (Spotlight ?? SizedToolStylePreference.CreateDefault(group)).GetSizePreset(group),
             _ => AnnotationToolStyle.GetDefaultSizePreset(group)
         };
     }

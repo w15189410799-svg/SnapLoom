@@ -98,6 +98,7 @@ public sealed partial class AnnotationSessionState
         _redoStack.Clear();
         _activeAnnotationIndex = -1;
         _isHistoricalSelection = false;
+        SyncNextStepNumberAfterHistoryChange(entry);
         return true;
     }
 
@@ -205,7 +206,9 @@ public sealed partial class AnnotationSessionState
         bool hasOtherAffectedItemBelow = false;
         for (int i = 0; i < _committedItems.Count; i++)
         {
-            if (removedIndexSet.Contains(i) || AnnotationEraserMath.IsEraserItem(_committedItems[i]))
+            if (removedIndexSet.Contains(i) ||
+                AnnotationEraserMath.IsEraserItem(_committedItems[i]) ||
+                _committedItems[i] is SpotlightAnnotation)
             {
                 continue;
             }
@@ -223,20 +226,23 @@ public sealed partial class AnnotationSessionState
             _committedItems.RemoveAt(fullyErased[i].OriginalIndex);
         }
 
+        AnnotationHistoryEntry compositeEntry;
         if (hasOtherAffectedItemBelow)
         {
             int addedIndex = _committedItems.Count;
             _committedItems.Add(eraserItem);
-            _undoStack.Add(AnnotationHistoryEntry.CreateCompositeEdit(fullyErased, addedIndex, eraserItem));
+            compositeEntry = AnnotationHistoryEntry.CreateCompositeEdit(fullyErased, addedIndex, eraserItem);
         }
         else
         {
-            _undoStack.Add(AnnotationHistoryEntry.CreateCompositeEdit(fullyErased, addedIndex: -1, addedItem: null));
+            compositeEntry = AnnotationHistoryEntry.CreateCompositeEdit(fullyErased, addedIndex: -1, addedItem: null);
         }
 
+        _undoStack.Add(compositeEntry);
         _redoStack.Clear();
         _activeAnnotationIndex = -1;
         _isHistoricalSelection = false;
+        SyncNextStepNumberAfterHistoryChange(compositeEntry);
     }
 
     private void UndoCompositeEdit(AnnotationHistoryEntry entry)

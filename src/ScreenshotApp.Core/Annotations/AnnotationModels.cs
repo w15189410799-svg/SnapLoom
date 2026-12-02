@@ -19,11 +19,13 @@ public enum AnnotationTool
     Pen,
     Highlighter,
     Eraser,
-    Select
+    Select,
+    StepCounter,
+    Spotlight
 }
 
 /// <summary>
-/// 主工具条标注大类入口（独立选择工具 + 7 大绘制类）。
+/// 主工具条标注大类入口（独立选择工具 + 9 大绘制类）。
 /// </summary>
 public enum AnnotationToolGroup
 {
@@ -35,7 +37,9 @@ public enum AnnotationToolGroup
     Mosaic,
     Text,
     Eraser,
-    Select
+    Select,
+    StepCounter,
+    Spotlight
 }
 
 /// <summary>
@@ -106,6 +110,8 @@ public static class AnnotationToolMetadata
             AnnotationTool.Text => AnnotationToolGroup.Text,
             AnnotationTool.Eraser => AnnotationToolGroup.Eraser,
             AnnotationTool.Select => AnnotationToolGroup.Select,
+            AnnotationTool.StepCounter => AnnotationToolGroup.StepCounter,
+            AnnotationTool.Spotlight => AnnotationToolGroup.Spotlight,
             _ => AnnotationToolGroup.None
         };
     }
@@ -305,6 +311,61 @@ public static class AnnotationStyleMetrics
             GetFontSize(AnnotationSizePreset.Small, dpiScale),
             GetFontSize(AnnotationSizePreset.Medium, dpiScale),
             GetFontSize(AnnotationSizePreset.Large, dpiScale));
+    }
+
+    public static float GetStepBadgeRadius(AnnotationSizePreset preset, double dpiScale = 1.0)
+    {
+        double scale = NormalizeScale(dpiScale);
+        float baseRadius = preset switch
+        {
+            AnnotationSizePreset.Small => 12f,
+            AnnotationSizePreset.Medium => 16f,
+            AnnotationSizePreset.Large => 22f,
+            _ => 16f
+        };
+
+        return (float)Math.Max(8.0, Math.Round(baseRadius * scale, 1));
+    }
+
+    public static float GetStepBadgeFontSize(float radius)
+    {
+        return GetStepBadgeFontSize(radius, number: 1);
+    }
+
+    public static float GetStepBadgeFontSize(float radius, int number)
+    {
+        float safeRadius = float.IsFinite(radius) && radius > 0f ? radius : 16f;
+        float ratio = number >= 10 ? 0.96f : 1.18f;
+        return (float)Math.Max(9.0, Math.Round(safeRadius * ratio, 1));
+    }
+
+    public static AnnotationSizePreset InferStepBadgeSizePreset(float radius, double dpiScale = 1.0)
+    {
+        return InferNearestPreset(
+            radius,
+            GetStepBadgeRadius(AnnotationSizePreset.Small, dpiScale),
+            GetStepBadgeRadius(AnnotationSizePreset.Medium, dpiScale),
+            GetStepBadgeRadius(AnnotationSizePreset.Large, dpiScale));
+    }
+
+    public static byte GetSpotlightDimAlpha(AnnotationSizePreset preset)
+    {
+        return preset switch
+        {
+            AnnotationSizePreset.Small => 96,
+            AnnotationSizePreset.Medium => 148,
+            AnnotationSizePreset.Large => 196,
+            _ => 148
+        };
+    }
+
+    public static AnnotationSizePreset InferSpotlightSizePreset(byte dimAlpha)
+    {
+        return InferNearestPreset(
+            dimAlpha,
+            GetSpotlightDimAlpha(AnnotationSizePreset.Small),
+            GetSpotlightDimAlpha(AnnotationSizePreset.Medium),
+            GetSpotlightDimAlpha(AnnotationSizePreset.Large));
     }
 
     private static AnnotationSizePreset InferNearestPreset(float actual, float small, float medium, float large)

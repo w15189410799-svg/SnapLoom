@@ -142,6 +142,11 @@ public sealed partial class AnnotationSessionState
         _isHistoricalSelection = false;
         _undoStack.Add(AnnotationHistoryEntry.CreateDelete(index, removed));
         _redoStack.Clear();
+        if (removed is StepAnnotation)
+        {
+            SyncNextStepNumberFromCommittedItems();
+        }
+
         return true;
     }
 
@@ -162,7 +167,8 @@ public sealed partial class AnnotationSessionState
         AnnotationItem active = _committedItems[activeIndex];
         AnnotationEditHit hit = AnnotationEditMath.HitTestDetailed(active, physicalX, physicalY, dpiScale);
         if (hit.Handle == AnnotationEditHandle.None ||
-            AnnotationEraserMath.IsPointCoveredByAnyEraserAbove(_committedItems, activeIndex, physicalX, physicalY))
+            (active is not SpotlightAnnotation &&
+             AnnotationEraserMath.IsPointCoveredByAnyEraserAbove(_committedItems, activeIndex, physicalX, physicalY)))
         {
             return false;
         }
@@ -374,7 +380,14 @@ public sealed partial class AnnotationSessionState
                 break;
 
             default:
-                return false;
+                if (!TryApplyExplainerHandleEdit(_editInitialItem, rawCursor, dx, dy, selectionBounds, lockConstraint, out AnnotationItem? explainerUpdated) ||
+                    explainerUpdated is null)
+                {
+                    return false;
+                }
+
+                updated = explainerUpdated;
+                break;
         }
 
         if (Equals(updated, ActiveAnnotation))
@@ -450,6 +463,7 @@ public sealed partial class AnnotationSessionState
             ShapeAnnotation shape => shape with { Color = color },
             PolylineAnnotation polyline => polyline with { Color = color },
             TextAnnotation text => text with { Color = color },
+            StepAnnotation step => step with { Color = color },
             _ => null
         });
     }
@@ -470,6 +484,8 @@ public sealed partial class AnnotationSessionState
             ShapeAnnotation shape => shape with { StrokeWidth = AnnotationStyleMetrics.GetStrokeWidth(preset, activeDpiScale) },
             PolylineAnnotation polyline => polyline with { StrokeWidth = AnnotationStyleMetrics.GetStrokeWidth(preset, activeDpiScale) },
             TextAnnotation text => ResizeActiveTextFont(text, preset, activeDpiScale, selectionBounds),
+            StepAnnotation step => ResizeActiveStepBadge(step, preset, activeDpiScale),
+            SpotlightAnnotation spotlight => spotlight with { DimAlpha = AnnotationStyleMetrics.GetSpotlightDimAlpha(preset) },
             _ => null
         });
     }
@@ -570,6 +586,13 @@ public sealed partial class AnnotationSessionState
             case TextAnnotation text:
                 return !string.IsNullOrWhiteSpace(text.Text);
 
+            case StepAnnotation step:
+                return float.IsFinite(step.Radius) && step.Radius > 0f;
+
+            case SpotlightAnnotation spotlight:
+                return spotlight.Bounds.Width >= MinRectangleDimensionPixels &&
+                       spotlight.Bounds.Height >= MinRectangleDimensionPixels;
+
             default:
                 return true;
         }
@@ -583,6 +606,8 @@ public sealed partial class AnnotationSessionState
             ArrowAnnotation => ActiveTool == AnnotationTool.Arrow,
             LineAnnotation => ActiveTool == AnnotationTool.Line,
             TextAnnotation => ActiveTool == AnnotationTool.Text,
+            StepAnnotation => ActiveTool == AnnotationTool.StepCounter,
+            SpotlightAnnotation spotlight => ActiveTool == AnnotationTool.Spotlight && SpotlightShape == spotlight.Shape,
             _ => false
         };
     }

@@ -20,6 +20,8 @@
   <Geometry x:Key="IconPenGeometry">M 11.2,2.4 L 13.6,4.8 L 5.6,12.8 L 2.5,13.5 L 3.2,10.4 Z M 9.5,4.1 L 11.9,6.5</Geometry>
   <Geometry x:Key="IconHighlighterGeometry">M 9.8,2.3 L 13.5,6 L 7.4,12.1 L 3.7,8.4 Z M 3.7,8.4 L 2.4,11.6 L 4.4,13.6 L 7.4,12.1 M 7.5,13.6 L 13.8,13.6</Geometry>
   <Geometry x:Key="IconEraserGeometry">M 9.6,3.6 L 13.4,7.4 L 7.6,13.2 L 4.8,13.2 L 2.4,10.8 Z M 5.8,7.4 L 9.6,11.2 M 7.6,13.2 L 13.6,13.2</Geometry>
+  <Geometry x:Key="IconStepCounterGeometry">M 12.2,8.9 L 13.6,13.4 L 9.2,11.9 A 5.0,5.0 0 1 1 12.2,8.9 Z M 6.5,5.8 L 7.7,4.7 L 7.7,9.7 M 6.4,9.7 L 9.0,9.7</Geometry>
+  <Geometry x:Key="IconSpotlightGeometry">M 6.2,2.2 L 9.8,2.2 L 10.6,4.4 L 5.4,4.4 Z M 5.6,4.6 L 2.6,11.8 M 10.4,4.6 L 13.4,11.8 M 2.6,12.0 A 5.4,1.9 0 1 0 13.4,12.0 A 5.4,1.9 0 1 0 2.6,12.0 Z</Geometry>
   <Geometry x:Key="IconUndoGeometry">M 5.5,3.5 L 2.5,6.5 L 5.5,9.5 M 3,6.5 L 9.5,6.5 A 3.5,3.5 0 1 1 9.5,13.5 L 6,13.5</Geometry>
   <Geometry x:Key="IconRedoGeometry">M 10.5,3.5 L 13.5,6.5 L 10.5,9.5 M 13,6.5 L 6.5,6.5 A 3.5,3.5 0 1 0 6.5,13.5 L 10,13.5</Geometry>
   <Geometry x:Key="IconPinGeometry">M 9.5,2.5 L 13.5,6.5 M 10.5,3.5 L 7.5,6.5 L 5,6.5 L 4,7.5 L 8.5,12 L 9.5,11 L 9.5,8.5 L 12.5,5.5 M 6.2,9.8 L 2.5,13.5</Geometry>

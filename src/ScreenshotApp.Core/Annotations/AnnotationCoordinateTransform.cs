@@ -30,6 +30,12 @@ public static class AnnotationCoordinateTransform
             MosaicAnnotation mosaic => mosaic with { Points = TranslatePoints(mosaic.Points, deltaX, deltaY) },
             MosaicRectAnnotation mosaicRect => mosaicRect with { Bounds = TranslateRect(mosaicRect.Bounds, deltaX, deltaY) },
             TextAnnotation text => text with { Anchor = TranslatePoint(text.Anchor, deltaX, deltaY) },
+            StepAnnotation step => step with
+            {
+                Center = TranslatePoint(step.Center, deltaX, deltaY),
+                TailTip = step.TailTip is { } tip ? TranslatePoint(tip, deltaX, deltaY) : null
+            },
+            SpotlightAnnotation spotlight => spotlight with { Bounds = TranslateRect(spotlight.Bounds, deltaX, deltaY) },
             EraserAnnotation eraser => eraser with { Points = TranslatePoints(eraser.Points, deltaX, deltaY) },
             EraserRectAnnotation eraserRect => eraserRect with { Bounds = TranslateRect(eraserRect.Bounds, deltaX, deltaY) },
             _ => throw new NotSupportedException($"Unsupported annotation item type '{item.GetType().Name}'.")

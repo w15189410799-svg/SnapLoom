@@ -137,6 +137,7 @@ public sealed partial class OverlayCoordinator : IDisposable
         HighlighterDrawMode = _activeAnnotations.HighlighterDrawMode,
         EraserDrawMode = _activeAnnotations.EraserDrawMode,
         EraserMode = _activeAnnotations.EraserMode,
+        SpotlightShape = _activeAnnotations.SpotlightShape,
         ToolStyles = AnnotationToolStylesPreferences.FromToolStyleSet(_activeAnnotations.GetToolStylesSnapshot())
     };
 
@@ -157,6 +158,7 @@ public sealed partial class OverlayCoordinator : IDisposable
         _ = _activeAnnotations.SetRegionDrawMode(AnnotationTool.Highlighter, normalized.HighlighterDrawMode);
         _ = _activeAnnotations.SetRegionDrawMode(AnnotationTool.Eraser, normalized.EraserDrawMode);
         _ = _activeAnnotations.SetEraserMode(normalized.GetEffectiveEraserMode());
+        _ = _activeAnnotations.SetSpotlightShape(normalized.SpotlightShape);
         _preferredColorFormat = normalized.PickerColorFormat;
 
         if (_activeSession is not null)

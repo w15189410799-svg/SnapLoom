@@ -88,7 +88,8 @@ public sealed partial class AnnotationSessionState
         if (selectionBounds.IsEmpty ||
             ActiveTool is not (AnnotationTool.Rectangle or AnnotationTool.RoundedRectangle or AnnotationTool.Ellipse
                 or AnnotationTool.Arrow or AnnotationTool.Mosaic
-                or AnnotationTool.Line or AnnotationTool.Pen or AnnotationTool.Highlighter or AnnotationTool.Eraser))
+                or AnnotationTool.Line or AnnotationTool.Pen or AnnotationTool.Highlighter or AnnotationTool.Eraser
+                or AnnotationTool.StepCounter or AnnotationTool.Spotlight))
         {
             return false;
         }
@@ -203,6 +204,12 @@ public sealed partial class AnnotationSessionState
                     _activeStrokePoints.ToArray(),
                     AnnotationStyleMetrics.GetEraserBrushRadius(SizePreset, dpiScale));
                 return true;
+
+            case AnnotationTool.StepCounter:
+                return BeginStepCounterStroke(clamped, dpiScale);
+
+            case AnnotationTool.Spotlight:
+                return BeginSpotlightStroke(clamped);
 
             default:
                 return false;
@@ -341,6 +348,12 @@ public sealed partial class AnnotationSessionState
                 };
                 return true;
 
+            case StepAnnotation step:
+                return UpdateStepCounterStroke(step, rawCursor, clamped, selectionBounds, lockAngle);
+
+            case SpotlightAnnotation spotlight:
+                return UpdateSpotlightStroke(spotlight, rawCursor, selectionBounds, lockAngle);
+
             default:
                 return false;
         }
@@ -391,6 +404,12 @@ public sealed partial class AnnotationSessionState
 
                 InProgressItem = shape with { Bounds = resolvedBounds };
                 return true;
+
+            case StepAnnotation step:
+                return UpdateStepCounterStroke(step, _lastUnclampedCursorPoint, _lastRawStrokePoint, selectionBounds, lockAngle);
+
+            case SpotlightAnnotation spotlight:
+                return UpdateSpotlightStroke(spotlight, _lastUnclampedCursorPoint, selectionBounds, lockAngle);
 
             default:
                 return false;
@@ -510,6 +529,17 @@ public sealed partial class AnnotationSessionState
                 }
 
                 break;
+
+            case SpotlightAnnotation spotlight:
+                if (spotlight.Bounds.Width < MinRectangleDimensionPixels || spotlight.Bounds.Height < MinRectangleDimensionPixels)
+                {
+                    return false;
+                }
+
+                break;
+
+            case StepAnnotation:
+                break;
         }
 
         if (AnnotationEraserMath.IsEraserItem(current))
@@ -519,6 +549,11 @@ public sealed partial class AnnotationSessionState
         }
 
         PushCommitted(current);
+        if (current is StepAnnotation committedStep)
+        {
+            OnStepAnnotationCommitted(committedStep);
+        }
+
         return true;
     }
 
@@ -748,6 +783,7 @@ public sealed partial class AnnotationSessionState
                 break;
         }
 
+        SyncNextStepNumberAfterHistoryChange(entry);
         return true;
     }
 
@@ -818,6 +854,7 @@ public sealed partial class AnnotationSessionState
                 break;
         }
 
+        SyncNextStepNumberAfterHistoryChange(entry);
         return true;
     }
 
@@ -829,6 +866,7 @@ public sealed partial class AnnotationSessionState
         _redoStack.Clear();
         CancelStroke();
         ResetEditingStateOnClear();
+        ResetStepNumberOnClear();
         ActiveTextDraft = null;
         ActiveTool = AnnotationTool.None;
     }

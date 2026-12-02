@@ -259,6 +259,10 @@ public sealed partial class OverlayCoordinator
                     shape.Bounds.Top + (shape.Bounds.Height / 2)),
                 PolylineAnnotation polyline => ResolveDpiScaleAt(polyline.Start.X, polyline.Start.Y),
                 TextAnnotation text => ResolveDpiScaleAt(text.Anchor.X, text.Anchor.Y),
+                StepAnnotation step => ResolveDpiScaleAt(step.Center.X, step.Center.Y),
+                SpotlightAnnotation spotlight => ResolveDpiScaleAt(
+                    spotlight.Bounds.Left + (spotlight.Bounds.Width / 2),
+                    spotlight.Bounds.Top + (spotlight.Bounds.Height / 2)),
                 _ => _activeSession is not null
                     ? ResolveDpiScaleAt(_activeSession.CursorX, _activeSession.CursorY)
                     : 1.0

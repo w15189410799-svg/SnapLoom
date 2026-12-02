@@ -151,6 +151,12 @@
         <Button x:Name="EraserToolButton" ToolTip="橡皮擦 · 自由涂抹 (7)" Style="{StaticResource PinToolButtonStyle}" Click="OnEraserToolButtonClick">
           <Path Data="{StaticResource IconEraserGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
         </Button>
+        <Button x:Name="StepCounterToolButton" ToolTip="步骤序号标号 (8 · 单击编号 / 拖拽尖尾)" Style="{StaticResource PinToolButtonStyle}" Click="OnStepCounterToolButtonClick">
+          <Path Data="{StaticResource IconStepCounterGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </Button>
+        <Button x:Name="SpotlightToolButton" ToolTip="聚光灯 · 圆角高亮 (9)" Style="{StaticResource PinToolButtonStyle}" Click="OnSpotlightToolButtonClick">
+          <Path Data="{StaticResource IconSpotlightGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </Button>
         <Border Width="1" Height="16" Margin="4,0" Background="#33FFFFFF" />
         <Button x:Name="SmartRedactButton" ToolTip="一键智能脱敏 (M · 采样原始底图)" Style="{StaticResource PinToolButtonStyle}" Click="OnSmartRedactButtonClick">
           <Path Data="{StaticResource IconSmartRedactGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
@@ -210,6 +216,24 @@
             </Button>
           </StackPanel>
 
+          <StackPanel x:Name="StepCounterSubModeHost" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+            <Button x:Name="StepDecrementButton" Content="−" ToolTip="减小编号" Style="{StaticResource PinToolButtonStyle}" Width="22" Height="24" FontSize="12" Click="OnStepDecrementButtonClick" />
+            <Border Background="#22FFFFFF" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="4" MinWidth="24" Height="22" Padding="4,0" Margin="1,0" VerticalAlignment="Center">
+              <TextBlock x:Name="StepNumberValueText" Text="1" Foreground="#FFF8FAFC" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="11.5" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <Button x:Name="StepIncrementButton" Content="+" ToolTip="增大编号" Style="{StaticResource PinToolButtonStyle}" Width="22" Height="24" FontSize="12" Click="OnStepIncrementButtonClick" />
+            <Button x:Name="StepResetButton" Content="重置 1" ToolTip="重置编号为 1" Style="{StaticResource PinToolButtonStyle}" Width="Auto" MinWidth="40" Height="24" Padding="5,0" FontSize="10.5" Click="OnStepResetButtonClick" />
+          </StackPanel>
+
+          <StackPanel x:Name="SpotlightSubModeHost" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+            <Button x:Name="SpotlightRectButton" ToolTip="矩形高亮区" Style="{StaticResource PinToolButtonStyle}" Width="24" Height="24" Click="OnSpotlightRectButtonClick">
+              <Path Data="{StaticResource IconRectGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+            </Button>
+            <Button x:Name="SpotlightRoundedRectButton" ToolTip="圆角高亮区" Style="{StaticResource PinToolButtonStyle}" Width="24" Height="24" Click="OnSpotlightRoundedRectButtonClick">
+              <Path Data="{StaticResource IconRoundedRectGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+            </Button>
+          </StackPanel>
+
           <Border x:Name="SubModeDivider" Width="1" Height="14" Margin="5,0" Background="#33FFFFFF" Visibility="Collapsed" />
 
           <StackPanel x:Name="SizePresetHost" Orientation="Horizontal" VerticalAlignment="Center">
@@ -222,6 +246,12 @@
             <Button x:Name="SizeLargeButton" ToolTip="粗线宽" Style="{StaticResource PinToolButtonStyle}" Width="24" Height="24" Click="OnSizeLargeButtonClick">
               <Ellipse Width="10" Height="10" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Control}}" IsHitTestVisible="False" />
             </Button>
+          </StackPanel>
+
+          <StackPanel x:Name="SpotlightDimHost" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+            <Button x:Name="SpotlightDimLightButton" Content="轻" ToolTip="轻度暗幕" Style="{StaticResource PinToolButtonStyle}" Width="24" Height="24" FontSize="11" Click="OnSizeSmallButtonClick" />
+            <Button x:Name="SpotlightDimMediumButton" Content="中" ToolTip="标准暗幕" Style="{StaticResource PinToolActiveButtonStyle}" Width="24" Height="24" FontSize="11" Click="OnSizeMediumButtonClick" />
+            <Button x:Name="SpotlightDimDarkButton" Content="深" ToolTip="深度暗幕" Style="{StaticResource PinToolButtonStyle}" Width="24" Height="24" FontSize="11" Click="OnSizeLargeButtonClick" />
           </StackPanel>
 
           <StackPanel x:Name="ColorPaletteHost" Orientation="Horizontal" VerticalAlignment="Center">

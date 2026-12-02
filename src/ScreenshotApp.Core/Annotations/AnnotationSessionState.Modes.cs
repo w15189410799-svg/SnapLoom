@@ -34,6 +34,8 @@ public sealed partial class AnnotationSessionState
             AnnotationToolGroup.Text => AnnotationTool.Text,
             AnnotationToolGroup.Eraser => AnnotationTool.Eraser,
             AnnotationToolGroup.Select => AnnotationTool.Select,
+            AnnotationToolGroup.StepCounter => AnnotationTool.StepCounter,
+            AnnotationToolGroup.Spotlight => AnnotationTool.Spotlight,
             _ => AnnotationTool.None
         };
     }

@@ -175,6 +175,8 @@ public sealed record AnnotationPreferences
 
     public AnnotationEraserMode? EraserMode { get; init; }
 
+    public AnnotationSpotlightShape SpotlightShape { get; init; } = AnnotationSpotlightShape.RoundedRectangle;
+
     public AnnotationToolStylesPreferences? ToolStyles { get; init; }
 
     public AnnotationEraserMode GetEffectiveEraserMode()
@@ -246,6 +248,7 @@ public sealed record AnnotationPreferences
             HighlighterDrawMode = Enum.IsDefined(HighlighterDrawMode) ? HighlighterDrawMode : AnnotationRegionDrawMode.Brush,
             EraserDrawMode = safeEraserDrawMode,
             EraserMode = resolvedEraserMode,
+            SpotlightShape = Enum.IsDefined(SpotlightShape) ? SpotlightShape : AnnotationSpotlightShape.RoundedRectangle,
             ToolStyles = normalizedToolStyles
         };
     }

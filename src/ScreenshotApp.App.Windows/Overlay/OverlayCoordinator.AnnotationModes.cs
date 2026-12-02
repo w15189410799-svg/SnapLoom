@@ -113,4 +113,46 @@ public sealed partial class OverlayCoordinator
             PreferencesChanged?.Invoke(CurrentAnnotationPreferences);
         }
     }
+
+    internal void HandleSetSpotlightShape(AnnotationSpotlightShape shape)
+    {
+        if (_activeSession is null)
+        {
+            return;
+        }
+
+        AnnotationSpotlightShape previousPreference = _activeAnnotations.SpotlightShape;
+        _ = _activeAnnotations.SetSpotlightShape(shape);
+        RefreshAllOverlays();
+        if (_activeAnnotations.SpotlightShape != previousPreference)
+        {
+            PreferencesChanged?.Invoke(CurrentAnnotationPreferences);
+        }
+    }
+
+    internal void HandleStepNumberAdjust(int delta)
+    {
+        if (_activeSession is null)
+        {
+            return;
+        }
+
+        if (_activeAnnotations.AdjustActiveOrNextStepNumber(delta))
+        {
+            RefreshAllOverlays();
+        }
+    }
+
+    internal void HandleStepNumberReset()
+    {
+        if (_activeSession is null)
+        {
+            return;
+        }
+
+        if (_activeAnnotations.ResetActiveOrNextStepNumber())
+        {
+            RefreshAllOverlays();
+        }
+    }
 }

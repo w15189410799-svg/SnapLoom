@@ -31,6 +31,8 @@ public static partial class PinAnnotationPayloadCodec
     private const string KindText = "text";
     private const string KindEraser = "eraser";
     private const string KindEraserRect = "eraserRect";
+    private const string KindStep = "step";
+    private const string KindSpotlight = "spotlight";
 
     public static JsonElement? Serialize(IReadOnlyList<AnnotationItem>? annotations)
     {
@@ -188,6 +190,41 @@ public static partial class PinAnnotationPayloadCodec
                 writer.WriteStartObject();
                 writer.WriteString("kind", KindEraserRect);
                 WriteRect(writer, "bounds", eraserRect.Bounds);
+                writer.WriteEndObject();
+                return true;
+
+            case StepAnnotation step:
+                if (step.Number is < StepAnnotation.MinStepNumber or > StepAnnotation.MaxStepNumber ||
+                    !IsPositiveFinite(step.Radius))
+                {
+                    return false;
+                }
+
+                writer.WriteStartObject();
+                writer.WriteString("kind", KindStep);
+                WritePoint(writer, "center", step.Center);
+                writer.WriteNumber("number", step.Number);
+                WriteColor(writer, "color", step.Color);
+                writer.WriteNumber("radius", step.Radius);
+                if (step.TailTip is { } tailTip && AnnotationExplainerMath.HasVisibleTail(step.Center, step.Radius, tailTip))
+                {
+                    WritePoint(writer, "tailTip", tailTip);
+                }
+
+                writer.WriteEndObject();
+                return true;
+
+            case SpotlightAnnotation spotlight:
+                if (spotlight.Bounds.IsEmpty || !Enum.IsDefined(spotlight.Shape) || spotlight.DimAlpha == 0)
+                {
+                    return false;
+                }
+
+                writer.WriteStartObject();
+                writer.WriteString("kind", KindSpotlight);
+                WriteRect(writer, "bounds", spotlight.Bounds);
+                writer.WriteString("shape", spotlight.Shape.ToString());
+                writer.WriteNumber("dimAlpha", spotlight.DimAlpha);
                 writer.WriteEndObject();
                 return true;
 

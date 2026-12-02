@@ -26,13 +26,13 @@ public enum AnnotationEditHandle
 /// 活跃矢量标注编辑的纯物理像素几何算法（命中容差、8 向缩放与翻转、端点锁角调整、整体平移边界钳位）。
 /// 零 WPF/Win32 依赖，完整支持负坐标副屏与混合 DPI 缩放。
 /// </summary>
-public static class AnnotationEditMath
+public static partial class AnnotationEditMath
 {
     public const int ClickPlaceDragThresholdPixels = 4;
 
     public static bool SupportsActiveEdit(AnnotationItem? item)
     {
-        return item is ShapeAnnotation or PolylineAnnotation or TextAnnotation;
+        return item is ShapeAnnotation or PolylineAnnotation or TextAnnotation or StepAnnotation or SpotlightAnnotation;
     }
 
     public static float GetHandleHitRadius(double dpiScale = 1.0)
@@ -114,6 +114,8 @@ public static class AnnotationEditMath
                 bodyTolerance),
             ShapeAnnotation shape => new AnnotationEditHit(HitTestShape(shape, physicalX, physicalY, handleRadius, bodyTolerance)),
             TextAnnotation text => new AnnotationEditHit(HitTestText(text, physicalX, physicalY, bodyTolerance)),
+            StepAnnotation step => new AnnotationEditHit(HitTestStep(step, physicalX, physicalY, handleRadius, bodyTolerance)),
+            SpotlightAnnotation spotlight => new AnnotationEditHit(HitTestSpotlight(spotlight, physicalX, physicalY, handleRadius, bodyTolerance)),
             _ => AnnotationEditHit.None
         };
     }
@@ -145,6 +147,8 @@ public static class AnnotationEditMath
                 bodyTolerance),
             ShapeAnnotation shape => HitTestShapeBody(shape, physicalX, physicalY, bodyTolerance),
             TextAnnotation text => HitTestText(text, physicalX, physicalY, bodyTolerance) == AnnotationEditHandle.Body,
+            StepAnnotation step => HitTestStepBody(step, physicalX, physicalY, bodyTolerance),
+            SpotlightAnnotation spotlight => HitTestSpotlightBody(spotlight, physicalX, physicalY, bodyTolerance),
             _ => false
         };
     }
