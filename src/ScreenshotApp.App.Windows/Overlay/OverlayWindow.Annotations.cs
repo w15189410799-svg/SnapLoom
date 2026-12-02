@@ -273,7 +273,11 @@ public sealed partial class OverlayWindow
 
                 SizePresetHost.Visibility = Visibility.Collapsed;
                 SpotlightDimHost.Visibility = Visibility.Visible;
-                SyncSpotlightDimButtons(AnnotationStyleMetrics.InferSpotlightSizePreset(spotlight.DimAlpha), normalStyle, activeStyle);
+                byte effectiveDimAlpha = AnnotationExplainerMath.ResolveEffectiveSpotlightDimAlpha(annotations.CommittedItems);
+                SyncSpotlightDimButtons(
+                    AnnotationStyleMetrics.InferSpotlightSizePreset(effectiveDimAlpha > 0 ? effectiveDimAlpha : spotlight.DimAlpha),
+                    normalStyle,
+                    activeStyle);
 
                 ColorPaletteHost.Visibility = Visibility.Collapsed;
                 ColorPaletteDivider.Visibility = Visibility.Collapsed;

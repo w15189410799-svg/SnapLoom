@@ -38,7 +38,7 @@ public sealed partial class OverlayCanvasElement
 
         if (inProgress is MosaicAnnotation or MosaicRectAnnotation or EraserAnnotation or EraserRectAnnotation)
         {
-            DrawSingleAnnotation(dc, monitor, inProgress, selectionBounds, scaleX, scaleY, isInProgress: true);
+            DrawSingleAnnotation(dc, monitor, inProgress, selectionBounds, scaleX, scaleY, isInProgress: false);
         }
 
         // 2. 聚光灯统一单层联合镂空暗幕（CombinedGeometry Exclude，绝不双重叠加）+ 1px 外缘高光
@@ -79,7 +79,7 @@ public sealed partial class OverlayCanvasElement
             {
                 if (seenForeground)
                 {
-                    DrawForegroundEraserOverSpotlight(dc, monitor, committed[i], selectionBounds, dimGeometry, dimBrush, scaleX, scaleY, isInProgress: false);
+                    DrawForegroundEraserOverSpotlight(dc, monitor, committed[i], committed, inProgress, i, selectionBounds, dimGeometry, dimBrush, scaleX, scaleY);
                 }
 
                 continue;
@@ -95,7 +95,7 @@ public sealed partial class OverlayCanvasElement
             {
                 if (seenForeground)
                 {
-                    DrawForegroundEraserOverSpotlight(dc, monitor, inProgress, selectionBounds, dimGeometry, dimBrush, scaleX, scaleY, isInProgress: true);
+                    DrawForegroundEraserOverSpotlight(dc, monitor, inProgress, committed, inProgress: null, -1, selectionBounds, dimGeometry, dimBrush, scaleX, scaleY);
                 }
             }
             else
@@ -103,20 +103,33 @@ public sealed partial class OverlayCanvasElement
                 DrawSingleAnnotation(dc, monitor, inProgress, selectionBounds, scaleX, scaleY, isInProgress: true);
             }
         }
+
+        if (inProgress is EraserRectAnnotation inProgressEraserRect)
+        {
+            DrawRegionMarqueeOutline(dc, monitor, inProgressEraserRect.Bounds, scaleX, scaleY);
+        }
+        else if (inProgress is MosaicRectAnnotation inProgressMosaicRect)
+        {
+            DrawRegionMarqueeOutline(dc, monitor, inProgressMosaicRect.Bounds, scaleX, scaleY);
+        }
     }
 
     private void DrawForegroundEraserOverSpotlight(
         DrawingContext dc,
         MonitorInfo monitor,
         AnnotationItem eraserItem,
+        IReadOnlyList<AnnotationItem> committed,
+        AnnotationItem? inProgress,
+        int eraserCommittedIndex,
         PixelRect selectionBounds,
         Geometry? dimGeometry,
         Brush? dimBrush,
         double scaleX,
-        double scaleY,
-        bool isInProgress)
+        double scaleY)
     {
-        DrawSingleAnnotation(dc, monitor, eraserItem, selectionBounds, scaleX, scaleY, isInProgress);
+        DrawSingleAnnotation(dc, monitor, eraserItem, selectionBounds, scaleX, scaleY, isInProgress: false);
+        ReplaySubsequentBaseLayersInsideEraser(dc, monitor, eraserItem, committed, inProgress, eraserCommittedIndex, selectionBounds, scaleX, scaleY);
+
         if (dimGeometry is null || dimBrush is null)
         {
             return;

@@ -9,13 +9,19 @@ internal enum AnnotationHistoryKind
     Delete,
     Modify,
     AddBatch,
-    CompositeEdit
+    CompositeEdit,
+    ModifyBatch
 }
 
 /// <summary>
 /// 记录复合原子操作中被移除图元及其操作前的原始 Z-order 索引。
 /// </summary>
 internal readonly record struct IndexedAnnotationItem(int OriginalIndex, AnnotationItem Item);
+
+/// <summary>
+/// 记录批量原位修改操作中单条图元的索引与变更前后快照。
+/// </summary>
+internal readonly record struct IndexedAnnotationModification(int Index, AnnotationItem OldItem, AnnotationItem NewItem);
 
 /// <summary>
 /// 统一操作级历史记录条目：记录精确 Z-order 索引与变更前后不可变图元快照，确保 Undo/Redo 严格原位还原与重做。
@@ -26,7 +32,8 @@ internal readonly record struct AnnotationHistoryEntry(
     AnnotationItem? OldItem,
     AnnotationItem? NewItem,
     IReadOnlyList<AnnotationItem>? BatchItems = null,
-    IReadOnlyList<IndexedAnnotationItem>? RemovedItems = null)
+    IReadOnlyList<IndexedAnnotationItem>? RemovedItems = null,
+    IReadOnlyList<IndexedAnnotationModification>? ModifiedItems = null)
 {
     public static AnnotationHistoryEntry CreateAdd(int index, AnnotationItem item)
     {
@@ -101,5 +108,37 @@ internal readonly record struct AnnotationHistoryEntry(
             NewItem: addedItem,
             BatchItems: null,
             RemovedItems: Array.AsReadOnly(sortedRemoved));
+    }
+
+    public static AnnotationHistoryEntry CreateModifyBatch(
+        int activeIndex,
+        IReadOnlyList<IndexedAnnotationModification> modifications)
+    {
+        ArgumentNullException.ThrowIfNull(modifications);
+        if (modifications.Count == 0)
+        {
+            throw new ArgumentException("ModifyBatch history entry requires at least one modification.", nameof(modifications));
+        }
+
+        IndexedAnnotationModification[] copy = new IndexedAnnotationModification[modifications.Count];
+        for (int i = 0; i < modifications.Count; i++)
+        {
+            IndexedAnnotationModification m = modifications[i];
+            if (m.OldItem is null || m.NewItem is null)
+            {
+                throw new ArgumentException("ModifyBatch entries cannot contain null items.", nameof(modifications));
+            }
+
+            copy[i] = m;
+        }
+
+        return new AnnotationHistoryEntry(
+            AnnotationHistoryKind.ModifyBatch,
+            activeIndex,
+            OldItem: null,
+            NewItem: null,
+            BatchItems: null,
+            RemovedItems: null,
+            ModifiedItems: Array.AsReadOnly(copy));
     }
 }

@@ -2,7 +2,10 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
 using ScreenshotApp.Core.Annotations;
+using ScreenshotApp.Core.Geometry;
+using ScreenshotApp.Core.Selection;
 using ScreenshotApp.Platform.Abstractions.Models;
+using ScreenshotApp.Platform.Abstractions.Primitives;
 
 namespace ScreenshotApp.App.Windows.Overlay;
 
@@ -131,5 +134,114 @@ public sealed partial class OverlayCanvasElement
         };
         pen.Freeze();
         dc.DrawGeometry(null, pen, geom);
+    }
+
+    private void ReplaySubsequentBaseLayersInsideEraser(
+        DrawingContext dc,
+        MonitorInfo monitor,
+        AnnotationItem eraserItem,
+        IReadOnlyList<AnnotationItem> committed,
+        AnnotationItem? inProgress,
+        int eraserCommittedIndex,
+        PixelRect selectionBounds,
+        double scaleX,
+        double scaleY)
+    {
+        if (eraserCommittedIndex < 0 || !HasMosaicAfterIndex(committed, inProgress, eraserCommittedIndex))
+        {
+            return;
+        }
+
+        Geometry? eraserClip = BuildEraserClipGeometry(eraserItem, monitor, scaleX, scaleY);
+        if (eraserClip is null)
+        {
+            return;
+        }
+
+        int savedSolidCount = LastRenderedSolidMosaicBlockCount;
+        int savedPeekCount = LastRenderedPeekBlockCount;
+        dc.PushClip(eraserClip);
+        try
+        {
+            for (int j = eraserCommittedIndex + 1; j < committed.Count; j++)
+            {
+                if (committed[j] is MosaicAnnotation or MosaicRectAnnotation or EraserAnnotation or EraserRectAnnotation)
+                {
+                    DrawSingleAnnotation(dc, monitor, committed[j], selectionBounds, scaleX, scaleY, isInProgress: false);
+                }
+            }
+
+            if (inProgress is MosaicAnnotation or MosaicRectAnnotation or EraserAnnotation or EraserRectAnnotation)
+            {
+                DrawSingleAnnotation(dc, monitor, inProgress, selectionBounds, scaleX, scaleY, isInProgress: false);
+            }
+        }
+        finally
+        {
+            dc.Pop();
+            LastRenderedSolidMosaicBlockCount = savedSolidCount;
+            LastRenderedPeekBlockCount = savedPeekCount;
+        }
+    }
+
+    private static bool HasMosaicAfterIndex(IReadOnlyList<AnnotationItem> committed, AnnotationItem? inProgress, int eraserCommittedIndex)
+    {
+        for (int j = eraserCommittedIndex + 1; j < committed.Count; j++)
+        {
+            if (committed[j] is MosaicAnnotation or MosaicRectAnnotation)
+            {
+                return true;
+            }
+        }
+
+        return inProgress is MosaicAnnotation or MosaicRectAnnotation;
+    }
+
+    private static Geometry? BuildEraserClipGeometry(AnnotationItem eraserItem, MonitorInfo monitor, double scaleX, double scaleY)
+    {
+        if (eraserItem is EraserRectAnnotation rectEraser)
+        {
+            PixelRect visible = SelectionMath.Clamp(rectEraser.Bounds, monitor.PhysicalBounds);
+            if (visible.IsEmpty)
+            {
+                return null;
+            }
+
+            LogicalRect local = DpiScaleMath.ToLocalLogicalRect(visible, monitor.PhysicalBounds, scaleX, scaleY);
+            RectangleGeometry rectGeom = new(new Rect(local.X, local.Y, local.Width, local.Height));
+            rectGeom.Freeze();
+            return rectGeom;
+        }
+
+        if (eraserItem is EraserAnnotation brushEraser)
+        {
+            SmoothStrokePath smooth = AnnotationStrokeMath.ComputeSmoothStrokeSegments(brushEraser.Points);
+            if (smooth.IsEmpty)
+            {
+                return null;
+            }
+
+            double radius = Math.Max(1.0, brushEraser.BrushRadius);
+            if (smooth.IsSinglePoint)
+            {
+                EllipseGeometry circle = new(ToLocalPoint(smooth.Start.X, smooth.Start.Y, monitor, scaleX, scaleY), radius / scaleX, radius / scaleY);
+                circle.Freeze();
+                return circle;
+            }
+
+            StreamGeometry strokePath = BuildSmoothWpfGeometry(smooth, monitor, scaleX, scaleY);
+            Pen widenPen = new(Brushes.Black, (radius * 2.0) / scaleX)
+            {
+                StartLineCap = PenLineCap.Round,
+                EndLineCap = PenLineCap.Round,
+                LineJoin = PenLineJoin.Round
+            };
+            widenPen.Freeze();
+            PathGeometry widened = strokePath.GetWidenedPathGeometry(widenPen);
+            widened.Freeze();
+            return widened;
+        }
+
+        return null;
     }
 }

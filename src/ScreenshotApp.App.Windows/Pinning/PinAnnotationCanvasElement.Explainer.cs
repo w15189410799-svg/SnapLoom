@@ -36,7 +36,7 @@ public sealed partial class PinAnnotationCanvasElement
 
         if (inProgress is MosaicAnnotation or MosaicRectAnnotation or EraserAnnotation or EraserRectAnnotation)
         {
-            DrawSingleAnnotation(dc, inProgress, imageBounds, isInProgress: true);
+            DrawSingleAnnotation(dc, inProgress, imageBounds, isInProgress: false);
         }
 
         // 2. 聚光灯统一单层联合镂空暗幕 + 1px 外缘高光边
@@ -83,7 +83,7 @@ public sealed partial class PinAnnotationCanvasElement
             {
                 if (seenForeground)
                 {
-                    DrawForegroundEraserOverSpotlight(dc, committed[i], imageBounds, dimGeometry, dimBrush, isInProgress: false);
+                    DrawForegroundEraserOverSpotlight(dc, committed[i], committed, inProgress, i, imageBounds, dimGeometry, dimBrush);
                 }
 
                 continue;
@@ -99,7 +99,7 @@ public sealed partial class PinAnnotationCanvasElement
             {
                 if (seenForeground)
                 {
-                    DrawForegroundEraserOverSpotlight(dc, inProgress, imageBounds, dimGeometry, dimBrush, isInProgress: true);
+                    DrawForegroundEraserOverSpotlight(dc, inProgress, committed, inProgress: null, -1, imageBounds, dimGeometry, dimBrush);
                 }
             }
             else
@@ -107,17 +107,30 @@ public sealed partial class PinAnnotationCanvasElement
                 DrawSingleAnnotation(dc, inProgress, imageBounds, isInProgress: true);
             }
         }
+
+        if (inProgress is EraserRectAnnotation inProgressEraserRect)
+        {
+            DrawRegionMarqueeOutline(dc, inProgressEraserRect.Bounds, imageBounds);
+        }
+        else if (inProgress is MosaicRectAnnotation inProgressMosaicRect)
+        {
+            DrawRegionMarqueeOutline(dc, inProgressMosaicRect.Bounds, imageBounds);
+        }
     }
 
     private void DrawForegroundEraserOverSpotlight(
         DrawingContext dc,
         AnnotationItem eraserItem,
+        IReadOnlyList<AnnotationItem> committed,
+        AnnotationItem? inProgress,
+        int eraserCommittedIndex,
         PixelRect imageBounds,
         Geometry? dimGeometry,
-        Brush? dimBrush,
-        bool isInProgress)
+        Brush? dimBrush)
     {
-        DrawSingleAnnotation(dc, eraserItem, imageBounds, isInProgress);
+        DrawSingleAnnotation(dc, eraserItem, imageBounds, isInProgress: false);
+        ReplaySubsequentBaseLayersInsideEraser(dc, eraserItem, committed, inProgress, eraserCommittedIndex, imageBounds);
+
         if (dimGeometry is null || dimBrush is null)
         {
             return;

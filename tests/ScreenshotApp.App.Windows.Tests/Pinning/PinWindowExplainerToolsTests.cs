@@ -2,6 +2,8 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using ScreenshotApp.App.Windows.Pinning;
 using ScreenshotApp.Core.Annotations;
 using ScreenshotApp.Core.Imaging;
@@ -144,6 +146,70 @@ public sealed class PinWindowExplainerToolsTests : IDisposable
 
             restored.ExitAnnotationEditMode(commitPending: true);
             restored.Close();
+            Assert.Equal(liveDibsBefore, GdiResourceTracker.LiveDIBs);
+        });
+    }
+
+    [Fact]
+    public void PinWindow_EraserBeforeMosaicUnderSpotlight_PreservesMosaicInLivePreviewMatchingSkiaBake()
+    {
+        RunOnStaThread(_ =>
+        {
+            int liveDibsBefore = GdiResourceTracker.LiveDIBs;
+            using PinWindowManager manager = new(new FakeMonitorService(Primary100));
+
+            // 1px 高对比棋盘底图：原始单像素为 250 或 10，马赛克格均色约 130
+            PixelRect bounds = new(120, 120, 240, 180);
+            int stride = bounds.Width * 4;
+            byte[] stripePixels = new byte[stride * bounds.Height];
+            for (int y = 0; y < bounds.Height; y++)
+            {
+                for (int x = 0; x < bounds.Width; x++)
+                {
+                    byte v = ((x + y) & 1) == 0 ? (byte)250 : (byte)10;
+                    int idx = (y * stride) + (x * 4);
+                    stripePixels[idx] = v;
+                    stripePixels[idx + 1] = v;
+                    stripePixels[idx + 2] = v;
+                    stripePixels[idx + 3] = 255;
+                }
+            }
+
+            CapturedImage baseImg = new(bounds, bounds.Width, bounds.Height, stride, stripePixels);
+            AnnotationItem[] initialStack =
+            [
+                new RectangleAnnotation(new PixelRect(20, 20, 120, 100), AnnotationColor.Green, 2f, AnnotationShapeFillMode.Fill),
+                new EraserRectAnnotation(new PixelRect(60, 30, 70, 80)),
+                new MosaicRectAnnotation(new PixelRect(70, 40, 50, 60), BlockSize: 12),
+                new SpotlightAnnotation(new PixelRect(10, 10, 140, 120), AnnotationSpotlightShape.Rectangle, DimAlpha: 148)
+            ];
+
+            PinWindow pin = manager.PinAtSelection(baseImg, initialStack);
+            RaiseKeyDown(pin, Key.E);
+            Assert.True(pin.IsAnnotationEditMode);
+
+            PinAnnotationCanvasElement canvas = pin.AnnotationCanvasControl!;
+            canvas.Measure(new Size(bounds.Width, bounds.Height));
+            canvas.Arrange(new Rect(0, 0, bounds.Width, bounds.Height));
+            canvas.UpdateLayout();
+
+            RenderTargetBitmap rtb = new(bounds.Width, bounds.Height, 96, 96, PixelFormats.Pbgra32);
+            rtb.Render(canvas);
+            byte[] previewPixels = new byte[stride * bounds.Height];
+            rtb.CopyPixels(previewPixels, stride, 0);
+
+            CapturedImage baked = pin.GetCompositeImageForOutput();
+            ReadOnlySpan<byte> skiaPixels = baked.GetPixelBytes();
+
+            // 采样 E1 ∩ M1 ∩ S1 内部像素 (95, 70)：WPF 实时画布必须呈现马赛克均色 (~130) 与 SkiaSharp 一致，绝不反穿暴露原条纹
+            int offset = (70 * stride) + (95 * 4);
+            byte previewR = previewPixels[offset + 2];
+            byte skiaR = skiaPixels[offset + 2];
+            Assert.InRange(Math.Abs(previewR - skiaR), 0, 3);
+            Assert.InRange(previewR, 90, 170);
+
+            pin.ExitAnnotationEditMode(commitPending: true);
+            pin.Close();
             Assert.Equal(liveDibsBefore, GdiResourceTracker.LiveDIBs);
         });
     }

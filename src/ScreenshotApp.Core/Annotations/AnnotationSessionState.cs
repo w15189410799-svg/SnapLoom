@@ -781,6 +781,10 @@ public sealed partial class AnnotationSessionState
             case AnnotationHistoryKind.CompositeEdit:
                 UndoCompositeEdit(entry);
                 break;
+
+            case AnnotationHistoryKind.ModifyBatch:
+                UndoModifyBatch(entry);
+                break;
         }
 
         SyncNextStepNumberAfterHistoryChange(entry);
@@ -851,6 +855,10 @@ public sealed partial class AnnotationSessionState
 
             case AnnotationHistoryKind.CompositeEdit:
                 RedoCompositeEdit(entry);
+                break;
+
+            case AnnotationHistoryKind.ModifyBatch:
+                RedoModifyBatch(entry);
                 break;
         }
 

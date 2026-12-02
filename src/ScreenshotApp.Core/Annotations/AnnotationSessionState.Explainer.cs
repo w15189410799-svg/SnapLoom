@@ -30,8 +30,14 @@ public sealed partial class AnnotationSessionState
     public bool SetActiveStepNumber(int number)
     {
         int clamped = Math.Clamp(number, StepAnnotation.MinStepNumber, StepAnnotation.MaxStepNumber);
-        return CommitDiscreteActiveEdit(active =>
+        bool updated = CommitDiscreteActiveEdit(active =>
             active is StepAnnotation step && step.Number != clamped ? step with { Number = clamped } : null);
+        if (updated)
+        {
+            SyncNextStepNumberFromCommittedItems();
+        }
+
+        return updated;
     }
 
     public bool AdjustActiveOrNextStepNumber(int delta) =>
@@ -137,6 +143,61 @@ public sealed partial class AnnotationSessionState
             active is SpotlightAnnotation spotlight && spotlight.Shape != shape
                 ? spotlight with { Shape = shape }
                 : null);
+    }
+
+    private bool ApplySpotlightDimAlphaToAll(byte targetDimAlpha)
+    {
+        if (IsDraggingActiveHandle)
+        {
+            EndActiveHandleEdit();
+        }
+
+        int activeIndex = ActiveAnnotationIndex;
+        if (activeIndex < 0 || _committedItems[activeIndex] is not SpotlightAnnotation)
+        {
+            return false;
+        }
+
+        byte effectiveDimAlpha = AnnotationExplainerMath.ResolveEffectiveSpotlightDimAlpha(_committedItems);
+        if (effectiveDimAlpha == targetDimAlpha)
+        {
+            return false;
+        }
+
+        List<IndexedAnnotationModification> changes = [];
+        for (int i = 0; i < _committedItems.Count; i++)
+        {
+            if (_committedItems[i] is SpotlightAnnotation spot && spot.DimAlpha != targetDimAlpha)
+            {
+                SpotlightAnnotation updated = spot with { DimAlpha = targetDimAlpha };
+                _committedItems[i] = updated;
+                changes.Add(new IndexedAnnotationModification(i, spot, updated));
+            }
+        }
+
+        if (changes.Count == 0)
+        {
+            return false;
+        }
+
+        if (changes.Count == 1 &&
+            changes[0].Index == activeIndex &&
+            !_isHistoricalSelection &&
+            CanCoalesceIntoLastAdd(activeIndex))
+        {
+            _undoStack[^1] = AnnotationHistoryEntry.CreateAdd(activeIndex, changes[0].NewItem);
+        }
+        else if (changes.Count == 1 && changes[0].Index == activeIndex)
+        {
+            _undoStack.Add(AnnotationHistoryEntry.CreateModify(activeIndex, changes[0].OldItem, changes[0].NewItem));
+        }
+        else
+        {
+            _undoStack.Add(AnnotationHistoryEntry.CreateModifyBatch(activeIndex, changes));
+        }
+
+        _redoStack.Clear();
+        return true;
     }
 
     private static StepAnnotation ResizeActiveStepBadge(

@@ -479,13 +479,18 @@ public sealed partial class AnnotationSessionState
             InProgressItem = previewPolyline with { StrokeWidth = previewStroke };
         }
 
+        if (ActiveAnnotation is SpotlightAnnotation)
+        {
+            _ = ApplySpotlightDimAlphaToAll(AnnotationStyleMetrics.GetSpotlightDimAlpha(preset));
+            return;
+        }
+
         _ = CommitDiscreteActiveEdit(active => active switch
         {
             ShapeAnnotation shape => shape with { StrokeWidth = AnnotationStyleMetrics.GetStrokeWidth(preset, activeDpiScale) },
             PolylineAnnotation polyline => polyline with { StrokeWidth = AnnotationStyleMetrics.GetStrokeWidth(preset, activeDpiScale) },
             TextAnnotation text => ResizeActiveTextFont(text, preset, activeDpiScale, selectionBounds),
             StepAnnotation step => ResizeActiveStepBadge(step, preset, activeDpiScale),
-            SpotlightAnnotation spotlight => spotlight with { DimAlpha = AnnotationStyleMetrics.GetSpotlightDimAlpha(preset) },
             _ => null
         });
     }

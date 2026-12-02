@@ -109,7 +109,8 @@ public sealed class AnnotationExplainerTests
         Assert.Null(retracted.TailTip);
 
         // Select 状态下通过二级栏改号/改色/改大小并压入 Modify 记录，且绝不污染 StepCounter 工具记忆
-        Assert.True(state.AdjustActiveOrNextStepNumber(4)); // 1 -> 5
+        Assert.True(state.AdjustActiveOrNextStepNumber(4)); // 1 -> 5，NextStepNumber 立即同步为 6
+        Assert.Equal(6, state.NextStepNumber);
         state.SetColor(AnnotationColor.Blue);
         state.SetSizePreset(AnnotationSizePreset.Large, activeDpiScale: 1.0, Selection);
 
@@ -122,8 +123,22 @@ public sealed class AnnotationExplainerTests
 
         Assert.True(state.Undo()); // 撤销改大小
         Assert.True(state.Undo()); // 撤销改色
-        Assert.True(state.Undo()); // 撤销改号 5 -> 1
+        Assert.True(state.Undo()); // 撤销改号 5 -> 1，NextStepNumber 同步回退为 2
         Assert.Equal(1, Assert.IsType<StepAnnotation>(state.CommittedItems[0]).Number);
+        Assert.Equal(2, state.NextStepNumber);
+
+        Assert.True(state.Redo()); // 重做改号 1 -> 5，与初次执行保持严格对称 NextStepNumber = 6
+        Assert.Equal(5, Assert.IsType<StepAnnotation>(state.CommittedItems[0]).Number);
+        Assert.Equal(6, state.NextStepNumber);
+
+        // 重置选中编号为 1 时同样立即同步 NextStepNumber，且 Undo/Redo 严格对称
+        Assert.True(state.ResetActiveOrNextStepNumber());
+        Assert.Equal(1, Assert.IsType<StepAnnotation>(state.CommittedItems[0]).Number);
+        Assert.Equal(2, state.NextStepNumber);
+        Assert.True(state.Undo());
+        Assert.Equal(6, state.NextStepNumber);
+        Assert.True(state.Redo());
+        Assert.Equal(2, state.NextStepNumber);
     }
 
     [Fact]
@@ -215,5 +230,60 @@ public sealed class AnnotationExplainerTests
         Assert.Equal(new AnnotationColor(24, 24, 27, 255), AnnotationExplainerMath.GetStepBadgeForegroundColor(AnnotationColor.Amber));
         Assert.Equal(new AnnotationColor(255, 255, 255, 255), AnnotationExplainerMath.GetStepBadgeForegroundColor(AnnotationColor.Red));
         Assert.Equal(new AnnotationColor(255, 255, 255, 255), AnnotationExplainerMath.GetStepBadgeForegroundColor(AnnotationColor.Black));
+    }
+
+    [Fact]
+    public void Spotlight_SelectNonTopRegion_DimAlphaChangeUpdatesAllSpotlightsAtomicallyWithUndoRedo()
+    {
+        AnnotationSessionState state = new();
+        state.SelectToolGroup(AnnotationToolGroup.Spotlight);
+
+        // 聚光灯 0：轻度 (96)
+        state.SetSizePreset(AnnotationSizePreset.Small);
+        Assert.True(state.BeginStroke(120, 120, Selection));
+        Assert.True(state.UpdateStroke(220, 200, Selection));
+        Assert.True(state.CommitStroke());
+        Assert.True(state.CommitActiveAnnotation());
+
+        // 聚光灯 1：深度 (196) -> 画布有效暗度为 196
+        state.SetSizePreset(AnnotationSizePreset.Large);
+        Assert.True(state.BeginStroke(280, 160, Selection));
+        Assert.True(state.UpdateStroke(400, 280, Selection));
+        Assert.True(state.CommitStroke());
+        Assert.Equal((byte)196, AnnotationExplainerMath.ResolveEffectiveSpotlightDimAlpha(state.CommittedItems));
+
+        // 切至 Select 工具选中首个聚光灯（索引 0），点击「轻」(96) -> 所有聚光灯同步为 96，有效暗度立即生效
+        state.SelectToolGroup(AnnotationToolGroup.Select);
+        Assert.True(state.TrySelectAnnotationAt(160, 160, Selection));
+        Assert.Equal(0, state.ActiveAnnotationIndex);
+
+        state.SetSizePreset(AnnotationSizePreset.Small, activeDpiScale: 1.0, Selection);
+        Assert.Equal((byte)96, Assert.IsType<SpotlightAnnotation>(state.CommittedItems[0]).DimAlpha);
+        Assert.Equal((byte)96, Assert.IsType<SpotlightAnnotation>(state.CommittedItems[1]).DimAlpha);
+        Assert.Equal((byte)96, AnnotationExplainerMath.ResolveEffectiveSpotlightDimAlpha(state.CommittedItems));
+        Assert.Equal(0, state.ActiveAnnotationIndex);
+
+        // 切为「中」(148) -> 全部同步更新为 148，且不污染 Spotlight 工具自身偏好（仍为 Large）
+        state.SetSizePreset(AnnotationSizePreset.Medium, activeDpiScale: 1.0, Selection);
+        Assert.Equal((byte)148, Assert.IsType<SpotlightAnnotation>(state.CommittedItems[0]).DimAlpha);
+        Assert.Equal((byte)148, Assert.IsType<SpotlightAnnotation>(state.CommittedItems[1]).DimAlpha);
+        Assert.Equal(AnnotationSizePreset.Large, state.GetToolSizePreset(AnnotationToolGroup.Spotlight));
+
+        // 单步 Undo 恢复全部为 96；再 Undo 恢复原始 [96, 196]（有效暗度 196）；Redo 严格对称
+        Assert.True(state.Undo());
+        Assert.Equal((byte)96, Assert.IsType<SpotlightAnnotation>(state.CommittedItems[0]).DimAlpha);
+        Assert.Equal((byte)96, Assert.IsType<SpotlightAnnotation>(state.CommittedItems[1]).DimAlpha);
+        Assert.Equal(0, state.ActiveAnnotationIndex);
+
+        Assert.True(state.Undo());
+        Assert.Equal((byte)96, Assert.IsType<SpotlightAnnotation>(state.CommittedItems[0]).DimAlpha);
+        Assert.Equal((byte)196, Assert.IsType<SpotlightAnnotation>(state.CommittedItems[1]).DimAlpha);
+        Assert.Equal((byte)196, AnnotationExplainerMath.ResolveEffectiveSpotlightDimAlpha(state.CommittedItems));
+
+        Assert.True(state.Redo());
+        Assert.Equal((byte)96, AnnotationExplainerMath.ResolveEffectiveSpotlightDimAlpha(state.CommittedItems));
+        Assert.True(state.Redo());
+        Assert.Equal((byte)148, Assert.IsType<SpotlightAnnotation>(state.CommittedItems[0]).DimAlpha);
+        Assert.Equal((byte)148, Assert.IsType<SpotlightAnnotation>(state.CommittedItems[1]).DimAlpha);
     }
 }

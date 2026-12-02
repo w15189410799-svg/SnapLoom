@@ -174,7 +174,11 @@ public sealed partial class PinAnnotationToolbarWindow
                 SpotlightRoundedRectButton.Style = spotlight.Shape == AnnotationSpotlightShape.RoundedRectangle ? activeStyle : normalStyle;
                 SizePresetHost.Visibility = Visibility.Collapsed;
                 SpotlightDimHost.Visibility = Visibility.Visible;
-                SyncSpotlightDimButtons(AnnotationStyleMetrics.InferSpotlightSizePreset(spotlight.DimAlpha), normalStyle, activeStyle);
+                byte effectiveDimAlpha = AnnotationExplainerMath.ResolveEffectiveSpotlightDimAlpha(session.CommittedItems);
+                SyncSpotlightDimButtons(
+                    AnnotationStyleMetrics.InferSpotlightSizePreset(effectiveDimAlpha > 0 ? effectiveDimAlpha : spotlight.DimAlpha),
+                    normalStyle,
+                    activeStyle);
                 ColorPaletteHost.Visibility = Visibility.Collapsed;
                 ColorPaletteDivider.Visibility = Visibility.Collapsed;
                 SubModeDivider.Visibility = Visibility.Visible;

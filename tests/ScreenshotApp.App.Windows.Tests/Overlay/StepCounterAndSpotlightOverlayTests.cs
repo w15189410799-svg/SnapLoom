@@ -9,6 +9,7 @@ using ScreenshotApp.Core.Configuration;
 using ScreenshotApp.Core.Lifecycle;
 using ScreenshotApp.Platform.Abstractions.Models;
 using ScreenshotApp.Platform.Abstractions.Primitives;
+using ScreenshotApp.Platform.Abstractions.Services;
 using ScreenshotApp.Platform.Windows.Diagnostics;
 using Xunit;
 using static ScreenshotApp.App.Windows.Tests.Pinning.PinWindowLiveAnnotationsTestSupport;
@@ -155,6 +156,118 @@ public sealed class StepCounterAndSpotlightOverlayTests
         });
     }
 
+    [Fact]
+    public void Overlay_MultiSpotlightDimEcho_AndEraserBeforeMosaicUnderSpotlight_MatchSkiaPreviewPixelForPixel()
+    {
+        RunOnStaThread(dispatcher =>
+        {
+            int liveDibsBefore = GdiResourceTracker.LiveDIBs;
+            FakeMonitorService monitors = new(Primary150);
+            // 棋盘底图：使马赛克格均色 (128, 128, 128) 与亮白/纯黑单像素底图产生明显色差，严格校验马赛克未被旧橡皮擦穿孔
+            HighContrastStripeCaptureService capture = new();
+
+            using OverlayCoordinator coordinator = new(
+                monitors,
+                capture,
+                new EmptyWindowDetector(),
+                new OverlayLifecycleOptions(),
+                dispatcher);
+
+            SelectionCompletedInfo? completed = null;
+            coordinator.SelectionCompleted += info => completed = info;
+
+            Assert.True(coordinator.StartCaptureSession());
+            OverlayWindow overlay = Assert.Single(coordinator.OverlayWindows);
+
+            // 选区 (90, 90, 420x300)
+            coordinator.HandleLeftButtonDown(90, 90);
+            coordinator.HandlePointerMove(509, 389);
+            coordinator.HandleLeftButtonUp(509, 389);
+
+            // 1. 先画前景绿色矩形 P1 (110..260, 110..210)
+            coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Shape);
+            coordinator.HandleSetShapeFillMode(AnnotationShapeFillMode.Fill);
+            coordinator.HandleSetAnnotationColor(AnnotationColor.Green);
+            coordinator.HandleLeftButtonDown(110, 110);
+            coordinator.HandlePointerMove(259, 209);
+            coordinator.HandleLeftButtonUp(259, 209);
+
+            // 2. 用拉框橡皮擦 E1 擦除 P1 右半部 (180..250, 120..200)
+            coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Eraser);
+            coordinator.HandleSetActiveRegionDrawMode(AnnotationRegionDrawMode.Rectangle);
+            coordinator.HandleLeftButtonDown(180, 120);
+            coordinator.HandlePointerMove(249, 199);
+            coordinator.HandleLeftButtonUp(249, 199);
+
+            // 3. 在 E1 区域之上再打拉框马赛克 M1 (190..240, 130..190)
+            coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Mosaic);
+            coordinator.HandleSetActiveRegionDrawMode(AnnotationRegionDrawMode.Rectangle);
+            coordinator.HandleLeftButtonDown(190, 130);
+            coordinator.HandlePointerMove(239, 189);
+            coordinator.HandleLeftButtonUp(239, 189);
+
+            // 4. 画两个聚光灯：S0 (轻度 96，盖住左侧 100..260, 100..240) 与 S1 (深度 196，右侧 300..420, 140..260)
+            coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Spotlight);
+            coordinator.HandleSetAnnotationSizePreset(AnnotationSizePreset.Small);
+            coordinator.HandleLeftButtonDown(100, 100);
+            coordinator.HandlePointerMove(259, 239);
+            coordinator.HandleLeftButtonUp(259, 239);
+            Assert.True(coordinator.ActiveAnnotations.CommitActiveAnnotation());
+
+            coordinator.HandleSetAnnotationSizePreset(AnnotationSizePreset.Large);
+            coordinator.HandleLeftButtonDown(300, 140);
+            coordinator.HandlePointerMove(419, 259);
+            coordinator.HandleLeftButtonUp(419, 259);
+            Assert.True(coordinator.ActiveAnnotations.CommitActiveAnnotation());
+
+            // 5. Select 选中非顶层聚光灯 S0：二级栏必须回显实际画布有效暗度「深」(196)，点击「轻」(96) 后实时同步全局暗度
+            Style activeStyle = (Style)overlay.FindResource("ToolbarToolActiveButtonStyle");
+            coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Select);
+            coordinator.HandleLeftButtonDown(140, 225);
+            coordinator.HandleLeftButtonUp(140, 225);
+            Assert.Equal(3, coordinator.ActiveAnnotations.ActiveAnnotationIndex);
+            Assert.Same(activeStyle, overlay.SpotlightDimButtons[2].Style); // 回显「深」而非冲突的「轻」
+
+            ClickButton(overlay.SpotlightDimButtons[0]); // 切换为「轻」(96)
+            Assert.Same(activeStyle, overlay.SpotlightDimButtons[0].Style);
+            Assert.Equal((byte)96, AnnotationExplainerMath.ResolveEffectiveSpotlightDimAlpha(coordinator.ActiveAnnotations.CommittedItems));
+
+            // 6. 拖拽中的 EraserRectAnnotation 在聚光灯下渲染无异常，松手前取消保持画布纯净
+            coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Eraser);
+            coordinator.HandleSetActiveRegionDrawMode(AnnotationRegionDrawMode.Rectangle);
+            coordinator.HandleLeftButtonDown(320, 160);
+            coordinator.HandlePointerMove(390, 220);
+            _ = RenderOverlayCompositePhysicalPixels(overlay, Primary150);
+            coordinator.ActiveAnnotations.CancelStroke();
+
+            coordinator.HandlePointerMove(490, 370);
+            byte[] wpfPixels = RenderOverlayCompositePhysicalPixels(overlay, Primary150);
+            coordinator.HandleCopySelection();
+            Assert.NotNull(completed);
+            Assert.Equal(liveDibsBefore, GdiResourceTracker.LiveDIBs);
+
+            ReadOnlySpan<byte> skiaPixels = completed!.Image.GetPixelBytes();
+            int skiaStride = completed.Image.Stride;
+            int wpfStride = Primary150.PhysicalBounds.Width * 4;
+
+            // 关键像素 (210, 160) 位于 E1 ∩ M1 ∩ S0：WPF 预览必须保留马赛克均色 (~128)，与 SkiaSharp 烘焙一致，绝不被 E1 穿孔露出 250/10 原始条纹
+            (byte wpR, byte wpG, byte wpB) = ReadRgb(wpfPixels, wpfStride, 210, 160);
+            (byte skR, byte skG, byte skB) = ReadRgb(skiaPixels, skiaStride, 210 - 90, 160 - 90);
+            Assert.InRange(Math.Abs(wpR - skR), 0, 3);
+            Assert.InRange(Math.Abs(wpG - skG), 0, 3);
+            Assert.InRange(Math.Abs(wpB - skB), 0, 3);
+            Assert.InRange(wpR, 80, 180);
+
+            // 外围暗幕 (460, 340) 在选中 S0 切「轻」后必须生效为 96（非旧的 196），且 WPF 与 SkiaSharp 一致
+            (byte outWR, byte outWG, byte outWB) = ReadRgb(wpfPixels, wpfStride, 460, 340);
+            (byte outSR, byte outSG, byte outSB) = ReadRgb(skiaPixels, skiaStride, 460 - 90, 340 - 90);
+            Assert.InRange(Math.Abs(outWR - outSR), 0, 3);
+            Assert.InRange(Math.Abs(outWG - outSG), 0, 3);
+            Assert.InRange(Math.Abs(outWB - outSB), 0, 3);
+            Assert.True(outSR > 130, $"Expected light dim (96) on bright stripe pixel (~156), got {outSR}");
+        });
+    }
+
     private static void RaiseOverlayKeyDown(OverlayWindow overlay, Key key)
     {
         PresentationSource source = PresentationSource.FromVisual(overlay)!;
@@ -190,5 +303,47 @@ public sealed class StepCounterAndSpotlightOverlayTests
     {
         int idx = (y * stride) + (x * 4);
         return (bgra[idx + 2], bgra[idx + 1], bgra[idx]);
+    }
+
+    private sealed class HighContrastStripeCaptureService : IScreenCaptureService
+    {
+        public ICapturedFrame CaptureRegion(PixelRect physicalRegion) => new StripeFrame(physicalRegion);
+
+        private sealed class StripeFrame : ICapturedFrame
+        {
+            private readonly byte[] _pixels;
+
+            public StripeFrame(PixelRect bounds)
+            {
+                Bounds = bounds;
+                _pixels = new byte[bounds.Width * bounds.Height * 4];
+                for (int y = 0; y < bounds.Height; y++)
+                {
+                    for (int x = 0; x < bounds.Width; x++)
+                    {
+                        byte v = ((x + y) & 1) == 0 ? (byte)250 : (byte)10;
+                        int idx = (y * Stride) + (x * 4);
+                        _pixels[idx] = v;
+                        _pixels[idx + 1] = v;
+                        _pixels[idx + 2] = v;
+                        _pixels[idx + 3] = 255;
+                    }
+                }
+            }
+
+            public PixelRect Bounds { get; }
+
+            public int Width => Bounds.Width;
+
+            public int Height => Bounds.Height;
+
+            public int Stride => Bounds.Width * 4;
+
+            public ReadOnlySpan<byte> GetPixelBytes() => _pixels;
+
+            public void Dispose()
+            {
+            }
+        }
     }
 }

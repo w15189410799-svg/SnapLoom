@@ -74,4 +74,54 @@ public sealed partial class AnnotationSessionState
         _activeAnnotationIndex = -1;
         _isHistoricalSelection = false;
     }
+
+    private void UndoModifyBatch(AnnotationHistoryEntry entry)
+    {
+        if (entry.ModifiedItems is { Count: > 0 } mods)
+        {
+            for (int i = 0; i < mods.Count; i++)
+            {
+                IndexedAnnotationModification m = mods[i];
+                if (m.Index >= 0 && m.Index < _committedItems.Count)
+                {
+                    _committedItems[m.Index] = m.OldItem;
+                }
+            }
+        }
+
+        if (entry.Index >= 0 && entry.Index < _committedItems.Count)
+        {
+            RestoreActiveStateAfterHistoryChange(entry.Index, _committedItems[entry.Index], allowTask12Coalesce: false);
+        }
+        else
+        {
+            _activeAnnotationIndex = -1;
+            _isHistoricalSelection = false;
+        }
+    }
+
+    private void RedoModifyBatch(AnnotationHistoryEntry entry)
+    {
+        if (entry.ModifiedItems is { Count: > 0 } mods)
+        {
+            for (int i = 0; i < mods.Count; i++)
+            {
+                IndexedAnnotationModification m = mods[i];
+                if (m.Index >= 0 && m.Index < _committedItems.Count)
+                {
+                    _committedItems[m.Index] = m.NewItem;
+                }
+            }
+        }
+
+        if (entry.Index >= 0 && entry.Index < _committedItems.Count)
+        {
+            RestoreActiveStateAfterHistoryChange(entry.Index, _committedItems[entry.Index], allowTask12Coalesce: false);
+        }
+        else
+        {
+            _activeAnnotationIndex = -1;
+            _isHistoricalSelection = false;
+        }
+    }
 }
