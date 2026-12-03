@@ -1,0 +1,140 @@
+using System.Text.Json.Nodes;
+using ScreenshotApp.Mcp;
+using ScreenshotApp.Platform.Abstractions.Mcp;
+using Xunit;
+
+namespace ScreenshotApp.Core.Tests.Mcp;
+
+public sealed class McpStdioAndCancelTests
+{
+    [Theory]
+    [InlineData(McpCaptureRequestStatuses.UserDeclined)]
+    [InlineData(McpCaptureRequestStatuses.UserCancelled)]
+    [InlineData(McpCaptureRequestStatuses.Timeout)]
+    [InlineData(McpCaptureRequestStatuses.Disabled)]
+    [InlineData(McpCaptureRequestStatuses.Busy)]
+    [InlineData(McpCaptureRequestStatuses.RateLimited)]
+    public async Task RequestUserCapture_BusinessTerminalStatesReturnIsErrorFalseWithNoAutoRetryGuidance(string status)
+    {
+        McpRequestUserCaptureRequest? capturedRequest = null;
+        TimeSpan capturedTimeout = TimeSpan.Zero;
+        CallbackIpcClient ipc = new((frame, _, readTimeout, _) =>
+        {
+            capturedTimeout = readTimeout;
+            capturedRequest = McpIpcProtocol.DeserializeJson<McpRequestUserCaptureRequest>(frame.Payload);
+            return Task.FromResult(McpIpcProtocol.CreateJsonFrame(
+                McpIpcMessageType.RequestUserCaptureResponse,
+                new McpRequestUserCaptureResponse(status, "Status detail", RetryAfterSeconds: status == McpCaptureRequestStatuses.RateLimited ? 20 : null)));
+        });
+
+        McpJsonRpcDispatcher dispatcher = new(ipc);
+        string longReason = new string('X', 150) + "\\nline2";
+        string line = "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"tools/call\",\"params\":{\"name\":\"request_user_capture\",\"arguments\":{\"reason\":\"" + longReason + "\",\"timeout_seconds\":30}}}";
+
+        string? raw = await dispatcher.HandleMessageLineAsync(line);
+        Assert.NotNull(raw);
+        Assert.NotNull(capturedRequest);
+        Assert.Equal(30, capturedRequest!.TimeoutSeconds);
+        Assert.Equal(TimeSpan.FromSeconds(35), capturedTimeout);
+        Assert.True(capturedRequest.Reason!.Length <= 120);
+        Assert.DoesNotContain('\n', capturedRequest.Reason);
+
+        JsonObject result = JsonNode.Parse(raw!)!["result"]!.AsObject();
+        Assert.False(result["isError"]!.GetValue<bool>());
+        JsonObject textJson = JsonNode.Parse(result["content"]![0]!["text"]!.GetValue<string>())!.AsObject();
+        Assert.Equal(status, textJson["status"]!.GetValue<string>());
+        Assert.Contains("未经用户再次同意请勿自动重试", textJson["message"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task NotificationsCancelled_CancelsInFlightCaptureAndSendsCancelCaptureFrame()
+    {
+        TaskCompletionSource<string> requestStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<string> cancelFrameReceived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<bool> requestWasCancelled = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        CallbackIpcClient ipc = new(async (frame, _, _, ct) =>
+        {
+            if (frame.Type == McpIpcMessageType.RequestUserCaptureRequest)
+            {
+                McpRequestUserCaptureRequest req = McpIpcProtocol.DeserializeJson<McpRequestUserCaptureRequest>(frame.Payload);
+                requestStarted.TrySetResult(req.RequestId);
+                try
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    requestWasCancelled.TrySetResult(true);
+                    throw;
+                }
+            }
+
+            if (frame.Type == McpIpcMessageType.CancelCaptureRequest)
+            {
+                McpCancelCaptureRequest cancelReq = McpIpcProtocol.DeserializeJson<McpCancelCaptureRequest>(frame.Payload);
+                cancelFrameReceived.TrySetResult(cancelReq.RequestId);
+                return McpIpcProtocol.CreateJsonFrame(
+                    McpIpcMessageType.CancelCaptureResponse,
+                    new McpCancelCaptureResponse(Cancelled: true));
+            }
+
+            throw new InvalidOperationException($"Unexpected frame: {frame.Type}");
+        });
+
+        McpJsonRpcDispatcher dispatcher = new(ipc);
+        Task<string?> inFlightTask = dispatcher.HandleMessageLineAsync(
+            """{"jsonrpc":"2.0","id":77,"method":"tools/call","params":{"name":"request_user_capture","arguments":{"timeout_seconds":60}}}""");
+
+        string captureRequestId = await requestStarted.Task.WaitAsync(TimeSpan.FromSeconds(3));
+
+        string? notifResp = await dispatcher.HandleMessageLineAsync(
+            """{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":77}}""");
+        Assert.Null(notifResp);
+
+        Assert.True(await requestWasCancelled.Task.WaitAsync(TimeSpan.FromSeconds(3)));
+        string cancelledCaptureId = await cancelFrameReceived.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal(captureRequestId, cancelledCaptureId);
+        Assert.Null(await inFlightTask.WaitAsync(TimeSpan.FromSeconds(3)));
+    }
+
+    [Fact]
+    public async Task McpStdioHost_EmitsSingleLineLfJsonAndExitsCleanlyOnStdinEof()
+    {
+        McpJsonRpcDispatcher dispatcher = new(new CallbackIpcClient((_, _, _, _) =>
+            throw new InvalidOperationException("Should not call IPC for initialize/ping.")));
+
+        string inputScript =
+            """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","clientInfo":{"name":"Cursor"}}}""" + "\n" +
+            """{"jsonrpc":"2.0","method":"notifications/initialized"}""" + "\n" +
+            """{"jsonrpc":"2.0","id":2,"method":"ping"}""" + "\n";
+
+        using StringReader stdin = new(inputScript);
+        using StringWriter stdout = new();
+        using StringWriter stderr = new();
+        using McpStdioHost host = new(dispatcher, stdin, stdout, stderr);
+
+        await host.RunAsync().WaitAsync(TimeSpan.FromSeconds(5));
+
+        string outputText = stdout.ToString();
+        Assert.DoesNotContain('\r', outputText);
+        string[] lines = outputText.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(2, lines.Length);
+        Assert.Contains(lines, l => JsonNode.Parse(l)!["id"]!.GetValue<int>() == 1);
+        Assert.Contains(lines, l => JsonNode.Parse(l)!["id"]!.GetValue<int>() == 2);
+        Assert.Equal(string.Empty, stderr.ToString());
+    }
+
+    private sealed class CallbackIpcClient(
+        Func<McpIpcFrame, int, TimeSpan, CancellationToken, Task<McpIpcFrame>> callback) : IMcpIpcClient
+    {
+        public Task<McpIpcFrame> SendAsync(
+            McpIpcFrame request,
+            int connectTimeoutMs,
+            TimeSpan readTimeout,
+            CancellationToken cancellationToken = default)
+        {
+            return callback(request, connectTimeoutMs, readTimeout, cancellationToken);
+        }
+    }
+}

@@ -357,6 +357,8 @@ public sealed record AppConfig
 
     public PipelinePreferences Pipeline { get; init; } = new();
 
+    public McpPreferences Mcp { get; init; } = new();
+
     public static AppConfig CreateDefault() => new AppConfig().Normalize();
 
     public TimeSpan GetIdleDestroyTimeout()
@@ -383,7 +385,8 @@ public sealed record AppConfig
             Ocr = (Ocr ?? new OcrPreferences()).Normalize(),
             Pin = (Pin ?? new PinPreferences()).Normalize(),
             Beautify = (Beautify ?? BeautifyOptions.Default).Normalize(),
-            Pipeline = (Pipeline ?? new PipelinePreferences()).Normalize()
+            Pipeline = (Pipeline ?? new PipelinePreferences()).Normalize(),
+            Mcp = (Mcp ?? new McpPreferences()).Normalize()
         };
     }
 

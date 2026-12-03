@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\ScreenshotApp.Core\ScreenshotApp.Core.csproj" />
+    <ProjectReference Include="..\..\src\ScreenshotApp.Mcp\ScreenshotApp.Mcp.csproj" />
     <ProjectReference Include="..\..\src\ScreenshotApp.Platform.Abstractions\ScreenshotApp.Platform.Abstractions.csproj" />
     <ProjectReference Include="..\..\src\ScreenshotApp.Platform.Windows\ScreenshotApp.Platform.Windows.csproj" />
     <ProjectReference Include="..\..\src\ScreenshotApp.OcrWorker\ScreenshotApp.OcrWorker.csproj"

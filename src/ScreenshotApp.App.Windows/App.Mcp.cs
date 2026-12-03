@@ -1,0 +1,331 @@
+using System.Diagnostics;
+using ScreenshotApp.App.Windows.Mcp;
+using ScreenshotApp.App.Windows.Overlay;
+using ScreenshotApp.Core.Configuration;
+using ScreenshotApp.Core.Geometry;
+using ScreenshotApp.Core.Queue;
+using ScreenshotApp.Platform.Abstractions.Models;
+using ScreenshotApp.Platform.Abstractions.Primitives;
+using ScreenshotApp.Platform.Abstractions.Services;
+using ScreenshotApp.Platform.Windows.Mcp;
+using ScreenshotApp.Platform.Windows.Windows;
+
+namespace ScreenshotApp.App.Windows;
+
+/// <summary>
+/// 轻量本地 MCP 桥接的生命周期装配、按需二段确认胶囊与交互截屏编排（从 App.xaml.cs 按职责拆分）。
+/// </summary>
+public partial class App
+{
+    private readonly object _mcpCaptureSessionLock = new();
+    private McpBridgeCoordinator? _mcpBridgeCoordinator;
+    private IMonitorService? _mcpMonitorService;
+    private TaskCompletionSource<McpInteractiveCaptureOutcome>? _pendingMcpCaptureTcs;
+
+    private void InitializeMcpSubsystem(
+        DiskQueueImageStore queueStore,
+        StagingQueueController stagingQueue,
+        IMonitorService monitorService)
+    {
+        ArgumentNullException.ThrowIfNull(queueStore);
+        ArgumentNullException.ThrowIfNull(stagingQueue);
+        ArgumentNullException.ThrowIfNull(monitorService);
+
+        _mcpMonitorService = monitorService;
+        _mcpBridgeCoordinator = new McpBridgeCoordinator(
+            preferencesProvider: () => _appConfig.Mcp,
+            stagingQueue: stagingQueue,
+            imageStore: queueStore,
+            serverFactory: () => new Win32McpPipeServer(errorHandler: HandleBackgroundCallbackError),
+            isCaptureBusyProvider: IsActiveCaptureOrScrollingSession,
+            promptPresenter: PresentMcpCapturePromptAsync,
+            interactiveCaptureRunner: RunMcpInteractiveCaptureAsync,
+            ocrService: _ocrService);
+
+        try
+        {
+            _mcpBridgeCoordinator.SyncPreferences(_appConfig.Mcp);
+        }
+        catch (Exception ex)
+        {
+            HandleBackgroundCallbackError(ex);
+            Debug.WriteLine($"[MCP] Failed to start local MCP pipe server: {ex.Message}");
+        }
+    }
+
+    private void DisposeMcpSubsystem()
+    {
+        CompletePendingMcpCaptureIfAny(new McpInteractiveCaptureOutcome(McpInteractiveCaptureStatus.Cancelled));
+        _mcpBridgeCoordinator?.Dispose();
+        _mcpBridgeCoordinator = null;
+        _mcpMonitorService = null;
+    }
+
+    internal void ApplyMcpPreferences(McpPreferences preferences)
+    {
+        ArgumentNullException.ThrowIfNull(preferences);
+
+        PersistConfigMutation(config => config with
+        {
+            Mcp = preferences.Normalize()
+        });
+
+        try
+        {
+            _mcpBridgeCoordinator?.SyncPreferences(_appConfig.Mcp);
+        }
+        catch (Exception ex)
+        {
+            HandleBackgroundCallbackError(ex);
+        }
+    }
+
+    private bool TryConsumeMcpRequestedCapture(SelectionCompletedInfo args)
+    {
+        TaskCompletionSource<McpInteractiveCaptureOutcome>? pending = TakePendingMcpCaptureTcs();
+        if (pending is null)
+        {
+            return false;
+        }
+
+        _ = pending.TrySetResult(new McpInteractiveCaptureOutcome(
+            Status: McpInteractiveCaptureStatus.Captured,
+            Image: args.Image,
+            SourceWindowTitle: args.SourceWindowTitle,
+            RedactionCount: args.RedactionCount));
+
+        return args.Outcome is SelectionOutcomeKind.CopyToClipboard or SelectionOutcomeKind.EnqueueToStaging;
+    }
+
+    private void OnMcpOverlaySessionCancelled()
+    {
+        CompletePendingMcpCaptureIfAny(new McpInteractiveCaptureOutcome(McpInteractiveCaptureStatus.Cancelled));
+    }
+
+    private void OnMcpOverlaySessionEnded()
+    {
+        CompletePendingMcpCaptureIfAny(new McpInteractiveCaptureOutcome(McpInteractiveCaptureStatus.Cancelled));
+    }
+
+    private async Task<McpCapturePromptDecision> PresentMcpCapturePromptAsync(
+        McpCapturePromptRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return McpCapturePromptDecision.Cancelled;
+        }
+
+        McpCaptureRequestWindow? window = null;
+        try
+        {
+            window = await Dispatcher.InvokeAsync(() =>
+            {
+                McpCaptureRequestWindow capsule = new(request);
+                PixelRect initialBounds = ComputeMcpCapsulePhysicalBounds(capsule);
+                capsule.PresentNoActivate(
+                    initialBounds,
+                    actual => ComputeMcpCapsulePhysicalBounds(actual.Width, actual.Height));
+                return capsule;
+            }).Task.ConfigureAwait(false);
+
+            using CancellationTokenRegistration cancelReg = cancellationToken.Register(() =>
+            {
+                McpCaptureRequestWindow target = window;
+                try
+                {
+                    _ = Dispatcher.BeginInvoke(() => target.CloseWithDecision(McpCapturePromptDecision.Cancelled));
+                }
+                catch
+                {
+                    // App shutting down.
+                }
+            });
+
+            McpCapturePromptDecision decision = await window.DecisionTask.ConfigureAwait(false);
+            if (decision == McpCapturePromptDecision.Accepted)
+            {
+                await Dispatcher.InvokeAsync(Win32WindowHelper.FlushDwmComposition).Task.ConfigureAwait(false);
+            }
+
+            return decision;
+        }
+        catch (OperationCanceledException)
+        {
+            return McpCapturePromptDecision.Cancelled;
+        }
+        finally
+        {
+            if (window is not null)
+            {
+                McpCaptureRequestWindow toClose = window;
+                try
+                {
+                    await Dispatcher.InvokeAsync(() => toClose.CloseWithDecision(McpCapturePromptDecision.Cancelled))
+                        .Task.ConfigureAwait(false);
+                }
+                catch
+                {
+                    // Already closed or shutting down.
+                }
+            }
+        }
+    }
+
+    private async Task<McpInteractiveCaptureOutcome> RunMcpInteractiveCaptureAsync(CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return new McpInteractiveCaptureOutcome(McpInteractiveCaptureStatus.Cancelled);
+        }
+
+        TaskCompletionSource<McpInteractiveCaptureOutcome> tcs =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        bool started;
+        try
+        {
+            started = await Dispatcher.InvokeAsync(() =>
+            {
+                if (_overlayCoordinator is null || IsActiveCaptureOrScrollingSession())
+                {
+                    return false;
+                }
+
+                lock (_mcpCaptureSessionLock)
+                {
+                    if (_pendingMcpCaptureTcs is not null)
+                    {
+                        return false;
+                    }
+
+                    _pendingMcpCaptureTcs = tcs;
+                }
+
+                bool ok = _overlayCoordinator.StartCaptureSession();
+                if (!ok)
+                {
+                    ClearPendingMcpCaptureTcsIfMatch(tcs);
+                }
+
+                return ok;
+            }).Task.ConfigureAwait(false);
+        }
+        catch
+        {
+            ClearPendingMcpCaptureTcsIfMatch(tcs);
+            return new McpInteractiveCaptureOutcome(McpInteractiveCaptureStatus.Cancelled);
+        }
+
+        if (!started)
+        {
+            return new McpInteractiveCaptureOutcome(McpInteractiveCaptureStatus.Busy);
+        }
+
+        using CancellationTokenRegistration cancelReg = cancellationToken.Register(() =>
+        {
+            _ = tcs.TrySetResult(new McpInteractiveCaptureOutcome(McpInteractiveCaptureStatus.Cancelled));
+            try
+            {
+                _ = Dispatcher.BeginInvoke(() => _overlayCoordinator?.CancelSession());
+            }
+            catch
+            {
+                // Ignore during shutdown.
+            }
+        });
+
+        try
+        {
+            return await tcs.Task.ConfigureAwait(false);
+        }
+        finally
+        {
+            ClearPendingMcpCaptureTcsIfMatch(tcs);
+        }
+    }
+
+    private PixelRect ComputeMcpCapsulePhysicalBounds(McpCaptureRequestWindow capsule)
+    {
+        MonitorInfo? primary = ResolvePrimaryMonitor();
+        double scaleX = primary?.ScaleX ?? 1.0;
+        double scaleY = primary?.ScaleY ?? 1.0;
+        (double logicalWidth, double logicalHeight) = capsule.MeasureDesiredLogicalSize();
+        int physWidth = Math.Max(1, DpiScaleMath.ToPhysicalPixel(logicalWidth, scaleX));
+        int physHeight = Math.Max(1, DpiScaleMath.ToPhysicalPixel(logicalHeight, scaleY));
+        return ComputeMcpCapsulePhysicalBounds(physWidth, physHeight);
+    }
+
+    private PixelRect ComputeMcpCapsulePhysicalBounds(int physWidth, int physHeight)
+    {
+        MonitorInfo? primary = ResolvePrimaryMonitor();
+        if (primary is null)
+        {
+            return new PixelRect(16, 16, physWidth, physHeight);
+        }
+
+        int marginPhys = Math.Max(12, DpiScaleMath.ToPhysicalPixel(QueueDockPlacementMath.DefaultEdgeMarginPhysical, primary.ScaleX));
+        PixelRect bounds = QueueDockPlacementMath.ComputeDefaultBounds(primary, physWidth, physHeight, marginPhys);
+
+        if (_queueDockManager is { IsDockVisible: true } && !_queueDockManager.LastDockPhysicalBounds.IsEmpty)
+        {
+            PixelRect dockRect = _queueDockManager.LastDockPhysicalBounds;
+            bool overlaps = bounds.Left < dockRect.Right && bounds.Right > dockRect.Left &&
+                bounds.Top < dockRect.Bottom && bounds.Bottom > dockRect.Top;
+            if (overlaps)
+            {
+                int gapPhys = Math.Max(8, DpiScaleMath.ToPhysicalPixel(10.0, primary.ScaleY));
+                int shiftedY = Math.Max(primary.WorkAreaBounds.Top + marginPhys, dockRect.Top - physHeight - gapPhys);
+                bounds = new PixelRect(bounds.X, shiftedY, physWidth, physHeight);
+            }
+        }
+
+        return bounds;
+    }
+
+    private MonitorInfo? ResolvePrimaryMonitor()
+    {
+        IReadOnlyList<MonitorInfo>? monitors = _mcpMonitorService?.GetMonitors();
+        if (monitors is null || monitors.Count == 0)
+        {
+            return null;
+        }
+
+        for (int i = 0; i < monitors.Count; i++)
+        {
+            if (monitors[i].IsPrimary)
+            {
+                return monitors[i];
+            }
+        }
+
+        return monitors[0];
+    }
+
+    private TaskCompletionSource<McpInteractiveCaptureOutcome>? TakePendingMcpCaptureTcs()
+    {
+        lock (_mcpCaptureSessionLock)
+        {
+            TaskCompletionSource<McpInteractiveCaptureOutcome>? current = _pendingMcpCaptureTcs;
+            _pendingMcpCaptureTcs = null;
+            return current;
+        }
+    }
+
+    private void ClearPendingMcpCaptureTcsIfMatch(TaskCompletionSource<McpInteractiveCaptureOutcome> expected)
+    {
+        lock (_mcpCaptureSessionLock)
+        {
+            if (ReferenceEquals(_pendingMcpCaptureTcs, expected))
+            {
+                _pendingMcpCaptureTcs = null;
+            }
+        }
+    }
+
+    private void CompletePendingMcpCaptureIfAny(McpInteractiveCaptureOutcome outcome)
+    {
+        TaskCompletionSource<McpInteractiveCaptureOutcome>? pending = TakePendingMcpCaptureTcs();
+        _ = pending?.TrySetResult(outcome);
+    }
+}

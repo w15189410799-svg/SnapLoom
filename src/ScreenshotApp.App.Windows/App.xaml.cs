@@ -120,6 +120,7 @@ public partial class App : Application, IDisposable
         _overlayCoordinator.CanStartCaptureGuard = () => _scrollingCaptureCoordinator is not { IsSessionActive: true };
         _overlayCoordinator.CopyTextToClipboard = CopyTextToClipboard;
         _overlayCoordinator.SelectionCompleted += OnSelectionCompleted;
+        _overlayCoordinator.SessionCancelled += OnMcpOverlaySessionCancelled;
         _overlayCoordinator.ScrollingCaptureRequested += OnScrollingCaptureRequested;
         _overlayCoordinator.ColorPicked += OnColorPicked;
         _overlayCoordinator.OcrTextExtracted += OnOcrTextExtracted;
@@ -141,6 +142,8 @@ public partial class App : Application, IDisposable
         _scrollingCaptureCoordinator.ScrollingCompleted += OnScrollingCompleted;
         _scrollingCaptureCoordinator.OperationFailed += OnScrollingOperationFailed;
         _scrollingCaptureCoordinator.PreferencesChanged += OnScrollingPreferencesChanged;
+
+        InitializeMcpSubsystem(queueStore, stagingQueue, monitorService);
 
         _hotkeyService = new Win32HotkeyService(HandleBackgroundCallbackError);
 
@@ -219,6 +222,8 @@ public partial class App : Application, IDisposable
         _hotkeyService?.Dispose();
         _hotkeyService = null;
 
+        DisposeMcpSubsystem();
+
         if (_scrollingCaptureCoordinator is not null)
         {
             _scrollingCaptureCoordinator.CanStartSessionGuard = null;
@@ -240,6 +245,7 @@ public partial class App : Application, IDisposable
             _overlayCoordinator.CanStartCaptureGuard = null;
             _overlayCoordinator.CopyTextToClipboard = null;
             _overlayCoordinator.SelectionCompleted -= OnSelectionCompleted;
+            _overlayCoordinator.SessionCancelled -= OnMcpOverlaySessionCancelled;
             _overlayCoordinator.ScrollingCaptureRequested -= OnScrollingCaptureRequested;
             _overlayCoordinator.ColorPicked -= OnColorPicked;
             _overlayCoordinator.OcrTextExtracted -= OnOcrTextExtracted;
@@ -620,6 +626,11 @@ public partial class App : Application, IDisposable
 
         try
         {
+            if (TryConsumeMcpRequestedCapture(args))
+            {
+                return;
+            }
+
             switch (args.Outcome)
             {
                 case SelectionOutcomeKind.CopyToClipboard:
@@ -636,7 +647,7 @@ public partial class App : Application, IDisposable
 
                 case SelectionOutcomeKind.EnqueueToStaging:
                     _lastQueueSourceWindowTitle = args.SourceWindowTitle;
-                    EnqueueCapturedImage(args.Image);
+                    EnqueueCapturedImage(args.Image, args.SourceWindowTitle, args.RedactionCount);
                     break;
 
                 case SelectionOutcomeKind.RunCustomAction:
@@ -662,6 +673,8 @@ public partial class App : Application, IDisposable
 
     private void OnCaptureSessionEnded()
     {
+        OnMcpOverlaySessionEnded();
+
         if (_scrollingCaptureCoordinator is not { IsSessionActive: true })
         {
             _queueDockManager?.ResumeAfterCapture();
@@ -744,20 +757,23 @@ public partial class App : Application, IDisposable
         _trayIcon?.ShowBalloonTip("长截图采集异常", ex.Message, TrayBalloonIcon.Warning);
     }
 
-    private void EnqueueCapturedImage(CapturedImage image)
+    private void EnqueueCapturedImage(CapturedImage image, string? sourceWindowTitle = null, int redactionCount = 0)
     {
         if (_queueDockManager is null)
         {
             return;
         }
 
-        if (!_queueDockManager.TryEnqueue(image, out _))
+        if (_queueDockManager.TryEnqueue(image, out StagingQueueItem? item) && item is not null)
         {
-            _trayIcon?.ShowBalloonTip(
-                "连拍队列已满",
-                $"当前队列已达上限（{_queueDockManager.MaxItems} 张），请先在悬浮队列胶囊中交付或清空后再继续入队。",
-                TrayBalloonIcon.Warning);
+            _mcpBridgeCoordinator?.RecordStagedCaptureMetadata(item.Id, sourceWindowTitle, redactionCount);
+            return;
         }
+
+        _trayIcon?.ShowBalloonTip(
+            "连拍队列已满",
+            $"当前队列已达上限（{_queueDockManager.MaxItems} 张），请先在悬浮队列胶囊中交付或清空后再继续入队。",
+            TrayBalloonIcon.Warning);
     }
 
     private void OnQueueDeliveryCompleted(QueueDeliveryResult result)

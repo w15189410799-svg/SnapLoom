@@ -31,7 +31,8 @@ public sealed record SelectionCompletedInfo(
     double LastActivationMs,
     IReadOnlyList<AnnotationItem>? InitialPinAnnotations = null,
     string SourceWindowTitle = "",
-    CustomActionConfig? CustomAction = null);
+    CustomActionConfig? CustomAction = null,
+    int RedactionCount = 0);
 
 public sealed record ColorPickedInfo(
     int PhysicalX,
@@ -1332,6 +1333,7 @@ public sealed partial class OverlayCoordinator : IDisposable
 
         CapturedImage? croppedImage = null;
         IReadOnlyList<AnnotationItem>? initialPinAnnotations = null;
+        int redactionCount = 0;
         Exception? cropException = null;
         string sourceWindowTitle = _capturedSourceWindowTitle;
         bool shouldNotifyCaptureEnded = _captureSuspendedNotified;
@@ -1342,6 +1344,7 @@ public sealed partial class OverlayCoordinator : IDisposable
             if (confirmedSelection is { IsEmpty: false } rectToCrop && _activeFrames.Count > 0)
             {
                 IReadOnlyList<AnnotationItem> annotationsToBake = _activeAnnotations.CommitPendingAndGetSnapshot();
+                redactionCount = CountRedactionAnnotations(annotationsToBake);
 
                 // 必须在释放底层 GDI DIBSection 之前完成独立像素裁剪；任何异常均不得跳过后续清理。
                 croppedImage = ImageCropper.Crop(rectToCrop, _activeFrames);
@@ -1440,7 +1443,8 @@ public sealed partial class OverlayCoordinator : IDisposable
                     LastActivationElapsedMs,
                     initialPinAnnotations,
                     sourceWindowTitle,
-                    customAction));
+                    customAction,
+                    redactionCount));
             }
             else if (notifyCancelled)
             {
@@ -1454,6 +1458,20 @@ public sealed partial class OverlayCoordinator : IDisposable
                 CaptureSessionEnded?.Invoke();
             }
         }
+    }
+
+    private static int CountRedactionAnnotations(IReadOnlyList<AnnotationItem> annotations)
+    {
+        int count = 0;
+        for (int i = 0; i < annotations.Count; i++)
+        {
+            if (annotations[i].Tool == AnnotationTool.Mosaic)
+            {
+                count++;
+            }
+        }
+
+        return count;
     }
 
     private void ReleaseActiveFrames()
