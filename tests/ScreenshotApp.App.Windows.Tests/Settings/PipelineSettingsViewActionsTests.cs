@@ -209,6 +209,136 @@ public sealed class PipelineSettingsViewActionsTests
         }
     }
 
+    [Fact]
+    public void PipelineSettingsView_RetriggerAndCloseDuringInFlightTestRun_DoesNotDisposeTokenSourceBeforeWorkerExits()
+    {
+        RunOnStaThread(() =>
+        {
+            CustomActionConfig action = new CustomActionConfig
+            {
+                Id = "act-cts",
+                Name = "长耗时测试动作",
+                Executable = "python",
+                Arguments = ["slow.py", "{file}"]
+            }.Normalize();
+
+            TaskCompletionSource<bool> firstEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            TaskCompletionSource<bool> releaseFirst = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            TaskCompletionSource<bool> secondEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            TaskCompletionSource<bool> releaseSecond = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            Exception? firstTokenError = null;
+            Exception? secondTokenError = null;
+            int invocation = 0;
+
+            PipelineTestHost host = new(new AppSettingsSnapshot
+            {
+                PipelinePreferences = new PipelinePreferences { CustomActions = [action] }
+            });
+            SettingsWindowBridge bridge = new()
+            {
+                GetSnapshot = host.Bridge.GetSnapshot,
+                TryApplyCaptureHotkey = host.Bridge.TryApplyCaptureHotkey,
+                SetIdleDestroyTimeout = host.Bridge.SetIdleDestroyTimeout,
+                DestroyWarmWindowsNow = host.Bridge.DestroyWarmWindowsNow,
+                SetStartupEnabled = host.Bridge.SetStartupEnabled,
+                TogglePrivilegeMode = host.Bridge.TogglePrivilegeMode,
+                OpenConfigDirectory = host.Bridge.OpenConfigDirectory,
+                UpdateQueuePreferences = host.Bridge.UpdateQueuePreferences,
+                ShowQueueDock = host.Bridge.ShowQueueDock,
+                ClearQueue = host.Bridge.ClearQueue,
+                UpdateScrollingPreferences = host.Bridge.UpdateScrollingPreferences,
+                UpdatePinPreferences = host.Bridge.UpdatePinPreferences,
+                SavePinWorkspace = host.Bridge.SavePinWorkspace,
+                RestorePinWorkspace = host.Bridge.RestorePinWorkspace,
+                ClearPinWorkspace = host.Bridge.ClearPinWorkspace,
+                DockAllPins = host.Bridge.DockAllPins,
+                UndockAllPins = host.Bridge.UndockAllPins,
+                DisableAllPinClickThrough = host.Bridge.DisableAllPinClickThrough,
+                UpdatePrivacyPreferences = host.Bridge.UpdatePrivacyPreferences,
+                TestRunCustomAction = (_, ct) =>
+                {
+                    int current = Interlocked.Increment(ref invocation);
+                    return Task.Run(async () =>
+                    {
+                        TaskCompletionSource<bool> entered = current == 1 ? firstEntered : secondEntered;
+                        TaskCompletionSource<bool> release = current == 1 ? releaseFirst : releaseSecond;
+                        entered.TrySetResult(true);
+                        await release.Task.ConfigureAwait(false);
+                        try
+                        {
+                            Assert.NotNull(ct.WaitHandle);
+                            using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                            Assert.True(linked.IsCancellationRequested);
+                        }
+                        catch (Exception ex)
+                        {
+                            if (current == 1)
+                            {
+                                firstTokenError = ex;
+                            }
+                            else
+                            {
+                                secondTokenError = ex;
+                            }
+                        }
+
+                        return new CustomActionTestRunResult(
+                            Succeeded: true,
+                            Status: CustomActionExecutionStatus.Succeeded,
+                            ExitCode: 0,
+                            Elapsed: TimeSpan.FromMilliseconds(20),
+                            StandardOutput: $"run-{current}",
+                            StandardError: string.Empty,
+                            StandardOutputTruncated: false,
+                            StandardErrorTruncated: false);
+                    });
+                }
+            };
+
+            SettingsWindow window = new(bridge, SettingsNavigationSection.Pipeline);
+            window.Show();
+            PipelineSettingsView view = Assert.IsType<PipelineSettingsView>(window.CurrentPipelineView);
+
+            // 1. 触发第一次测试运行，尚未退出时二次点击触发取消 -> 绝不可提前 Dispose 第一次的 CTS
+            Click(FindControlByTag<Button>(view.ActionsListPanel, "action-test:act-cts"));
+            Task firstRunTask = Assert.IsAssignableFrom<Task>(view.ActiveTestRunTask);
+            Assert.True(firstEntered.Task.Wait(TimeSpan.FromSeconds(3)));
+
+            Click(FindControlByTag<Button>(view.ActionsListPanel, "action-test:act-cts"));
+            Task secondRunTask = Assert.IsAssignableFrom<Task>(view.ActiveTestRunTask);
+            Assert.True(secondEntered.Task.Wait(TimeSpan.FromSeconds(3)));
+
+            releaseFirst.TrySetResult(true);
+            WaitTaskOnCurrentDispatcher(firstRunTask);
+            Assert.Null(firstTokenError);
+
+            // 2. 第二次测试仍在执行时直接关窗 -> Cleanup() 仅取消不提前 Dispose CTS
+            window.Close();
+            releaseSecond.TrySetResult(true);
+            WaitTaskOnCurrentDispatcher(secondRunTask);
+            Assert.Null(secondTokenError);
+        });
+    }
+
+    internal static void WaitTaskOnCurrentDispatcher(Task task)
+    {
+        if (task.IsCompleted)
+        {
+            task.GetAwaiter().GetResult();
+            return;
+        }
+
+        Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
+        DispatcherFrame frame = new();
+        _ = task.ContinueWith(
+            _ => dispatcher.BeginInvoke(() => frame.Continue = false),
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+        Dispatcher.PushFrame(frame);
+        task.GetAwaiter().GetResult();
+    }
+
     internal static void PumpDispatcher()
     {
         DispatcherFrame frame = new();

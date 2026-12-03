@@ -172,6 +172,11 @@ public sealed partial class McpBridgeCoordinator : IDisposable
             if (effective.Enabled)
             {
                 StartServerIfNeeded();
+                if (!effective.AllowCaptureRequests)
+                {
+                    // 单独关闭二层「允许 AI 发起截屏请求」开关时，立即撤销已弹出或挂起的确认胶囊/交互截屏。
+                    CancelActiveCaptureRequestInternal(requestId: null);
+                }
             }
             else
             {

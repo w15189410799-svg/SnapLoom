@@ -277,22 +277,44 @@ public partial class App
 
     private (bool Succeeded, string Message) TryRebindCaptureHotkeyFromSettings()
     {
-        if (IsCaptureHotkeyRegistered)
+        return TryRebindCaptureHotkeyCore(
+            currentHotkey: _currentHotkey,
+            isAlreadyRegistered: IsCaptureHotkeyRegistered,
+            tryBindWithPersistFlag: (binding, persistOnSuccess) =>
+                TryBindHotkey(binding, showSuccessBalloon: false, persistOnSuccess: persistOnSuccess, showFailureBalloon: false),
+            getBindState: () => _captureHotkeyState,
+            notifyStateChanged: NotifySettingsWindowStateChanged);
+    }
+
+    internal static (bool Succeeded, string Message) TryRebindCaptureHotkeyCore(
+        HotkeyBinding currentHotkey,
+        bool isAlreadyRegistered,
+        Func<HotkeyBinding, bool, bool> tryBindWithPersistFlag,
+        Func<HotkeyBindState> getBindState,
+        Action notifyStateChanged)
+    {
+        ArgumentNullException.ThrowIfNull(tryBindWithPersistFlag);
+        ArgumentNullException.ThrowIfNull(getBindState);
+        ArgumentNullException.ThrowIfNull(notifyStateChanged);
+
+        if (isAlreadyRegistered)
         {
-            NotifySettingsWindowStateChanged();
-            return (true, $"全局截屏热键 {_currentHotkey.DisplayName} 已处于就绪状态。");
+            notifyStateChanged();
+            return (true, $"全局截屏热键 {currentHotkey.DisplayName} 已处于就绪状态。");
         }
 
-        bool ok = TryBindHotkey(_currentHotkey, showSuccessBalloon: false, persistOnSuccess: false, showFailureBalloon: false);
-        NotifySettingsWindowStateChanged();
+        // 若用户在原热键冲突时改选了另一个同样冲突的新热键，重试注册成功后必须同步持久化，避免重启静默回退旧热键。
+        bool ok = tryBindWithPersistFlag(currentHotkey, true);
+        notifyStateChanged();
         if (ok)
         {
-            return (true, $"已成功重新注册全局截屏热键 {_currentHotkey.DisplayName}。");
+            return (true, $"已成功重新注册全局截屏热键 {currentHotkey.DisplayName}。");
         }
 
-        string reason = _captureHotkeyState.IsConflict
-            ? $"全局截屏热键 {_currentHotkey.DisplayName} 仍被其他软件占用，请释放冲突软件或换用其他热键。"
-            : $"全局截屏热键 {_currentHotkey.DisplayName} 注册失败（Win32 错误 {_captureHotkeyState.LastNativeErrorCode}）。";
+        HotkeyBindState bindState = getBindState();
+        string reason = bindState.IsConflict
+            ? $"全局截屏热键 {currentHotkey.DisplayName} 仍被其他软件占用，请释放冲突软件或换用其他热键。"
+            : $"全局截屏热键 {currentHotkey.DisplayName} 注册失败（Win32 错误 {bindState.LastNativeErrorCode}）。";
         return (false, reason);
     }
 

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Windows.Threading;
 using ScreenshotApp.App.Windows.Mcp;
 using ScreenshotApp.App.Windows.Overlay;
 using ScreenshotApp.Core.Annotations;
@@ -145,10 +146,33 @@ public partial class App
         CompletePendingMcpCaptureIfAny(new McpInteractiveCaptureOutcome(McpInteractiveCaptureStatus.Cancelled));
     }
 
-    private async Task<McpCapturePromptDecision> PresentMcpCapturePromptAsync(
+    private Task<McpCapturePromptDecision> PresentMcpCapturePromptAsync(
         McpCapturePromptRequest request,
         CancellationToken cancellationToken)
     {
+        return PresentMcpCapturePromptOnDispatcherAsync(
+            Dispatcher,
+            request,
+            ComputeMcpCapsulePhysicalBounds,
+            actual => ComputeMcpCapsulePhysicalBounds(actual.Width, actual.Height),
+            Win32WindowHelper.FlushDwmComposition,
+            cancellationToken);
+    }
+
+    internal static async Task<McpCapturePromptDecision> PresentMcpCapturePromptOnDispatcherAsync(
+        Dispatcher dispatcher,
+        McpCapturePromptRequest request,
+        Func<McpCaptureRequestWindow, PixelRect> initialBoundsResolver,
+        Func<PixelRect, PixelRect> alignActualBounds,
+        Action flushDwmComposition,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(dispatcher);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(initialBoundsResolver);
+        ArgumentNullException.ThrowIfNull(alignActualBounds);
+        ArgumentNullException.ThrowIfNull(flushDwmComposition);
+
         if (cancellationToken.IsCancellationRequested)
         {
             return McpCapturePromptDecision.Cancelled;
@@ -157,13 +181,11 @@ public partial class App
         McpCaptureRequestWindow? window = null;
         try
         {
-            window = await Dispatcher.InvokeAsync(() =>
+            window = await dispatcher.InvokeAsync(() =>
             {
                 McpCaptureRequestWindow capsule = new(request);
-                PixelRect initialBounds = ComputeMcpCapsulePhysicalBounds(capsule);
-                capsule.PresentNoActivate(
-                    initialBounds,
-                    actual => ComputeMcpCapsulePhysicalBounds(actual.Width, actual.Height));
+                PixelRect initialBounds = initialBoundsResolver(capsule);
+                capsule.PresentNoActivate(initialBounds, alignActualBounds);
                 return capsule;
             }).Task.ConfigureAwait(false);
 
@@ -172,7 +194,14 @@ public partial class App
                 McpCaptureRequestWindow target = window;
                 try
                 {
-                    _ = Dispatcher.BeginInvoke(() => target.CloseWithDecision(McpCapturePromptDecision.Cancelled));
+                    if (dispatcher.CheckAccess())
+                    {
+                        target.CloseWithDecision(McpCapturePromptDecision.Cancelled);
+                    }
+                    else
+                    {
+                        _ = dispatcher.BeginInvoke(() => target.CloseWithDecision(McpCapturePromptDecision.Cancelled));
+                    }
                 }
                 catch
                 {
@@ -183,7 +212,7 @@ public partial class App
             McpCapturePromptDecision decision = await window.DecisionTask.ConfigureAwait(false);
             if (decision == McpCapturePromptDecision.Accepted)
             {
-                await Dispatcher.InvokeAsync(Win32WindowHelper.FlushDwmComposition).Task.ConfigureAwait(false);
+                await dispatcher.InvokeAsync(flushDwmComposition).Task.ConfigureAwait(false);
             }
 
             return decision;
@@ -194,13 +223,25 @@ public partial class App
         }
         finally
         {
-            if (window is not null)
+            if (window is not null && !window.IsClosed)
             {
                 McpCaptureRequestWindow toClose = window;
                 try
                 {
-                    await Dispatcher.InvokeAsync(() => toClose.CloseWithDecision(McpCapturePromptDecision.Cancelled))
-                        .Task.ConfigureAwait(false);
+                    if (dispatcher.CheckAccess())
+                    {
+                        toClose.CloseWithDecision(McpCapturePromptDecision.Cancelled);
+                    }
+                    else if (cancellationToken.IsCancellationRequested)
+                    {
+                        // 取消路径改用非阻塞 BeginInvoke，避免在 UI 线程触发关停/取消时形成 Dispatcher 互锁。
+                        _ = dispatcher.BeginInvoke(() => toClose.CloseWithDecision(McpCapturePromptDecision.Cancelled));
+                    }
+                    else
+                    {
+                        await dispatcher.InvokeAsync(() => toClose.CloseWithDecision(McpCapturePromptDecision.Cancelled))
+                            .Task.ConfigureAwait(false);
+                    }
                 }
                 catch
                 {
@@ -265,7 +306,14 @@ public partial class App
             _ = tcs.TrySetResult(new McpInteractiveCaptureOutcome(McpInteractiveCaptureStatus.Cancelled));
             try
             {
-                _ = Dispatcher.BeginInvoke(() => _overlayCoordinator?.CancelSession());
+                if (Dispatcher.CheckAccess())
+                {
+                    _overlayCoordinator?.CancelSession();
+                }
+                else
+                {
+                    _ = Dispatcher.BeginInvoke(() => _overlayCoordinator?.CancelSession());
+                }
             }
             catch
             {

@@ -26,7 +26,7 @@ public sealed partial class McpCaptureRequestWindow : Window
     private nint _hwnd;
     private HwndSource? _hwndSource;
     private bool _noActivateStyleApplied;
-    private bool _isClosed;
+    private int _isClosedFlag;
 
     public McpCaptureRequestWindow(McpCapturePromptRequest request)
     {
@@ -52,6 +52,8 @@ public sealed partial class McpCaptureRequestWindow : Window
 
     public Task<McpCapturePromptDecision> DecisionTask => _decisionTcs.Task;
 
+    internal bool IsClosed => Volatile.Read(ref _isClosedFlag) != 0;
+
     internal nint WindowHandle => _hwnd;
 
     internal string DisplayedClientHeader => ClientHeaderText.Text;
@@ -72,7 +74,7 @@ public sealed partial class McpCaptureRequestWindow : Window
         PixelRect physicalBounds,
         Func<PixelRect, PixelRect>? alignActualBounds = null)
     {
-        if (_isClosed)
+        if (IsClosed)
         {
             return;
         }
@@ -97,9 +99,8 @@ public sealed partial class McpCaptureRequestWindow : Window
     public void CloseWithDecision(McpCapturePromptDecision decision)
     {
         _ = _decisionTcs.TrySetResult(decision);
-        if (!_isClosed)
+        if (Interlocked.Exchange(ref _isClosedFlag, 1) == 0)
         {
-            _isClosed = true;
             _countdownTimer.Stop();
             Close();
         }
@@ -107,7 +108,7 @@ public sealed partial class McpCaptureRequestWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
-        _isClosed = true;
+        _ = Interlocked.Exchange(ref _isClosedFlag, 1);
         _countdownTimer.Stop();
         _countdownTimer.Tick -= OnCountdownTick;
         SourceInitialized -= OnSourceInitialized;
@@ -130,7 +131,7 @@ public sealed partial class McpCaptureRequestWindow : Window
 
     private void OnCountdownTick(object? sender, EventArgs e)
     {
-        if (_isClosed)
+        if (IsClosed)
         {
             _countdownTimer.Stop();
             return;

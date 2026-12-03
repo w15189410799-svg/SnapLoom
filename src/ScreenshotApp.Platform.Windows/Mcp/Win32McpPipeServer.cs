@@ -222,19 +222,34 @@ public sealed class Win32McpPipeServer : IMcpIpcServer
             }
         }
 
+        // 不在调用方线程（可能是 WPF UI 线程）同步阻塞等待 loopTasks，防止与正在访问 Dispatcher 的请求形成死锁；
+        // 管道句柄已在上方同步释放，_listenCts 延迟至所有监听循环退出后异步安全释放，杜绝并发 ObjectDisposedException。
         if (loopTasks is { Length: > 0 })
         {
-            try
-            {
-                _ = Task.WhenAll(loopTasks).Wait(TimeSpan.FromSeconds(2));
-            }
-            catch
-            {
-                // Ignore task cancellation/IO exceptions during shutdown.
-            }
+            _ = Task.WhenAll(loopTasks).ContinueWith(
+                static (_, state) =>
+                {
+                    if (state is CancellationTokenSource cts)
+                    {
+                        try
+                        {
+                            cts.Dispose();
+                        }
+                        catch
+                        {
+                            // Ignore secondary disposal error.
+                        }
+                    }
+                },
+                ctsToDispose,
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
         }
-
-        ctsToDispose?.Dispose();
+        else
+        {
+            ctsToDispose?.Dispose();
+        }
     }
 
     public void Dispose()

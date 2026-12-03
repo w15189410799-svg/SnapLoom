@@ -1,9 +1,12 @@
+using System.IO;
 using System.Windows;
 using ScreenshotApp.App.Windows.Settings;
 using ScreenshotApp.App.Windows.Settings.Pages;
+using ScreenshotApp.Core.Configuration;
 using ScreenshotApp.Core.Lifecycle;
 using ScreenshotApp.Core.Settings;
 using ScreenshotApp.Platform.Abstractions.Services;
+using ScreenshotApp.Platform.Windows.Hotkeys;
 using Xunit;
 using static ScreenshotApp.App.Windows.Tests.Settings.SettingsWindowTests;
 
@@ -172,5 +175,67 @@ public sealed class GeneralSettingsHotkeyRebindTests
                 window.Close();
             }
         });
+    }
+
+    [Fact]
+    public void TryRebindCaptureHotkeyCore_AfterConflictSwitch_PersistsNewHotkeyOnSuccessAndSkipsIfAlreadyBound()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"SnapLoom_RebindPersist_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            JsonAppConfigStore store = new(Path.Combine(tempDir, "config.json"));
+            Assert.True(store.TrySave(AppConfig.CreateDefault(), out _));
+
+            // 模拟：启动时 F1 冲突，用户在设置页切换为 Ctrl+Tab（同样被占用，此时仅内存更新、磁盘仍为 F1）。
+            HotkeyBinding pendingNewHotkey = new(HotkeyModifiers.Control, 0x09, "Ctrl+Tab");
+            bool? observedPersistFlag = null;
+            int bindCalls = 0;
+            int notifyCalls = 0;
+
+            (bool succeeded, string message) = App.TryRebindCaptureHotkeyCore(
+                currentHotkey: pendingNewHotkey,
+                isAlreadyRegistered: false,
+                tryBindWithPersistFlag: (binding, persistOnSuccess) =>
+                {
+                    bindCalls++;
+                    observedPersistFlag = persistOnSuccess;
+                    if (persistOnSuccess)
+                    {
+                        AppConfig current = store.Load().Config;
+                        Assert.True(store.TrySave(current with { CaptureHotkey = HotkeyConfig.FromHotkeyBinding(binding) }, out _));
+                    }
+
+                    return true;
+                },
+                getBindState: () => HotkeyBindState.Bound,
+                notifyStateChanged: () => notifyCalls++);
+
+            Assert.True(succeeded);
+            Assert.Contains("Ctrl+Tab", message, StringComparison.Ordinal);
+            Assert.Equal(1, bindCalls);
+            Assert.Equal(1, notifyCalls);
+            Assert.True(observedPersistFlag);
+
+            // 重启读取 config.json 必须保留新热键 Ctrl+Tab，绝不静默回退旧热键 F1。
+            HotkeyBinding reloaded = store.Load().Config.CaptureHotkey.ToHotkeyBinding();
+            Assert.Equal(pendingNewHotkey, reloaded);
+
+            // 若当前已就绪，再次调用重试必须直接跳过绑定（绝不误解绑已就绪热键）。
+            (bool alreadyOk, _) = App.TryRebindCaptureHotkeyCore(
+                currentHotkey: pendingNewHotkey,
+                isAlreadyRegistered: true,
+                tryBindWithPersistFlag: (_, _) => { bindCalls++; return true; },
+                getBindState: () => HotkeyBindState.Bound,
+                notifyStateChanged: () => notifyCalls++);
+
+            Assert.True(alreadyOk);
+            Assert.Equal(1, bindCalls);
+            Assert.Equal(2, notifyCalls);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
     }
 }

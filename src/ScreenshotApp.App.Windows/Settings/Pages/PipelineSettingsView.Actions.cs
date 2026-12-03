@@ -100,7 +100,7 @@ public partial class PipelineSettingsView
         buttonBar.Children.Add(CreateSmallButton("↑", $"action-up:{action.Id}", index > 0, "SettingsSecondaryButtonStyle", () => MoveAction(action.Id, -1)));
         buttonBar.Children.Add(CreateSmallButton("↓", $"action-down:{action.Id}", index < totalCount - 1, "SettingsSecondaryButtonStyle", () => MoveAction(action.Id, 1)));
         buttonBar.Children.Add(CreateSmallButton("编辑", $"action-edit:{action.Id}", true, "SettingsSecondaryButtonStyle", () => OpenEditorForAction(action)));
-        buttonBar.Children.Add(CreateSmallButton("测试运行", $"action-test:{action.Id}", _bridge.TestRunCustomAction is not null, "SettingsSecondaryButtonStyle", () => _ = StartTestRunAsync(action)));
+        buttonBar.Children.Add(CreateSmallButton("测试运行", $"action-test:{action.Id}", _bridge.TestRunCustomAction is not null, "SettingsSecondaryButtonStyle", () => { ActiveTestRunTask = StartTestRunAsync(action); }));
         buttonBar.Children.Add(CreateSmallButton("删除", $"action-delete:{action.Id}", true, "SettingsDangerButtonStyle", () => DeleteAction(action.Id)));
 
         StackPanel body = new();
@@ -395,7 +395,7 @@ public partial class PipelineSettingsView
         _bridge.UpdatePipelinePreferences?.Invoke(new PipelinePreferences { CustomActions = list }.Normalize());
     }
 
-    private async Task StartTestRunAsync(CustomActionConfig action)
+    internal async Task StartTestRunAsync(CustomActionConfig action)
     {
         if (_isDisposed || _bridge.TestRunCustomAction is null)
         {
@@ -424,6 +424,15 @@ public partial class PipelineSettingsView
         catch (Exception ex)
         {
             result = new CustomActionTestRunResult(false, CustomActionExecutionStatus.StartFailed, null, TimeSpan.Zero, string.Empty, string.Empty, false, false, ex.Message);
+        }
+        finally
+        {
+            if (ReferenceEquals(_testRunCts, cts))
+            {
+                _testRunCts = null;
+            }
+
+            cts.Dispose();
         }
 
         if (_isDisposed || runVersion != _testRunVersion)

@@ -24,6 +24,8 @@ public partial class PipelineSettingsView : UserControl
 
     public McpClientHostPreset SelectedMcpHostPreset => _selectedHostPreset;
 
+    internal Task? ActiveTestRunTask { get; private set; }
+
     public void ApplySnapshot(AppSettingsSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
@@ -69,17 +71,15 @@ public partial class PipelineSettingsView : UserControl
             return;
         }
 
+        // 仅发送取消信号，绝不提前 Dispose：释放统一收口到 StartTestRunAsync 的 finally，
+        // 避免后台运行中的测试线程并发访问 CancellationToken.WaitHandle / 链接回调触发 ObjectDisposedException。
         try
         {
             cts.Cancel();
         }
         catch (ObjectDisposedException)
         {
-            // Ignore.
-        }
-        finally
-        {
-            cts.Dispose();
+            // Ignore if already disposed by completed run.
         }
     }
 
