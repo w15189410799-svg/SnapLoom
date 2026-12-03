@@ -54,17 +54,34 @@ public static class McpIpcProtocol
                 $"MCP IPC frame payload length ({payload.Length} bytes) exceeds limit ({maxPayloadBytes} bytes).");
         }
 
-        byte[] header = new byte[FrameHeaderLength];
-        BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(0, 4), FrameMagic);
-        header[4] = ProtocolVersion;
-        header[5] = (byte)type;
-        header[6] = 0;
-        header[7] = 0;
-        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(8, 4), payload.Length);
-
-        await stream.WriteAsync(header, cancellationToken).ConfigureAwait(false);
-        if (!payload.IsEmpty)
+        const int SingleWriteMergeThresholdBytes = 64 * 1024;
+        if (payload.Length <= SingleWriteMergeThresholdBytes)
         {
+            byte[] combined = new byte[FrameHeaderLength + payload.Length];
+            BinaryPrimitives.WriteUInt32LittleEndian(combined.AsSpan(0, 4), FrameMagic);
+            combined[4] = ProtocolVersion;
+            combined[5] = (byte)type;
+            combined[6] = 0;
+            combined[7] = 0;
+            BinaryPrimitives.WriteInt32LittleEndian(combined.AsSpan(8, 4), payload.Length);
+            if (!payload.IsEmpty)
+            {
+                payload.Span.CopyTo(combined.AsSpan(FrameHeaderLength));
+            }
+
+            await stream.WriteAsync(combined, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            byte[] header = new byte[FrameHeaderLength];
+            BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(0, 4), FrameMagic);
+            header[4] = ProtocolVersion;
+            header[5] = (byte)type;
+            header[6] = 0;
+            header[7] = 0;
+            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(8, 4), payload.Length);
+
+            await stream.WriteAsync(header, cancellationToken).ConfigureAwait(false);
             await stream.WriteAsync(payload, cancellationToken).ConfigureAwait(false);
         }
 

@@ -236,4 +236,110 @@ public sealed class Win32McpPipeServerConcurrencyTests
         Assert.Equal(McpIpcErrorCodes.InternalError, ex.ErrorCode);
         await serverTask.WaitAsync(TimeSpan.FromSeconds(3));
     }
+
+    [Fact]
+    public async Task SlowReadingClientAfterFastServerResponse_ReceivesCompleteSmallAndLargeFramesWithoutPrematureDisconnect()
+    {
+        string pipeName = $"SnapLoom.Mcp.Test.SlowReader.{Guid.NewGuid():N}";
+        List<Exception> reportedErrors = [];
+        byte[] largePayload = new byte[96 * 1024];
+        for (int i = 0; i < largePayload.Length; i++)
+        {
+            largePayload[i] = (byte)(i % 251);
+        }
+
+        using Win32McpPipeServer server = new(pipeName, errorHandler: ex => reportedErrors.Add(ex));
+        server.StartListening((frame, _) =>
+        {
+            if (frame.Type == McpIpcMessageType.GetCaptureContextRequest)
+            {
+                return Task.FromResult(new McpIpcFrame(McpIpcMessageType.GetCaptureContextResponse, largePayload));
+            }
+
+            return Task.FromResult(McpIpcProtocol.CreateJsonFrame(
+                McpIpcMessageType.ListStagedCapturesResponse,
+                new McpListStagedCapturesResponse([])));
+        });
+
+        // 1. 模拟跨进程调度延迟：服务端极快写完小帧响应，客户端延迟 80ms 才开始读，必须完整读到且不报 EOF。
+        for (int i = 0; i < 5; i++)
+        {
+            await using NamedPipeClientStream client = new(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+            await client.ConnectAsync(1000);
+            await McpIpcProtocol.WriteFrameAsync(
+                client,
+                McpIpcProtocol.CreateJsonFrame(McpIpcMessageType.ListStagedCapturesRequest, new McpListStagedCapturesRequest("Antigravity")));
+
+            await Task.Delay(80);
+            McpIpcFrame? response = await McpIpcProtocol.TryReadFrameAsync(client);
+            Assert.NotNull(response);
+            Assert.Equal(McpIpcMessageType.ListStagedCapturesResponse, response!.Type);
+        }
+
+        // 2. 超过 64KB 合并阈值的大帧在慢读场景下也必须 100% 完整送达。
+        await using (NamedPipeClientStream largeClient = new(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous))
+        {
+            await largeClient.ConnectAsync(1000);
+            await McpIpcProtocol.WriteFrameAsync(
+                largeClient,
+                McpIpcProtocol.CreateJsonFrame(
+                    McpIpcMessageType.GetCaptureContextRequest,
+                    new McpGetCaptureContextRequest("Antigravity", "latest", true, 1568, false)));
+
+            await Task.Delay(80);
+            McpIpcFrame? largeResponse = await McpIpcProtocol.TryReadFrameAsync(largeClient);
+            Assert.NotNull(largeResponse);
+            Assert.Equal(McpIpcMessageType.GetCaptureContextResponse, largeResponse!.Type);
+            Assert.Equal(largePayload, largeResponse.Payload);
+        }
+
+        Assert.Empty(reportedErrors);
+    }
+
+    [Fact]
+    public async Task ClientHoldingPipeOpenAfterReadingResponse_ReleasesSlotAfterBoundedDrainTimeout()
+    {
+        string pipeName = $"SnapLoom.Mcp.Test.DrainTimeout.{Guid.NewGuid():N}";
+        List<Exception> reportedErrors = [];
+
+        using Win32McpPipeServer server = new(
+            pipeName,
+            errorHandler: ex => reportedErrors.Add(ex),
+            responseDrainTimeout: TimeSpan.FromMilliseconds(150));
+        server.StartListening((_, _) => Task.FromResult(
+            McpIpcProtocol.CreateJsonFrame(McpIpcMessageType.ListStagedCapturesResponse, new McpListStagedCapturesResponse([]))));
+
+        NamedPipeClientStream[] lingeringClients = new NamedPipeClientStream[Win32McpPipeServer.MaxServerInstances];
+        try
+        {
+            for (int i = 0; i < lingeringClients.Length; i++)
+            {
+                lingeringClients[i] = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+                await lingeringClients[i].ConnectAsync(1000);
+                await McpIpcProtocol.WriteFrameAsync(
+                    lingeringClients[i],
+                    McpIpcProtocol.CreateJsonFrame(McpIpcMessageType.ListStagedCapturesRequest, new McpListStagedCapturesRequest("Cursor")));
+                McpIpcFrame? resp = await McpIpcProtocol.TryReadFrameAsync(lingeringClients[i]);
+                Assert.NotNull(resp);
+            }
+
+            // 全部客户端故意不关闭连接，等待有界 drain 超时后服务端应自动回收槽位，允许健康客户端立即成功。
+            await Task.Delay(300);
+
+            NamedPipeMcpIpcClient healthyClient = new(pipeName);
+            McpIpcFrame healthyResp = await healthyClient.SendAsync(
+                McpIpcProtocol.CreateJsonFrame(McpIpcMessageType.ListStagedCapturesRequest, new McpListStagedCapturesRequest("Cursor")),
+                connectTimeoutMs: 1000,
+                readTimeout: TimeSpan.FromSeconds(3));
+            Assert.Equal(McpIpcMessageType.ListStagedCapturesResponse, healthyResp.Type);
+            Assert.Empty(reportedErrors);
+        }
+        finally
+        {
+            for (int i = 0; i < lingeringClients.Length; i++)
+            {
+                lingeringClients[i]?.Dispose();
+            }
+        }
+    }
 }

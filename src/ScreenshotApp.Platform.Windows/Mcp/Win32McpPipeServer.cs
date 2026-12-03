@@ -18,12 +18,14 @@ public sealed class Win32McpPipeServer : IMcpIpcServer
 {
     public const int MaxServerInstances = 4;
     public static readonly TimeSpan DefaultRequestReadTimeout = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan DefaultResponseDrainTimeout = TimeSpan.FromSeconds(2);
 
     private const int PipeBufferSize = 64 * 1024;
 
     private readonly object _lifecycleLock = new();
     private readonly Action<Exception>? _errorHandler;
     private readonly TimeSpan _requestReadTimeout;
+    private readonly TimeSpan _responseDrainTimeout;
 
     private NamedPipeServerStream[]? _serverStreams;
     private CancellationTokenSource? _listenCts;
@@ -34,7 +36,8 @@ public sealed class Win32McpPipeServer : IMcpIpcServer
     public Win32McpPipeServer(
         string? pipeName = null,
         Action<Exception>? errorHandler = null,
-        TimeSpan? requestReadTimeout = null)
+        TimeSpan? requestReadTimeout = null,
+        TimeSpan? responseDrainTimeout = null)
     {
         PipeName = string.IsNullOrWhiteSpace(pipeName)
             ? ResolveDefaultPipeNameForCurrentUser()
@@ -43,6 +46,9 @@ public sealed class Win32McpPipeServer : IMcpIpcServer
         _requestReadTimeout = requestReadTimeout is { } custom && custom > TimeSpan.Zero
             ? custom
             : DefaultRequestReadTimeout;
+        _responseDrainTimeout = responseDrainTimeout is { } customDrain && customDrain > TimeSpan.Zero
+            ? customDrain
+            : DefaultResponseDrainTimeout;
     }
 
     public string PipeName { get; }
@@ -371,6 +377,43 @@ public sealed class Win32McpPipeServer : IMcpIpcServer
             await McpIpcProtocol
                 .WriteFrameAsync(serverStream, responseFrame, cancellationToken: serverToken)
                 .ConfigureAwait(false);
+            await WaitForClientDrainOrCloseAsync(serverStream, serverToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task WaitForClientDrainOrCloseAsync(
+        NamedPipeServerStream serverStream,
+        CancellationToken serverToken)
+    {
+        // Win32 DisconnectNamedPipe 会直接清空管道内核缓冲区里尚未被客户端读走的字节；
+        // 写完响应后以有界超时非阻塞等待短连接客户端读完并关闭句柄（EOF / IOException），
+        // 既避免同步 WaitForPipeDrain() 被异常客户端永久挂死，又确保跨进程响应 100% 完整送达。
+        using CancellationTokenSource drainCts = CancellationTokenSource.CreateLinkedTokenSource(serverToken);
+        drainCts.CancelAfter(_responseDrainTimeout);
+
+        byte[] eofProbe = new byte[1];
+        try
+        {
+            while (serverStream.IsConnected && !drainCts.IsCancellationRequested)
+            {
+                int read = await serverStream.ReadAsync(eofProbe.AsMemory(0, 1), drainCts.Token).ConfigureAwait(false);
+                if (read == 0)
+                {
+                    break;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Bounded response drain timeout or server shutdown.
+        }
+        catch (IOException)
+        {
+            // Client already closed the pipe after consuming the response frame.
+        }
+        catch (ObjectDisposedException)
+        {
+            // Server stream disposed during shutdown.
         }
     }
 
