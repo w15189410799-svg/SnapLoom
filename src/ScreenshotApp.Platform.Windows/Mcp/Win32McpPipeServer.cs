@@ -9,29 +9,40 @@ namespace ScreenshotApp.Platform.Windows.Mcp;
 /// <summary>
 /// 基于 NamedPipeServerStreamAcl 的安全本地 MCP IPC 服务端：
 /// - 严禁裸用 PipeOptions.CurrentUserOnly，而是显式构造当前用户 SID FullControl + 显式 Deny NetworkSid/AnonymousSid；
-/// - 首个服务端实例使用 maxNumberOfServerInstances: 1 与 PipeOptions.FirstPipeInstance 触发内核防管道抢注，保持同完整性级别隔离；
+/// - 启动时一次性预创建并占满受控固定实例池（首实例附加 PipeOptions.FirstPipeInstance 触发内核防抢注），
+///   既确保外部进程可抢注名额严格为 0，又允许长截屏等待期间并发处理查询、Busy 判定与 CancelCaptureRequest；
 /// - 仅在显式调用 StartListening 时创建管道与后台监听，未启用时零句柄、零线程、0.00 MB 增量；
-/// - StopListening / Dispose 确定性取消监听、释放管道句柄与监听循环，杜绝泄漏。
+/// - 首帧读取强制有界超时，StopListening / Dispose 确定性取消监听、释放全部管道句柄与监听循环，杜绝泄漏。
 /// </summary>
 public sealed class Win32McpPipeServer : IMcpIpcServer
 {
+    public const int MaxServerInstances = 4;
+    public static readonly TimeSpan DefaultRequestReadTimeout = TimeSpan.FromSeconds(5);
+
     private const int PipeBufferSize = 64 * 1024;
 
     private readonly object _lifecycleLock = new();
     private readonly Action<Exception>? _errorHandler;
+    private readonly TimeSpan _requestReadTimeout;
 
-    private NamedPipeServerStream? _serverStream;
+    private NamedPipeServerStream[]? _serverStreams;
     private CancellationTokenSource? _listenCts;
-    private Task? _listenLoopTask;
+    private Task[]? _listenLoopTasks;
     private bool _isListening;
     private bool _disposed;
 
-    public Win32McpPipeServer(string? pipeName = null, Action<Exception>? errorHandler = null)
+    public Win32McpPipeServer(
+        string? pipeName = null,
+        Action<Exception>? errorHandler = null,
+        TimeSpan? requestReadTimeout = null)
     {
         PipeName = string.IsNullOrWhiteSpace(pipeName)
             ? ResolveDefaultPipeNameForCurrentUser()
             : pipeName.Trim();
         _errorHandler = errorHandler;
+        _requestReadTimeout = requestReadTimeout is { } custom && custom > TimeSpan.Zero
+            ? custom
+            : DefaultRequestReadTimeout;
     }
 
     public string PipeName { get; }
@@ -53,7 +64,7 @@ public sealed class Win32McpPipeServer : IMcpIpcServer
         {
             lock (_lifecycleLock)
             {
-                return _serverStream?.GetAccessControl();
+                return _serverStreams is { Length: > 0 } streams ? streams[0].GetAccessControl() : null;
             }
         }
     }
@@ -111,29 +122,65 @@ public sealed class Win32McpPipeServer : IMcpIpcServer
             }
 
             PipeSecurity security = CreatePipeSecurity();
-            NamedPipeServerStream serverStream = NamedPipeServerStreamAcl.Create(
-                pipeName: PipeName,
-                direction: PipeDirection.InOut,
-                maxNumberOfServerInstances: 1,
-                transmissionMode: PipeTransmissionMode.Byte,
-                options: PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance,
-                inBufferSize: PipeBufferSize,
-                outBufferSize: PipeBufferSize,
-                pipeSecurity: security);
+            NamedPipeServerStream[] streams = new NamedPipeServerStream[MaxServerInstances];
+            int createdCount = 0;
+            try
+            {
+                for (int i = 0; i < MaxServerInstances; i++)
+                {
+                    PipeOptions options = i == 0
+                        ? PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance
+                        : PipeOptions.Asynchronous;
+
+                    streams[i] = NamedPipeServerStreamAcl.Create(
+                        pipeName: PipeName,
+                        direction: PipeDirection.InOut,
+                        maxNumberOfServerInstances: MaxServerInstances,
+                        transmissionMode: PipeTransmissionMode.Byte,
+                        options: options,
+                        inBufferSize: PipeBufferSize,
+                        outBufferSize: PipeBufferSize,
+                        pipeSecurity: security);
+                    createdCount++;
+                }
+            }
+            catch
+            {
+                for (int i = 0; i < createdCount; i++)
+                {
+                    try
+                    {
+                        streams[i].Dispose();
+                    }
+                    catch
+                    {
+                        // Ignore cleanup error during partial startup rollback.
+                    }
+                }
+
+                throw;
+            }
 
             CancellationTokenSource cts = new();
-            _serverStream = serverStream;
+            Task[] loopTasks = new Task[MaxServerInstances];
+            for (int i = 0; i < MaxServerInstances; i++)
+            {
+                NamedPipeServerStream instance = streams[i];
+                loopTasks[i] = Task.Run(() => RunAcceptLoopAsync(instance, requestHandler, cts.Token), CancellationToken.None);
+            }
+
+            _serverStreams = streams;
             _listenCts = cts;
             _isListening = true;
-            _listenLoopTask = Task.Run(() => RunAcceptLoopAsync(serverStream, requestHandler, cts.Token), CancellationToken.None);
+            _listenLoopTasks = loopTasks;
         }
     }
 
     public void StopListening()
     {
-        NamedPipeServerStream? streamToDispose;
+        NamedPipeServerStream[]? streamsToDispose;
         CancellationTokenSource? ctsToDispose;
-        Task? loopTask;
+        Task[]? loopTasks;
 
         lock (_lifecycleLock)
         {
@@ -143,12 +190,12 @@ public sealed class Win32McpPipeServer : IMcpIpcServer
             }
 
             _isListening = false;
-            streamToDispose = _serverStream;
+            streamsToDispose = _serverStreams;
             ctsToDispose = _listenCts;
-            loopTask = _listenLoopTask;
-            _serverStream = null;
+            loopTasks = _listenLoopTasks;
+            _serverStreams = null;
             _listenCts = null;
-            _listenLoopTask = null;
+            _listenLoopTasks = null;
         }
 
         try
@@ -160,20 +207,26 @@ public sealed class Win32McpPipeServer : IMcpIpcServer
             // Already disposed.
         }
 
-        try
+        if (streamsToDispose is not null)
         {
-            streamToDispose?.Dispose();
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"[McpPipeServer] Dispose pipe error: {ex.Message}");
+            for (int i = 0; i < streamsToDispose.Length; i++)
+            {
+                try
+                {
+                    streamsToDispose[i].Dispose();
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"[McpPipeServer] Dispose pipe error: {ex.Message}");
+                }
+            }
         }
 
-        if (loopTask is not null)
+        if (loopTasks is { Length: > 0 })
         {
             try
             {
-                _ = loopTask.Wait(TimeSpan.FromSeconds(2));
+                _ = Task.WhenAll(loopTasks).Wait(TimeSpan.FromSeconds(2));
             }
             catch
             {
@@ -262,16 +315,29 @@ public sealed class Win32McpPipeServer : IMcpIpcServer
         Func<McpIpcFrame, CancellationToken, Task<McpIpcFrame>> requestHandler,
         CancellationToken serverToken)
     {
-        McpIpcFrame? requestFrame = await McpIpcProtocol
-            .TryReadFrameAsync(serverStream, cancellationToken: serverToken)
-            .ConfigureAwait(false);
+        McpIpcFrame? requestFrame;
+        using (CancellationTokenSource readTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(serverToken))
+        {
+            readTimeoutCts.CancelAfter(_requestReadTimeout);
+            try
+            {
+                requestFrame = await McpIpcProtocol
+                    .TryReadFrameAsync(serverStream, cancellationToken: readTimeoutCts.Token)
+                    .ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!serverToken.IsCancellationRequested)
+            {
+                // 异常客户端建连后在限定时间内未发送完整请求帧，静默断开并归还实例槽位。
+                return;
+            }
+        }
 
         if (requestFrame is null)
         {
             return;
         }
 
-        McpIpcFrame responseFrame;
+        McpIpcFrame? responseFrame;
         if (requestFrame.Type == McpIpcMessageType.RequestUserCaptureRequest)
         {
             responseFrame = await ExecuteWithDisconnectMonitorAsync(
@@ -285,7 +351,7 @@ public sealed class Win32McpPipeServer : IMcpIpcServer
             responseFrame = await InvokeHandlerSafeAsync(requestFrame, requestHandler, serverToken).ConfigureAwait(false);
         }
 
-        if (!serverToken.IsCancellationRequested && serverStream.IsConnected)
+        if (responseFrame is not null && !serverToken.IsCancellationRequested && serverStream.IsConnected)
         {
             await McpIpcProtocol
                 .WriteFrameAsync(serverStream, responseFrame, cancellationToken: serverToken)
@@ -293,7 +359,7 @@ public sealed class Win32McpPipeServer : IMcpIpcServer
         }
     }
 
-    private async Task<McpIpcFrame> ExecuteWithDisconnectMonitorAsync(
+    private async Task<McpIpcFrame?> ExecuteWithDisconnectMonitorAsync(
         NamedPipeServerStream serverStream,
         McpIpcFrame requestFrame,
         Func<McpIpcFrame, CancellationToken, Task<McpIpcFrame>> requestHandler,
@@ -306,6 +372,11 @@ public sealed class Win32McpPipeServer : IMcpIpcServer
         try
         {
             return await InvokeHandlerSafeAsync(requestFrame, requestHandler, requestCts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (requestCts.IsCancellationRequested && !serverToken.IsCancellationRequested)
+        {
+            // 客户端主动断连/取消触发的正常中断，静默消化而不作为服务端异常上报。
+            return null;
         }
         finally
         {

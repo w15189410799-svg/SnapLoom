@@ -89,6 +89,13 @@ internal sealed class NamedPipeMcpIpcClient : IMcpIpcClient
                 $"Timed out waiting for SnapLoom response after {(int)Math.Ceiling(safeReadTimeout.TotalSeconds)}s.",
                 ex);
         }
+        catch (InvalidDataException ex)
+        {
+            throw new McpIpcTransportException(
+                McpIpcErrorCodes.InternalError,
+                $"Received malformed MCP IPC frame from SnapLoom: {ex.Message}",
+                ex);
+        }
         catch (IOException ex)
         {
             throw new McpIpcTransportException(

@@ -123,6 +123,97 @@ public sealed class McpStdioAndCancelTests
         Assert.Contains(lines, l => JsonNode.Parse(l)!["id"]!.GetValue<int>() == 1);
         Assert.Contains(lines, l => JsonNode.Parse(l)!["id"]!.GetValue<int>() == 2);
         Assert.Equal(string.Empty, stderr.ToString());
+        Assert.Equal(0, host.ActiveTaskCount);
+    }
+
+    [Fact]
+    public async Task RequestUserCapture_OmittedTimeoutSendsZeroAndAddsOcrReadBufferWhenIncludeOcrEnabled()
+    {
+        McpRequestUserCaptureRequest? lastRequest = null;
+        TimeSpan lastReadTimeout = TimeSpan.Zero;
+        CallbackIpcClient ipc = new((frame, _, readTimeout, _) =>
+        {
+            lastRequest = McpIpcProtocol.DeserializeJson<McpRequestUserCaptureRequest>(frame.Payload);
+            lastReadTimeout = readTimeout;
+            return Task.FromResult(McpIpcProtocol.CreateJsonFrame(
+                McpIpcMessageType.RequestUserCaptureResponse,
+                new McpRequestUserCaptureResponse(McpCaptureRequestStatuses.UserDeclined, "Declined")));
+        });
+
+        McpJsonRpcDispatcher dispatcher = new(ipc);
+
+        _ = await dispatcher.HandleMessageLineAsync(
+            """{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"request_user_capture","arguments":{}}}""");
+        Assert.NotNull(lastRequest);
+        Assert.Equal(0, lastRequest!.TimeoutSeconds);
+        Assert.Equal(TimeSpan.FromSeconds(125), lastReadTimeout);
+
+        _ = await dispatcher.HandleMessageLineAsync(
+            """{"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"request_user_capture","arguments":{"include_ocr":true}}}""");
+        Assert.Equal(0, lastRequest!.TimeoutSeconds);
+        Assert.Equal(TimeSpan.FromSeconds(140), lastReadTimeout);
+
+        _ = await dispatcher.HandleMessageLineAsync(
+            """{"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"request_user_capture","arguments":{"timeout_seconds":30,"include_ocr":true}}}""");
+        Assert.Equal(30, lastRequest!.TimeoutSeconds);
+        Assert.Equal(TimeSpan.FromSeconds(50), lastReadTimeout);
+    }
+
+    [Fact]
+    public async Task McpStdioHost_BackToBackInitializeThenToolCalls_PreservesClientNameAndLeavesZeroActiveTasks()
+    {
+        List<string> observedClientNames = [];
+        object sync = new();
+        CallbackIpcClient ipc = new((frame, _, _, _) =>
+        {
+            McpListStagedCapturesRequest req = McpIpcProtocol.DeserializeJson<McpListStagedCapturesRequest>(frame.Payload);
+            lock (sync)
+            {
+                observedClientNames.Add(req.ClientName);
+            }
+
+            return Task.FromResult(McpIpcProtocol.CreateJsonFrame(
+                McpIpcMessageType.ListStagedCapturesResponse,
+                new McpListStagedCapturesResponse([])));
+        });
+
+        McpJsonRpcDispatcher dispatcher = new(ipc);
+        System.Text.StringBuilder script = new();
+        script.AppendLine("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","clientInfo":{"name":"OrderedHost"}}}""");
+        script.AppendLine("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
+        for (int i = 2; i <= 21; i++)
+        {
+            script.AppendLine("{\"jsonrpc\":\"2.0\",\"id\":" + i + ",\"method\":\"tools/call\",\"params\":{\"name\":\"list_staged_captures\",\"arguments\":{}}}");
+        }
+
+        using StringReader stdin = new(script.ToString());
+        using StringWriter stdout = new();
+        using StringWriter stderr = new();
+        using McpStdioHost host = new(dispatcher, stdin, stdout, stderr);
+
+        await host.RunAsync().WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(20, observedClientNames.Count);
+        Assert.All(observedClientNames, name => Assert.Equal("OrderedHost", name));
+        Assert.Equal(0, host.ActiveTaskCount);
+    }
+
+    [Fact]
+    public async Task Dispatcher_CorruptIpcResponsePayload_ReturnsJsonRpcInternalErrorInsteadOfDroppingResponse()
+    {
+        List<string> diagnostics = [];
+        CallbackIpcClient ipc = new((_, _, _, _) => Task.FromResult(
+            new McpIpcFrame(McpIpcMessageType.ListStagedCapturesResponse, System.Text.Encoding.UTF8.GetBytes("{corrupt"))));
+
+        McpJsonRpcDispatcher dispatcher = new(ipc, message => diagnostics.Add(message));
+        string? raw = await dispatcher.HandleMessageLineAsync(
+            """{"jsonrpc":"2.0","id":99,"method":"tools/call","params":{"name":"list_staged_captures","arguments":{}}}""");
+
+        Assert.NotNull(raw);
+        JsonObject response = JsonNode.Parse(raw!)!.AsObject();
+        Assert.Equal(99, response["id"]!.GetValue<int>());
+        Assert.Equal(-32603, response["error"]!["code"]!.GetValue<int>());
+        Assert.NotEmpty(diagnostics);
     }
 
     private sealed class CallbackIpcClient(

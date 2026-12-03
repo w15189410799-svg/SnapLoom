@@ -12,7 +12,6 @@ internal sealed partial class McpJsonRpcDispatcher
     private const int DefaultMaxEdge = 1568;
     private const int MinCaptureTimeoutSeconds = 15;
     private const int MaxCaptureTimeoutSeconds = 120;
-    private const int DefaultCaptureTimeoutSeconds = 60;
     private const int MaxReasonLength = 120;
 
     private const string DoNotAutoRetryGuidance =
@@ -145,15 +144,17 @@ internal sealed partial class McpJsonRpcDispatcher
         CancellationToken cancellationToken)
     {
         string reason = SanitizeSingleLine(TryReadString(arguments, "reason"), MaxReasonLength);
-        int timeoutSeconds = Math.Clamp(
-            TryReadInt(arguments, "timeout_seconds", DefaultCaptureTimeoutSeconds),
-            MinCaptureTimeoutSeconds,
-            MaxCaptureTimeoutSeconds);
+        bool hasExplicitTimeout = TryReadExplicitInt(arguments, "timeout_seconds", out int explicitTimeoutSeconds);
+        int requestedTimeoutSeconds = hasExplicitTimeout
+            ? Math.Clamp(explicitTimeoutSeconds, MinCaptureTimeoutSeconds, MaxCaptureTimeoutSeconds)
+            : 0;
         bool includeImage = TryReadBool(arguments, "include_image", defaultValue: false);
         int maxEdge = Math.Clamp(TryReadInt(arguments, "max_edge", DefaultMaxEdge), MinMaxEdge, MaxMaxEdge);
         bool includeOcr = TryReadBool(arguments, "include_ocr", defaultValue: false);
 
-        string captureRequestId = Guid.NewGuid().ToString("N");
+        string captureRequestId = !string.IsNullOrEmpty(tracker.CaptureRequestId)
+            ? tracker.CaptureRequestId
+            : Guid.NewGuid().ToString("N");
         tracker.CaptureRequestId = captureRequestId;
 
         McpIpcFrame request = McpIpcProtocol.CreateJsonFrame(
@@ -162,12 +163,14 @@ internal sealed partial class McpJsonRpcDispatcher
                 captureRequestId,
                 ClientName,
                 reason,
-                timeoutSeconds,
+                requestedTimeoutSeconds,
                 includeImage,
                 maxEdge,
                 includeOcr));
 
-        TimeSpan readTimeout = TimeSpan.FromSeconds(timeoutSeconds + 5);
+        int waitBaseSeconds = hasExplicitTimeout ? requestedTimeoutSeconds : MaxCaptureTimeoutSeconds;
+        TimeSpan readBuffer = includeOcr ? OcrReadTimeout : StandardReadTimeout;
+        TimeSpan readTimeout = TimeSpan.FromSeconds(waitBaseSeconds) + readBuffer;
         McpIpcFrame responseFrame = await _ipcClient
             .SendAsync(request, ConnectTimeoutMs, readTimeout, cancellationToken)
             .ConfigureAwait(false);
@@ -317,21 +320,29 @@ internal sealed partial class McpJsonRpcDispatcher
 
     private static int TryReadInt(JsonObject? obj, string propertyName, int defaultValue)
     {
+        return TryReadExplicitInt(obj, propertyName, out int parsed) ? parsed : defaultValue;
+    }
+
+    private static bool TryReadExplicitInt(JsonObject? obj, string propertyName, out int parsedValue)
+    {
+        parsedValue = 0;
         if (obj is null || !obj.TryGetPropertyValue(propertyName, out JsonNode? node) || node is not JsonValue value)
         {
-            return defaultValue;
+            return false;
         }
 
         if (value.TryGetValue(out int intVal))
         {
-            return intVal;
+            parsedValue = intVal;
+            return true;
         }
 
         if (value.TryGetValue(out double doubleVal) && !double.IsNaN(doubleVal) && !double.IsInfinity(doubleVal))
         {
-            return (int)Math.Round(doubleVal, MidpointRounding.AwayFromZero);
+            parsedValue = (int)Math.Round(doubleVal, MidpointRounding.AwayFromZero);
+            return true;
         }
 
-        return defaultValue;
+        return false;
     }
 }

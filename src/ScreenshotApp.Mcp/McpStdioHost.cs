@@ -16,7 +16,10 @@ internal sealed class McpStdioHost : IDisposable
     private readonly TextWriter _output;
     private readonly TextWriter _errorOutput;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
+    private readonly ConcurrentDictionary<int, Task> _activeTasks = new();
     private int _disposed;
+
+    internal int ActiveTaskCount => _activeTasks.Count;
 
     public McpStdioHost(
         McpJsonRpcDispatcher dispatcher,
@@ -38,7 +41,6 @@ internal sealed class McpStdioHost : IDisposable
     public async Task RunAsync(CancellationToken cancellationToken = default)
     {
         using CancellationTokenSource shutdownCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        ConcurrentDictionary<int, Task> activeTasks = new();
         int taskIdSequence = 0;
 
         try
@@ -70,15 +72,24 @@ internal sealed class McpStdioHost : IDisposable
                     continue;
                 }
 
+                McpJsonRpcDispatcher.PreparedDispatch prepared = _dispatcher.PrepareMessageLine(line, shutdownCts.Token);
+                if (!string.IsNullOrEmpty(prepared.ImmediateResponseJson))
+                {
+                    await WriteLineAsync(prepared.ImmediateResponseJson, shutdownCts.Token).ConfigureAwait(false);
+                    continue;
+                }
+
+                if (prepared.AsyncWork is not { } asyncWork)
+                {
+                    continue;
+                }
+
                 int taskId = Interlocked.Increment(ref taskIdSequence);
                 Task dispatchTask = Task.Run(async () =>
                 {
                     try
                     {
-                        string? responseJson = await _dispatcher
-                            .HandleMessageLineAsync(line, shutdownCts.Token)
-                            .ConfigureAwait(false);
-
+                        string? responseJson = await asyncWork().ConfigureAwait(false);
                         if (!string.IsNullOrEmpty(responseJson))
                         {
                             await WriteLineAsync(responseJson, shutdownCts.Token).ConfigureAwait(false);
@@ -94,11 +105,15 @@ internal sealed class McpStdioHost : IDisposable
                     }
                     finally
                     {
-                        _ = activeTasks.TryRemove(taskId, out _);
+                        _ = _activeTasks.TryRemove(taskId, out _);
                     }
                 }, CancellationToken.None);
 
-                activeTasks[taskId] = dispatchTask;
+                _activeTasks[taskId] = dispatchTask;
+                if (dispatchTask.IsCompleted)
+                {
+                    _ = _activeTasks.TryRemove(taskId, out _);
+                }
             }
         }
         finally
@@ -106,7 +121,7 @@ internal sealed class McpStdioHost : IDisposable
             // 先立即取消在途的交互式截屏请求（关闭主进程未确认胶囊），再短暂排空已读入的轻量请求响应，最后强制收尾秒退。
             await _dispatcher.CancelInFlightCaptureRequestsAsync(TimeSpan.FromMilliseconds(500)).ConfigureAwait(false);
 
-            Task[] remaining = activeTasks.Values.ToArray();
+            Task[] remaining = _activeTasks.Values.ToArray();
             if (remaining.Length > 0 && !cancellationToken.IsCancellationRequested)
             {
                 try
@@ -122,7 +137,7 @@ internal sealed class McpStdioHost : IDisposable
             await _dispatcher.CancelAllInFlightAsync(TimeSpan.FromMilliseconds(250)).ConfigureAwait(false);
             await shutdownCts.CancelAsync().ConfigureAwait(false);
 
-            Task[] stillActive = activeTasks.Values.ToArray();
+            Task[] stillActive = _activeTasks.Values.ToArray();
             if (stillActive.Length > 0)
             {
                 try

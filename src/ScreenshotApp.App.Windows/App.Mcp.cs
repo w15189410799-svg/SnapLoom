@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using ScreenshotApp.App.Windows.Mcp;
 using ScreenshotApp.App.Windows.Overlay;
+using ScreenshotApp.Core.Annotations;
 using ScreenshotApp.Core.Configuration;
 using ScreenshotApp.Core.Geometry;
+using ScreenshotApp.Core.Imaging;
 using ScreenshotApp.Core.Queue;
 using ScreenshotApp.Platform.Abstractions.Models;
 using ScreenshotApp.Platform.Abstractions.Primitives;
@@ -88,13 +90,27 @@ public partial class App
             return false;
         }
 
+        CapturedImage deliveryImage = ResolveMcpDeliveryImage(args);
         _ = pending.TrySetResult(new McpInteractiveCaptureOutcome(
             Status: McpInteractiveCaptureStatus.Captured,
-            Image: args.Image,
+            Image: deliveryImage,
             SourceWindowTitle: args.SourceWindowTitle,
             RedactionCount: args.RedactionCount));
 
         return args.Outcome is SelectionOutcomeKind.CopyToClipboard or SelectionOutcomeKind.EnqueueToStaging;
+    }
+
+    internal static CapturedImage ResolveMcpDeliveryImage(SelectionCompletedInfo args)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+
+        // PinToScreen 保留原图 + 矢量标注供活贴图二次编辑；交付给 MCP 前必须独立烘焙脱敏与标注，严禁泄露裸图。
+        if (args.InitialPinAnnotations is { Count: > 0 } localAnnotations)
+        {
+            return AnnotationRenderer.RenderLocal(args.Image, localAnnotations);
+        }
+
+        return args.Image;
     }
 
     private void OnMcpOverlaySessionCancelled()

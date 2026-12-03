@@ -1,6 +1,8 @@
 using System.IO;
 using System.Windows.Threading;
 using ScreenshotApp.App.Windows.Mcp;
+using ScreenshotApp.App.Windows.Overlay;
+using ScreenshotApp.Core.Annotations;
 using ScreenshotApp.Core.Configuration;
 using ScreenshotApp.Core.Imaging;
 using ScreenshotApp.Platform.Abstractions.Mcp;
@@ -235,6 +237,83 @@ public sealed class McpBridgeCaptureAndCapsuleTests
             Assert.Equal(McpCapturePromptDecision.Declined, window.DecisionTask.Result);
             Assert.Equal(0, GdiResourceTracker.LiveDIBs);
         });
+    }
+
+    [Fact]
+    public void ResolveMcpDeliveryImage_PinToScreenWithRedactionAnnotations_BakesMosaicAndPreservesOriginalImage()
+    {
+        int width = 64;
+        int height = 64;
+        int stride = width * 4;
+        byte[] pixels = new byte[stride * height];
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                int idx = (y * stride) + (x * 4);
+                bool stripe = (x % 4) < 2;
+                pixels[idx] = stripe ? (byte)255 : (byte)0;
+                pixels[idx + 1] = stripe ? (byte)0 : (byte)255;
+                pixels[idx + 2] = stripe ? (byte)255 : (byte)16;
+                pixels[idx + 3] = 255;
+            }
+        }
+
+        byte[] originalSnapshot = pixels.ToArray();
+        CapturedImage rawImage = new(new PixelRect(100, 100, width, height), width, height, stride, pixels);
+        IReadOnlyList<AnnotationItem> pinAnnotations =
+        [
+            new MosaicRectAnnotation(new PixelRect(8, 8, 48, 48), BlockSize: 12, IsAutoRedacted: true, AutoRedactionLabel: "密钥")
+        ];
+
+        SelectionCompletedInfo info = new(
+            PhysicalSelection: new PixelRect(100, 100, width, height),
+            Outcome: SelectionOutcomeKind.PinToScreen,
+            Image: rawImage,
+            LastActivationMs: 1.0,
+            InitialPinAnnotations: pinAnnotations,
+            SourceWindowTitle: "Secrets.txt",
+            RedactionCount: 1);
+
+        CapturedImage delivered = App.ResolveMcpDeliveryImage(info);
+
+        Assert.NotSame(rawImage, delivered);
+        Assert.Equal(originalSnapshot, rawImage.GetPixelBytes().ToArray());
+        Assert.NotEqual(originalSnapshot, delivered.GetPixelBytes().ToArray());
+    }
+
+    [Fact]
+    public async Task RequestUserCapture_WhenClientSendsZeroTimeout_UsesConfiguredDefaultCaptureTimeoutSeconds()
+    {
+        using TempQueueContext ctx = new();
+        McpPreferences prefs = new()
+        {
+            Enabled = true,
+            AllowCaptureRequests = true,
+            DefaultCaptureTimeoutSeconds = 95
+        };
+
+        int observedTimeoutSeconds = -1;
+        using McpBridgeCoordinator coordinator = new(
+            preferencesProvider: () => prefs,
+            stagingQueue: ctx.Queue,
+            imageStore: ctx.Store,
+            serverFactory: () => new FakeMcpIpcServer(),
+            isCaptureBusyProvider: () => false,
+            promptPresenter: (req, _) =>
+            {
+                observedTimeoutSeconds = req.TimeoutSeconds;
+                return Task.FromResult(McpCapturePromptDecision.Declined);
+            },
+            interactiveCaptureRunner: _ => Task.FromResult(new McpInteractiveCaptureOutcome(McpInteractiveCaptureStatus.Cancelled)),
+            timeProvider: ctx.Clock);
+
+        _ = await coordinator.HandleIpcFrameAsync(
+            McpIpcProtocol.CreateJsonFrame(
+                McpIpcMessageType.RequestUserCaptureRequest,
+                new McpRequestUserCaptureRequest("req-default-timeout", "Cursor", "Check config", TimeoutSeconds: 0, false, 1568, false)));
+
+        Assert.Equal(95, observedTimeoutSeconds);
     }
 
     private static void RunOnStaThread(Action action)

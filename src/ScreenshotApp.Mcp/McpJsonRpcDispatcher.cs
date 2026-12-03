@@ -52,13 +52,32 @@ internal sealed partial class McpJsonRpcDispatcher
             : serverVersion.Trim();
     }
 
+    internal readonly record struct PreparedDispatch(
+        string? ImmediateResponseJson,
+        Func<Task<string?>>? AsyncWork);
+
     public string ClientName => Volatile.Read(ref _clientName);
 
     public async Task<string?> HandleMessageLineAsync(string rawLine, CancellationToken shutdownToken = default)
     {
+        PreparedDispatch prepared = PrepareMessageLine(rawLine, shutdownToken);
+        if (prepared.AsyncWork is not null)
+        {
+            return await prepared.AsyncWork().ConfigureAwait(false);
+        }
+
+        return prepared.ImmediateResponseJson;
+    }
+
+    /// <summary>
+    /// 在 stdin 读循环线程上同步完成 JSON 解析、initialize 握手状态更新、notifications/cancelled 即时取消
+    /// 以及 tools/call 的 _inFlight 预登记，确保连续帧零乱序竞态，同时将阻塞型 tools/call 卸载到异步任务并发执行。
+    /// </summary>
+    public PreparedDispatch PrepareMessageLine(string rawLine, CancellationToken shutdownToken = default)
+    {
         if (string.IsNullOrWhiteSpace(rawLine))
         {
-            return null;
+            return default;
         }
 
         JsonNode? rootNode;
@@ -68,12 +87,16 @@ internal sealed partial class McpJsonRpcDispatcher
         }
         catch (JsonException)
         {
-            return SerializeJson(CreateErrorResponse(idNode: null, code: -32700, message: "Parse error: invalid JSON."));
+            return new PreparedDispatch(
+                SerializeJson(CreateErrorResponse(idNode: null, code: -32700, message: "Parse error: invalid JSON.")),
+                AsyncWork: null);
         }
 
         if (rootNode is not JsonObject message)
         {
-            return SerializeJson(CreateErrorResponse(idNode: null, code: -32600, message: "Invalid Request: expected JSON object."));
+            return new PreparedDispatch(
+                SerializeJson(CreateErrorResponse(idNode: null, code: -32600, message: "Invalid Request: expected JSON object.")),
+                AsyncWork: null);
         }
 
         bool hasId = message.TryGetPropertyValue("id", out JsonNode? idNode) && idNode is not null;
@@ -81,8 +104,10 @@ internal sealed partial class McpJsonRpcDispatcher
         if (string.IsNullOrWhiteSpace(method))
         {
             return hasId
-                ? SerializeJson(CreateErrorResponse(idNode, -32600, "Invalid Request: missing 'method'."))
-                : null;
+                ? new PreparedDispatch(
+                    SerializeJson(CreateErrorResponse(idNode, -32600, "Invalid Request: missing 'method'.")),
+                    AsyncWork: null)
+                : default;
         }
 
         JsonObject? parameters = message.TryGetPropertyValue("params", out JsonNode? paramsNode)
@@ -91,26 +116,58 @@ internal sealed partial class McpJsonRpcDispatcher
 
         if (!hasId)
         {
-            await HandleNotificationAsync(method, parameters, shutdownToken).ConfigureAwait(false);
-            return null;
+            return PrepareNotification(method, parameters, shutdownToken);
+        }
+
+        if (string.Equals(method, "initialize", StringComparison.Ordinal))
+        {
+            return new PreparedDispatch(SerializeJson(HandleInitialize(idNode!, parameters)), AsyncWork: null);
+        }
+
+        if (string.Equals(method, "ping", StringComparison.Ordinal))
+        {
+            return new PreparedDispatch(SerializeJson(CreateResultResponse(idNode!, new JsonObject())), AsyncWork: null);
+        }
+
+        if (string.Equals(method, "tools/list", StringComparison.Ordinal))
+        {
+            return new PreparedDispatch(
+                SerializeJson(CreateResultResponse(idNode!, new JsonObject { ["tools"] = McpToolSchemas.BuildToolsArray() })),
+                AsyncWork: null);
+        }
+
+        if (!string.Equals(method, "tools/call", StringComparison.Ordinal))
+        {
+            return new PreparedDispatch(
+                SerializeJson(CreateErrorResponse(idNode!, -32601, $"Method not found: {method}")),
+                AsyncWork: null);
         }
 
         string idKey = CanonicalizeId(idNode!);
-        using CancellationTokenSource requestCts = CancellationTokenSource.CreateLinkedTokenSource(shutdownToken);
-        InFlightRequest tracker = new(requestCts, captureRequestId: null);
+        string? toolName = TryReadString(parameters, "name");
+        string? captureRequestId = string.Equals(toolName, McpToolSchemas.ToolRequestUserCapture, StringComparison.Ordinal)
+            ? Guid.NewGuid().ToString("N")
+            : null;
+
+        CancellationTokenSource requestCts = CancellationTokenSource.CreateLinkedTokenSource(shutdownToken);
+        InFlightRequest tracker = new(requestCts, captureRequestId);
         _inFlight[idKey] = tracker;
 
+        return new PreparedDispatch(
+            ImmediateResponseJson: null,
+            AsyncWork: () => ExecuteToolsCallTrackedAsync(idNode!, idKey, parameters, tracker, requestCts));
+    }
+
+    private async Task<string?> ExecuteToolsCallTrackedAsync(
+        JsonNode idNode,
+        string idKey,
+        JsonObject? parameters,
+        InFlightRequest tracker,
+        CancellationTokenSource requestCts)
+    {
         try
         {
-            JsonObject response = method switch
-            {
-                "initialize" => HandleInitialize(idNode!, parameters),
-                "ping" => CreateResultResponse(idNode!, new JsonObject()),
-                "tools/list" => CreateResultResponse(idNode!, new JsonObject { ["tools"] = McpToolSchemas.BuildToolsArray() }),
-                "tools/call" => await HandleToolsCallAsync(idNode!, parameters, tracker, requestCts.Token).ConfigureAwait(false),
-                _ => CreateErrorResponse(idNode!, -32601, $"Method not found: {method}")
-            };
-
+            JsonObject response = await HandleToolsCallAsync(idNode, parameters, tracker, requestCts.Token).ConfigureAwait(false);
             return SerializeJson(response);
         }
         catch (OperationCanceledException) when (requestCts.IsCancellationRequested)
@@ -118,9 +175,15 @@ internal sealed partial class McpJsonRpcDispatcher
             // 若由 notifications/cancelled 或进程关闭取消，静默结束而不伪造成功响应。
             return null;
         }
+        catch (Exception ex)
+        {
+            _diagnosticLog?.Invoke($"[SnapLoom.Mcp] Internal error while handling tools/call: {ex.Message}");
+            return SerializeJson(CreateErrorResponse(idNode, -32603, $"Internal error: {ex.Message}"));
+        }
         finally
         {
-            _ = _inFlight.TryRemove(idKey, out _);
+            _ = _inFlight.TryRemove(new KeyValuePair<string, InFlightRequest>(idKey, tracker));
+            requestCts.Dispose();
         }
     }
 
@@ -208,39 +271,45 @@ internal sealed partial class McpJsonRpcDispatcher
         return CreateResultResponse(idNode, result);
     }
 
-    private async Task HandleNotificationAsync(string method, JsonObject? parameters, CancellationToken shutdownToken)
+    private PreparedDispatch PrepareNotification(string method, JsonObject? parameters, CancellationToken shutdownToken)
     {
         if (string.Equals(method, "notifications/initialized", StringComparison.Ordinal))
         {
-            return;
+            return default;
         }
 
-        if (string.Equals(method, "notifications/cancelled", StringComparison.Ordinal))
+        if (string.Equals(method, "notifications/cancelled", StringComparison.Ordinal) &&
+            parameters is not null &&
+            parameters.TryGetPropertyValue("requestId", out JsonNode? targetIdNode) &&
+            targetIdNode is not null)
         {
-            if (parameters is not null &&
-                parameters.TryGetPropertyValue("requestId", out JsonNode? targetIdNode) &&
-                targetIdNode is not null)
+            string key = CanonicalizeId(targetIdNode);
+            if (_inFlight.TryGetValue(key, out InFlightRequest? tracker))
             {
-                string key = CanonicalizeId(targetIdNode);
-                if (_inFlight.TryGetValue(key, out InFlightRequest? tracker))
+                string? captureRequestId = tracker.CaptureRequestId;
+                try
                 {
-                    string? captureRequestId = tracker.CaptureRequestId;
-                    try
-                    {
-                        await tracker.Cts.CancelAsync().ConfigureAwait(false);
-                    }
-                    catch (ObjectDisposedException)
-                    {
-                        // Ignore race with completion.
-                    }
+                    tracker.Cts.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Ignore race with completion.
+                }
 
-                    if (!string.IsNullOrEmpty(captureRequestId))
-                    {
-                        await TrySendCancelCaptureFrameAsync(captureRequestId, shutdownToken).ConfigureAwait(false);
-                    }
+                if (!string.IsNullOrEmpty(captureRequestId))
+                {
+                    return new PreparedDispatch(
+                        ImmediateResponseJson: null,
+                        AsyncWork: async () =>
+                        {
+                            await TrySendCancelCaptureFrameAsync(captureRequestId, shutdownToken).ConfigureAwait(false);
+                            return null;
+                        });
                 }
             }
         }
+
+        return default;
     }
 
     private async Task TrySendCancelCaptureFrameAsync(string captureRequestId, CancellationToken cancellationToken)
