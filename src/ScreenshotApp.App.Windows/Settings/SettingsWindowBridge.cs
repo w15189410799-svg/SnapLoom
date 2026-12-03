@@ -1,3 +1,4 @@
+using ScreenshotApp.App.Windows.Pipeline;
 using ScreenshotApp.Core.Configuration;
 using ScreenshotApp.Core.Lifecycle;
 using ScreenshotApp.Core.Settings;
@@ -54,7 +55,13 @@ public sealed class SettingsWindowBridge
 
     public required Action<PrivacyPreferences> UpdatePrivacyPreferences { get; init; }
 
+    public Func<(bool Succeeded, string Message)>? TryRebindCaptureHotkey { get; init; }
+
     public Func<(bool Succeeded, string Message)>? TryRebindPinHotkey { get; init; }
+
+    public Func<(bool Succeeded, string Message)>? TryRebindPinVisibilityHotkey { get; init; }
+
+    public Func<(bool Succeeded, string Message)>? TryRebindDisablePinClickThroughHotkey { get; init; }
 
     // 离线 OCR 引擎与多语包管理回调（保持可空以确保既有单测构造向后兼容）
     public Action<OcrEngineMode>? SelectOcrEngineMode { get; init; }
@@ -75,6 +82,23 @@ public sealed class SettingsWindowBridge
 
     // 关于页安全外部链接回调（仅放行 https://）
     public Action<string>? OpenExternalUrl { get; init; }
+
+    // 管道与 MCP 页签回调（保持可空以确保既有单测构造零破坏兼容）
+    public Action<PipelinePreferences>? UpdatePipelinePreferences { get; init; }
+
+    public Func<CustomActionConfig, CancellationToken, Task<CustomActionTestRunResult>>? TestRunCustomAction { get; init; }
+
+    public Func<string?>? BrowseExecutableFile { get; init; }
+
+    public Func<string?>? BrowseWorkingDirectory { get; init; }
+
+    public Action<McpPreferences>? UpdateMcpPreferences { get; init; }
+
+    public Func<string, bool>? CopyTextToClipboard { get; init; }
+
+    public Action? ClearMcpSilence { get; init; }
+
+    public Action? ClearMcpAudit { get; init; }
 
     internal bool HasStateChangedSubscribers => StateChanged is not null;
 

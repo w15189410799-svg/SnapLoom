@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using ScreenshotApp.App.Windows.Mcp;
 using ScreenshotApp.App.Windows.Overlay;
 using ScreenshotApp.Core.Annotations;
@@ -80,6 +81,27 @@ public partial class App
         {
             HandleBackgroundCallbackError(ex);
         }
+        finally
+        {
+            NotifySettingsWindowStateChanged();
+        }
+    }
+
+    internal static string ResolveMcpBridgeExecutablePath()
+    {
+        return Path.Combine(AppContext.BaseDirectory, "mcp", "SnapLoom.Mcp.exe");
+    }
+
+    private void ClearMcpSilenceFromSettings()
+    {
+        _mcpBridgeCoordinator?.ClearSilence();
+        NotifySettingsWindowStateChanged();
+    }
+
+    private void ClearMcpAuditFromSettings()
+    {
+        _mcpBridgeCoordinator?.ClearAudit();
+        NotifySettingsWindowStateChanged();
     }
 
     private bool TryConsumeMcpRequestedCapture(SelectionCompletedInfo args)

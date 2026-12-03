@@ -7,7 +7,7 @@ param(
     [ValidateSet('Release', 'Debug')]
     [string]$Configuration = 'Release',
 
-    [string]$Version = '1.6.1',
+    [string]$Version = '1.7.0',
 
     [switch]$SelfContained,
 
@@ -30,6 +30,7 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $projectPath = Join-Path $repoRoot 'src/ScreenshotApp.App.Windows/ScreenshotApp.App.Windows.csproj'
 $workerProjectPath = Join-Path $repoRoot 'src/ScreenshotApp.OcrWorker/ScreenshotApp.OcrWorker.csproj'
+$mcpProjectPath = Join-Path $repoRoot 'src/ScreenshotApp.Mcp/ScreenshotApp.Mcp.csproj'
 $publishRoot = if ([string]::IsNullOrWhiteSpace($OutputRoot)) {
     Join-Path $repoRoot 'publish'
 }
@@ -127,10 +128,37 @@ try {
         throw "Expected published OcrWorker executable not found: $workerEntryExe"
     }
 
+    $mcpPublishDir = Join-Path $publishDir 'mcp'
+    Write-Host "==> [2c/3] Publishing isolated SnapLoom.Mcp into $mcpPublishDir..." -ForegroundColor Cyan
+    $mcpDotnetArgs = @(
+        'publish', $mcpProjectPath,
+        '-c', $Configuration,
+        '-r', $Runtime,
+        '-o', $mcpPublishDir,
+        '--nologo',
+        "-p:Version=$Version",
+        '-p:SelfContained=false'
+    )
+
+    if (-not $IncludeSymbols) {
+        $mcpDotnetArgs += '-p:DebugType=none'
+        $mcpDotnetArgs += '-p:DebugSymbols=false'
+    }
+
+    & dotnet @mcpDotnetArgs
+    if ($LASTEXITCODE -ne 0) {
+        throw "SnapLoom.Mcp dotnet publish failed with exit code $LASTEXITCODE."
+    }
+
+    $mcpEntryExe = Join-Path $mcpPublishDir 'SnapLoom.Mcp.exe'
+    if (-not (Test-Path $mcpEntryExe)) {
+        throw "Expected published SnapLoom.Mcp executable not found: $mcpEntryExe"
+    }
+
     $files = @(Get-ChildItem -Path $publishDir -Recurse -File)
 
     # 发版零主包膨胀与物理隔离硬门禁：严禁发布包混入 onnxruntime 原生库、Linux .so、任何 .onnx 模型，
-    # 且 OcrWorker 托管依赖不得泄漏到主程序根目录。
+    # 且 OcrWorker / SnapLoom.Mcp 依赖不得泄漏到主程序根目录。
     $forbiddenBloat = @(
         $files | Where-Object {
             $_.Name -ieq 'onnxruntime.dll' -or
@@ -146,25 +174,53 @@ try {
         throw "Publish bloat gate violated! Forbidden native/model files found: $bloatList"
     }
 
+    $mcpFiles = @(Get-ChildItem -Path $mcpPublishDir -Recurse -File)
+    $forbiddenMcpFiles = @(
+        $mcpFiles | Where-Object {
+            $_.Name -ieq 'SkiaSharp.dll' -or
+            $_.Name -ieq 'libSkiaSharp.dll' -or
+            $_.Name -ilike 'onnxruntime*' -or
+            $_.Name -ilike 'RapidOcr*' -or
+            $_.Name -ilike 'PresentationFramework*' -or
+            $_.Name -ilike 'WindowsBase*'
+        }
+    )
+    if ($forbiddenMcpFiles.Count -gt 0) {
+        $mcpBloatList = ($forbiddenMcpFiles | ForEach-Object { $_.Name }) -join ', '
+        throw "Publish MCP isolation gate violated! Forbidden assemblies found in mcp\: $mcpBloatList"
+    }
+
+    $mcpTotalBytes = ($mcpFiles | Measure-Object -Property Length -Sum).Sum
+    $mcpMaxBytes = 1048576
+    if ($mcpTotalBytes -gt $mcpMaxBytes) {
+        $mcpKbExceeded = [Math]::Round($mcpTotalBytes / 1KB, 2)
+        throw "Publish MCP bloat gate violated! mcp\ total size $mcpKbExceeded KB exceeds 1024 KB (1.0 MB) limit."
+    }
+
     $rootFiles = @(Get-ChildItem -Path $publishDir -File)
-    $leakedWorkerDeps = @(
+    $leakedSubprocessDeps = @(
         $rootFiles | Where-Object {
             $_.Name -ieq 'RapidOcrNet.dll' -or
             $_.Name -ieq 'Microsoft.ML.OnnxRuntime.dll' -or
-            $_.Name -ieq 'ScreenshotApp.OcrWorker.exe'
+            $_.Name -ieq 'ScreenshotApp.OcrWorker.exe' -or
+            $_.Name -ieq 'SnapLoom.Mcp.exe' -or
+            $_.Name -ieq 'SnapLoom.Mcp.dll'
         }
     )
-    if ($leakedWorkerDeps.Count -gt 0) {
-        $leakedList = ($leakedWorkerDeps | ForEach-Object { $_.Name }) -join ', '
-        throw "Publish isolation gate violated! OcrWorker assemblies leaked into main app directory: $leakedList"
+    if ($leakedSubprocessDeps.Count -gt 0) {
+        $leakedList = ($leakedSubprocessDeps | ForEach-Object { $_.Name }) -join ', '
+        throw "Publish isolation gate violated! OcrWorker or SnapLoom.Mcp assemblies leaked into main app directory: $leakedList"
     }
 
     $totalBytes = ($files | Measure-Object -Property Length -Sum).Sum
     $totalMb = [Math]::Round($totalBytes / 1MB, 2)
+    $mcpKb = [Math]::Round($mcpTotalBytes / 1KB, 2)
 
     Write-Host "    Published $($files.Count) file(s), total $totalMb MB (0 onnxruntime.dll / 0 .onnx / 0 .so verified)." -ForegroundColor Green
+    Write-Host "    MCP bridge: $($mcpFiles.Count) file(s), $mcpKb KB (<= 1024 KB verified)." -ForegroundColor Green
     Write-Host "    Executable: $entryExe" -ForegroundColor Green
     Write-Host "    OcrWorker:  $workerEntryExe" -ForegroundColor Green
+    Write-Host "    McpBridge:  $mcpEntryExe" -ForegroundColor Green
 
     if (-not $NoZip) {
         Write-Host "==> [3/3] Creating portable archive ($zipPath)..." -ForegroundColor Cyan

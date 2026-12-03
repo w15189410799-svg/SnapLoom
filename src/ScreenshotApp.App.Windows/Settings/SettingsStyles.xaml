@@ -250,6 +250,59 @@
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
 
+  <!-- 深色输入框与等宽代码框 -->
+  <Style x:Key="SettingsTextBoxStyle" TargetType="TextBox">
+    <Setter Property="Background" Value="#FF0F141C" />
+    <Setter Property="Foreground" Value="{StaticResource SettingsTextPrimaryBrush}" />
+    <Setter Property="CaretBrush" Value="{StaticResource SettingsTextPrimaryBrush}" />
+    <Setter Property="SelectionBrush" Value="#6600A8FF" />
+    <Setter Property="BorderBrush" Value="#2EFFFFFF" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="9,6" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="TextBox">
+          <Border x:Name="Border"
+                  Background="{TemplateBinding Background}"
+                  BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}"
+                  CornerRadius="6"
+                  SnapsToDevicePixels="True">
+            <ScrollViewer x:Name="PART_ContentHost" Margin="0" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="Border" Property="BorderBrush" Value="{StaticResource SettingsAccentBrush}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="Border" Property="Opacity" Value="0.5" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="SettingsCodeBoxStyle" TargetType="TextBox" BasedOn="{StaticResource SettingsTextBoxStyle}">
+    <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, Courier New" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="AcceptsReturn" Value="True" />
+    <Setter Property="TextWrapping" Value="NoWrap" />
+    <Setter Property="VerticalContentAlignment" Value="Top" />
+    <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+    <Setter Property="HorizontalScrollBarVisibility" Value="Auto" />
+  </Style>
+
+  <Style x:Key="SettingsCheckBoxStyle" TargetType="CheckBox">
+    <Setter Property="Foreground" Value="{StaticResource SettingsTextPrimaryBrush}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+  </Style>
+
   <!-- 深色现代进度条（兼容确定进度与 IsIndeterminate 阶段） -->
   <Style x:Key="SettingsProgressBarStyle" TargetType="ProgressBar">
     <Setter Property="Height" Value="7" />

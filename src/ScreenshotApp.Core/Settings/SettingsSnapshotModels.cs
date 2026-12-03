@@ -1,10 +1,11 @@
 using ScreenshotApp.Core.Configuration;
 using ScreenshotApp.Core.Lifecycle;
+using ScreenshotApp.Core.Mcp;
 
 namespace ScreenshotApp.Core.Settings;
 
 /// <summary>
-/// 设置中心左侧导航分区枚举（完整覆盖 V1.5.0 六大核心页签）。
+/// 设置中心左侧导航分区枚举（完整覆盖 V1.7.0 七大核心页签）。
 /// </summary>
 public enum SettingsNavigationSection
 {
@@ -13,7 +14,18 @@ public enum SettingsNavigationSection
     Pinboard,
     Privacy,
     Ocr,
+    Pipeline,
     About
+}
+
+/// <summary>
+/// 本地 MCP 桥接服务端运行态分类。
+/// </summary>
+public enum McpBridgeRuntimeStatus
+{
+    Disabled,
+    Running,
+    Faulted
 }
 
 /// <summary>
@@ -22,7 +34,7 @@ public enum SettingsNavigationSection
 public sealed record AppSettingsSnapshot
 {
     // 应用与开源品牌元信息
-    public string AppVersion { get; init; } = "1.6.1";
+    public string AppVersion { get; init; } = "1.7.0";
 
     public string BrandName { get; init; } = "SnapLoom";
 
@@ -81,4 +93,23 @@ public sealed record AppSettingsSnapshot
 
     // 离线 OCR 引擎与多语包管理
     public OcrSettingsSnapshot Ocr { get; init; } = new();
+
+    // 自定义本地 CLI 管道与轻量本地 MCP 桥接
+    public PipelinePreferences PipelinePreferences { get; init; } = new();
+
+    public McpPreferences McpPreferences { get; init; } = new();
+
+    public McpBridgeRuntimeStatus McpRuntimeStatus { get; init; } = McpBridgeRuntimeStatus.Disabled;
+
+    public string? McpLastError { get; init; }
+
+    public bool IsMcpSilenced { get; init; }
+
+    public int McpSilenceRemainingSeconds { get; init; }
+
+    public string McpBridgeExecutablePath { get; init; } = string.Empty;
+
+    public bool IsMcpBridgeExecutablePresent { get; init; }
+
+    public IReadOnlyList<McpAuditEntry> McpAuditEntries { get; init; } = [];
 }

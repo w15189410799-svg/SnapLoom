@@ -5,6 +5,7 @@ using ScreenshotApp.Core.Imaging;
 using ScreenshotApp.Core.Ocr;
 using ScreenshotApp.Core.Pipeline;
 using ScreenshotApp.Core.Queue;
+using ScreenshotApp.Platform.Abstractions.Primitives;
 using ScreenshotApp.Platform.Abstractions.Services;
 using ScreenshotApp.Platform.Windows.Tray;
 
@@ -19,6 +20,20 @@ public sealed record CustomActionDispatchResult(
     bool CopiedToClipboard,
     CustomActionFeedbackNotice? Notice,
     CustomActionExecutionResult? ExecutionResult = null);
+
+/// <summary>
+/// 设置中心「测试运行」沙盒执行结果（绝不覆写剪贴板、绝不污染连拍队列）。
+/// </summary>
+public sealed record CustomActionTestRunResult(
+    bool Succeeded,
+    CustomActionExecutionStatus? Status,
+    int? ExitCode,
+    TimeSpan Elapsed,
+    string StandardOutput,
+    string StandardError,
+    bool StandardOutputTruncated,
+    bool StandardErrorTruncated,
+    string? ErrorMessage = null);
 
 /// <summary>
 /// 自定义本地 CLI 后处理统一编排器：
@@ -285,6 +300,150 @@ public sealed class CustomActionCoordinator : IDisposable
         }
     }
 
+    /// <summary>
+    /// 在独立临时沙盒目录中生成轻量 64x64 测试 PNG 并执行自定义动作：
+    /// 绝不写系统剪贴板、绝不污染连拍队列，结束后立即删除临时文件。
+    /// </summary>
+    public async Task<CustomActionTestRunResult> ExecuteTestRunAsync(
+        CustomActionConfig action,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            return new CustomActionTestRunResult(
+                Succeeded: false,
+                Status: CustomActionExecutionStatus.Cancelled,
+                ExitCode: null,
+                Elapsed: TimeSpan.Zero,
+                StandardOutput: string.Empty,
+                StandardError: string.Empty,
+                StandardOutputTruncated: false,
+                StandardErrorTruncated: false,
+                ErrorMessage: "自定义动作执行器已释放。");
+        }
+
+        CustomActionValidationResult validation = CustomActionValidator.Validate(action);
+        if (!validation.IsValid)
+        {
+            return new CustomActionTestRunResult(
+                Succeeded: false,
+                Status: null,
+                ExitCode: null,
+                Elapsed: TimeSpan.Zero,
+                StandardOutput: string.Empty,
+                StandardError: string.Empty,
+                StandardOutputTruncated: false,
+                StandardErrorTruncated: false,
+                ErrorMessage: validation.FirstErrorMessage ?? "动作配置未通过校验。");
+        }
+
+        string tokenId = Guid.NewGuid().ToString("N");
+        string sandboxDir = Path.Combine(Path.GetTempPath(), "SnapLoom", "action-tests", tokenId);
+        try
+        {
+            Directory.CreateDirectory(sandboxDir);
+            string samplePngPath = Path.Combine(sandboxDir, "snaploom_test_sample.png");
+            CapturedImage sampleImage = CreateLightweightTestImage();
+            byte[] pngBytes = ImageCodec.EncodePng(sampleImage);
+            await File.WriteAllBytesAsync(samplePngPath, pngBytes, cancellationToken).ConfigureAwait(false);
+
+            string? ocrFilePath = CustomActionPlaceholders.RequiresOcrFile(action)
+                ? Path.Combine(sandboxDir, $"ocr_{tokenId}.txt")
+                : null;
+            string? metaFilePath = CustomActionPlaceholders.RequiresMetaFile(action)
+                ? Path.Combine(sandboxDir, $"meta_{tokenId}.json")
+                : null;
+
+            CustomActionExecutionMode mode = action.TargetScope == CustomActionTargetScope.Queue
+                ? CustomActionExecutionMode.Queue
+                : CustomActionExecutionMode.Single;
+
+            CustomActionBuildResult buildResult = CustomActionCommandBuilder.Build(action, new CustomActionContext
+            {
+                Files = [samplePngPath],
+                Width = sampleImage.Width,
+                Height = sampleImage.Height,
+                SourceWindowTitle = "SnapLoom Pipeline Test",
+                OcrText = CustomActionPlaceholders.RequiresOcr(action) ? "SnapLoom Pipeline Test OCR Sample" : string.Empty,
+                CapturedAt = _timeProvider.GetUtcNow(),
+                Mode = mode,
+                OcrFilePath = ocrFilePath,
+                MetaFilePath = metaFilePath
+            });
+
+            if (!buildResult.Succeeded || buildResult.Request is null)
+            {
+                return new CustomActionTestRunResult(
+                    Succeeded: false,
+                    Status: null,
+                    ExitCode: null,
+                    Elapsed: TimeSpan.Zero,
+                    StandardOutput: string.Empty,
+                    StandardError: string.Empty,
+                    StandardOutputTruncated: false,
+                    StandardErrorTruncated: false,
+                    ErrorMessage: buildResult.ErrorMessage ?? "测试命令构建失败。");
+            }
+
+            CustomActionExecutionResult result = await _runner
+                .RunAsync(buildResult.Request, cancellationToken)
+                .ConfigureAwait(false);
+
+            return new CustomActionTestRunResult(
+                Succeeded: result.Succeeded,
+                Status: result.Status,
+                ExitCode: result.ExitCode,
+                Elapsed: result.Elapsed,
+                StandardOutput: result.StandardOutput,
+                StandardError: result.StandardError,
+                StandardOutputTruncated: result.StandardOutputTruncated,
+                StandardErrorTruncated: result.StandardErrorTruncated,
+                ErrorMessage: result.ErrorMessage);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return new CustomActionTestRunResult(
+                Succeeded: false,
+                Status: CustomActionExecutionStatus.Cancelled,
+                ExitCode: null,
+                Elapsed: TimeSpan.Zero,
+                StandardOutput: string.Empty,
+                StandardError: string.Empty,
+                StandardOutputTruncated: false,
+                StandardErrorTruncated: false,
+                ErrorMessage: "测试运行已取消。");
+        }
+        catch (Exception ex)
+        {
+            return new CustomActionTestRunResult(
+                Succeeded: false,
+                Status: CustomActionExecutionStatus.StartFailed,
+                ExitCode: null,
+                Elapsed: TimeSpan.Zero,
+                StandardOutput: string.Empty,
+                StandardError: string.Empty,
+                StandardOutputTruncated: false,
+                StandardErrorTruncated: false,
+                ErrorMessage: ex.Message);
+        }
+        finally
+        {
+            try
+            {
+                if (Directory.Exists(sandboxDir))
+                {
+                    Directory.Delete(sandboxDir, recursive: true);
+                }
+            }
+            catch
+            {
+                // Ignore best-effort temp cleanup error.
+            }
+        }
+    }
+
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
@@ -487,5 +646,22 @@ public sealed class CustomActionCoordinator : IDisposable
     private static string SafeName(CustomActionConfig action)
     {
         return string.IsNullOrWhiteSpace(action.Name) ? "自定义动作" : action.Name.Trim();
+    }
+
+    private static CapturedImage CreateLightweightTestImage()
+    {
+        const int width = 64;
+        const int height = 64;
+        const int stride = width * 4;
+        byte[] pixels = new byte[stride * height];
+        for (int i = 0; i < pixels.Length; i += 4)
+        {
+            pixels[i] = 0x38;     // B
+            pixels[i + 1] = 0x26; // G
+            pixels[i + 2] = 0x18; // R
+            pixels[i + 3] = 0xFF; // A
+        }
+
+        return new CapturedImage(new PixelRect(0, 0, width, height), width, height, stride, pixels);
     }
 }

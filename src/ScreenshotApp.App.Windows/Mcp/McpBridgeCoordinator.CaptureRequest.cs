@@ -22,7 +22,7 @@ public sealed partial class McpBridgeCoordinator
 
         if (!preferences.Enabled || !preferences.AllowCaptureRequests)
         {
-            _guard.RecordAudit(clientName, "request_user_capture", McpCaptureRequestStatuses.Disabled, "Capture requests disabled");
+            RecordAuditAndNotify(clientName, "request_user_capture", McpCaptureRequestStatuses.Disabled, "Capture requests disabled");
             return CreateCaptureStatusFrame(
                 McpCaptureRequestStatuses.Disabled,
                 $"SnapLoom 未启用「允许 AI 发起截屏请求」开关。{DoNotAutoRetrySuffix}");
@@ -30,7 +30,7 @@ public sealed partial class McpBridgeCoordinator
 
         if (_isCaptureBusyProvider())
         {
-            _guard.RecordAudit(clientName, "request_user_capture", McpCaptureRequestStatuses.Busy, "Active capture session");
+            RecordAuditAndNotify(clientName, "request_user_capture", McpCaptureRequestStatuses.Busy, "Active capture session");
             return CreateCaptureStatusFrame(
                 McpCaptureRequestStatuses.Busy,
                 $"SnapLoom 当前正在进行截屏或长截图会话。{DoNotAutoRetrySuffix}");
@@ -39,7 +39,7 @@ public sealed partial class McpBridgeCoordinator
         McpCaptureAcquireResult acquire = _guard.TryBeginRequest(requestId);
         if (acquire.Status == McpCaptureAcquireStatus.Busy)
         {
-            _guard.RecordAudit(clientName, "request_user_capture", McpCaptureRequestStatuses.Busy, "Concurrent MCP request");
+            RecordAuditAndNotify(clientName, "request_user_capture", McpCaptureRequestStatuses.Busy, "Concurrent MCP request");
             return CreateCaptureStatusFrame(
                 McpCaptureRequestStatuses.Busy,
                 $"已有另一条截屏请求正在等待用户确认。{DoNotAutoRetrySuffix}");
@@ -48,7 +48,7 @@ public sealed partial class McpBridgeCoordinator
         if (acquire.Status == McpCaptureAcquireStatus.RateLimited)
         {
             string reasonSummary = acquire.IsSilenced ? "Silenced" : "Cooldown";
-            _guard.RecordAudit(clientName, "request_user_capture", McpCaptureRequestStatuses.RateLimited, $"{reasonSummary} ({acquire.RetryAfterSeconds}s)");
+            RecordAuditAndNotify(clientName, "request_user_capture", McpCaptureRequestStatuses.RateLimited, $"{reasonSummary} ({acquire.RetryAfterSeconds}s)");
             string msg = acquire.IsSilenced
                 ? $"用户已开启或触发 5 分钟静默保护（剩余约 {acquire.RetryAfterSeconds} 秒）。{DoNotAutoRetrySuffix}"
                 : $"截屏请求处于冷却期（剩余约 {acquire.RetryAfterSeconds} 秒）。{DoNotAutoRetrySuffix}";
@@ -100,22 +100,22 @@ public sealed partial class McpBridgeCoordinator
             {
                 case McpCapturePromptDecision.Cancelled:
                     CompleteGuard(requestId, McpCaptureCompletionKind.UserCancelled, ref guardCompleted);
-                    _guard.RecordAudit(clientName, "request_user_capture", McpCaptureRequestStatuses.UserCancelled, "Prompt cancelled");
+                    RecordAuditAndNotify(clientName, "request_user_capture", McpCaptureRequestStatuses.UserCancelled, "Prompt cancelled");
                     return CreateCaptureStatusFrame(McpCaptureRequestStatuses.UserCancelled, $"截屏请求已被取消。{DoNotAutoRetrySuffix}");
 
                 case McpCapturePromptDecision.TimedOut:
                     CompleteGuard(requestId, McpCaptureCompletionKind.Timeout, ref guardCompleted);
-                    _guard.RecordAudit(clientName, "request_user_capture", McpCaptureRequestStatuses.Timeout, "Prompt timed out");
+                    RecordAuditAndNotify(clientName, "request_user_capture", McpCaptureRequestStatuses.Timeout, "Prompt timed out");
                     return CreateCaptureStatusFrame(McpCaptureRequestStatuses.Timeout, $"等待用户确认截屏超时（{timeoutSeconds} 秒）。{DoNotAutoRetrySuffix}");
 
                 case McpCapturePromptDecision.Declined:
                     CompleteGuard(requestId, McpCaptureCompletionKind.UserDeclined, ref guardCompleted);
-                    _guard.RecordAudit(clientName, "request_user_capture", McpCaptureRequestStatuses.UserDeclined, "User declined");
+                    RecordAuditAndNotify(clientName, "request_user_capture", McpCaptureRequestStatuses.UserDeclined, "User declined");
                     return CreateCaptureStatusFrame(McpCaptureRequestStatuses.UserDeclined, $"用户拒绝了本次截屏请求。{DoNotAutoRetrySuffix}");
 
                 case McpCapturePromptDecision.SilencedFiveMinutes:
                     CompleteGuard(requestId, McpCaptureCompletionKind.UserSilencedFiveMinutes, ref guardCompleted);
-                    _guard.RecordAudit(clientName, "request_user_capture", McpCaptureRequestStatuses.UserDeclined, "User silenced 5m");
+                    RecordAuditAndNotify(clientName, "request_user_capture", McpCaptureRequestStatuses.UserDeclined, "User silenced 5m");
                     return CreateCaptureStatusFrame(
                         McpCaptureRequestStatuses.UserDeclined,
                         $"用户拒绝了本次截屏请求，并开启 5 分钟静默。{DoNotAutoRetrySuffix}",
@@ -125,7 +125,7 @@ public sealed partial class McpBridgeCoordinator
             if (_isCaptureBusyProvider())
             {
                 CompleteGuard(requestId, McpCaptureCompletionKind.AbortedWithoutCooldown, ref guardCompleted);
-                _guard.RecordAudit(clientName, "request_user_capture", McpCaptureRequestStatuses.Busy, "Capture session became busy");
+                RecordAuditAndNotify(clientName, "request_user_capture", McpCaptureRequestStatuses.Busy, "Capture session became busy");
                 return CreateCaptureStatusFrame(McpCaptureRequestStatuses.Busy, $"SnapLoom 当前正在进行其他截屏会话。{DoNotAutoRetrySuffix}");
             }
 
@@ -150,21 +150,21 @@ public sealed partial class McpBridgeCoordinator
             if (outcome.Status == McpInteractiveCaptureStatus.Busy)
             {
                 CompleteGuard(requestId, McpCaptureCompletionKind.AbortedWithoutCooldown, ref guardCompleted);
-                _guard.RecordAudit(clientName, "request_user_capture", McpCaptureRequestStatuses.Busy, "Overlay busy");
+                RecordAuditAndNotify(clientName, "request_user_capture", McpCaptureRequestStatuses.Busy, "Overlay busy");
                 return CreateCaptureStatusFrame(McpCaptureRequestStatuses.Busy, $"SnapLoom 截屏会话忙碌。{DoNotAutoRetrySuffix}");
             }
 
             if (outcome.Status == McpInteractiveCaptureStatus.TimedOut)
             {
                 CompleteGuard(requestId, McpCaptureCompletionKind.Timeout, ref guardCompleted);
-                _guard.RecordAudit(clientName, "request_user_capture", McpCaptureRequestStatuses.Timeout, "Capture timed out");
+                RecordAuditAndNotify(clientName, "request_user_capture", McpCaptureRequestStatuses.Timeout, "Capture timed out");
                 return CreateCaptureStatusFrame(McpCaptureRequestStatuses.Timeout, $"用户框选截屏超时。{DoNotAutoRetrySuffix}");
             }
 
             if (outcome.Status != McpInteractiveCaptureStatus.Captured || outcome.Image is null)
             {
                 CompleteGuard(requestId, McpCaptureCompletionKind.UserCancelled, ref guardCompleted);
-                _guard.RecordAudit(clientName, "request_user_capture", McpCaptureRequestStatuses.UserCancelled, "Capture cancelled");
+                RecordAuditAndNotify(clientName, "request_user_capture", McpCaptureRequestStatuses.UserCancelled, "Capture cancelled");
                 return CreateCaptureStatusFrame(McpCaptureRequestStatuses.UserCancelled, $"用户取消了框选截屏。{DoNotAutoRetrySuffix}");
             }
 
@@ -196,7 +196,7 @@ public sealed partial class McpBridgeCoordinator
             }
 
             CompleteGuard(requestId, McpCaptureCompletionKind.Captured, ref guardCompleted);
-            _guard.RecordAudit(
+            RecordAuditAndNotify(
                 clientName,
                 "request_user_capture",
                 McpCaptureRequestStatuses.Captured,

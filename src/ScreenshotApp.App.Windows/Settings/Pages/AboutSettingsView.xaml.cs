@@ -23,7 +23,7 @@ public partial class AboutSettingsView : UserControl
         ArgumentNullException.ThrowIfNull(snapshot);
 
         string brand = string.IsNullOrWhiteSpace(snapshot.BrandName) ? "SnapLoom" : snapshot.BrandName.Trim();
-        string version = string.IsNullOrWhiteSpace(snapshot.AppVersion) ? "1.6.1" : snapshot.AppVersion.Trim();
+        string version = string.IsNullOrWhiteSpace(snapshot.AppVersion) ? "1.7.0" : snapshot.AppVersion.Trim();
         string versionTag = version.StartsWith('v') || version.StartsWith('V') ? version : $"v{version}";
         string license = string.IsNullOrWhiteSpace(snapshot.LicenseName) ? "GNU GPL-3.0" : snapshot.LicenseName.Trim();
 

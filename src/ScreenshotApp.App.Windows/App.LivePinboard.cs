@@ -18,14 +18,25 @@ public partial class App
 
     private void TryBindLivePinHotkeys(HotkeyRegistrationMode registrationMode)
     {
-        TryBindOptionalLivePinHotkey(
+        _ = TryBindTogglePinVisibilityHotkey(registrationMode);
+        _ = TryBindDisablePinClickThroughHotkey(registrationMode);
+    }
+
+    private bool TryBindTogglePinVisibilityHotkey(
+        HotkeyRegistrationMode registrationMode = HotkeyRegistrationMode.Manual)
+    {
+        return TryBindOptionalLivePinHotkey(
             HotkeyBinding.DefaultTogglePinVisibilityShiftF3,
             OnToggleAllPinsVisibilityHotkeyTriggered,
             registrationMode,
             ref _togglePinVisibilityHotkeyRegistration,
             ref _togglePinVisibilityHotkeyState);
+    }
 
-        TryBindOptionalLivePinHotkey(
+    private bool TryBindDisablePinClickThroughHotkey(
+        HotkeyRegistrationMode registrationMode = HotkeyRegistrationMode.Manual)
+    {
+        return TryBindOptionalLivePinHotkey(
             HotkeyBinding.DefaultDisablePinClickThroughAltF3,
             OnDisableAllPinClickThroughHotkeyTriggered,
             registrationMode,
@@ -33,7 +44,7 @@ public partial class App
             ref _disablePinClickThroughHotkeyState);
     }
 
-    private void TryBindOptionalLivePinHotkey(
+    private bool TryBindOptionalLivePinHotkey(
         HotkeyBinding binding,
         Action callback,
         HotkeyRegistrationMode registrationMode,
@@ -42,7 +53,12 @@ public partial class App
     {
         if (_hotkeyService is null)
         {
-            return;
+            return false;
+        }
+
+        if (stateField.IsRegistered && registrationField is not null)
+        {
+            return true;
         }
 
         registrationField?.Dispose();
@@ -58,6 +74,7 @@ public partial class App
                 callback,
                 registrationMode);
             stateField = HotkeyBindState.Bound;
+            return true;
         }
         catch (HotkeyRegistrationException ex)
         {
@@ -65,6 +82,7 @@ public partial class App
             stateField = HotkeyBindState.Failed(ex.IsConflict, ex.NativeErrorCode);
             Debug.WriteLine(
                 $"[Hotkey] Optional live-pin hotkey '{binding.DisplayName}' degraded (Conflict={ex.IsConflict}, Win32Error={ex.NativeErrorCode}).");
+            return false;
         }
     }
 

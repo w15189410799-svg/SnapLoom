@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Windows;
+using Microsoft.Win32;
 using ScreenshotApp.App.Windows.Settings;
 using ScreenshotApp.Core.Configuration;
 using ScreenshotApp.Core.Lifecycle;
@@ -98,6 +99,11 @@ public partial class App
         {
             _ocrTrayController.StateChanged += NotifySettingsWindowStateChanged;
         }
+
+        if (_mcpBridgeCoordinator is not null)
+        {
+            _mcpBridgeCoordinator.StateChanged += NotifySettingsWindowStateChanged;
+        }
     }
 
     private void DetachSettingsLiveSubscriptions()
@@ -115,6 +121,11 @@ public partial class App
         if (_ocrTrayController is not null)
         {
             _ocrTrayController.StateChanged -= NotifySettingsWindowStateChanged;
+        }
+
+        if (_mcpBridgeCoordinator is not null)
+        {
+            _mcpBridgeCoordinator.StateChanged -= NotifySettingsWindowStateChanged;
         }
     }
 
@@ -161,7 +172,10 @@ public partial class App
         UndockAllPins = OnUndockAllPinsRequested,
         DisableAllPinClickThrough = OnDisableAllPinClickThroughRequested,
         UpdatePrivacyPreferences = ApplyPrivacyPreferencesFromSettings,
+        TryRebindCaptureHotkey = TryRebindCaptureHotkeyFromSettings,
         TryRebindPinHotkey = TryRebindPinHotkeyFromSettings,
+        TryRebindPinVisibilityHotkey = TryRebindPinVisibilityHotkeyFromSettings,
+        TryRebindDisablePinClickThroughHotkey = TryRebindDisablePinClickThroughHotkeyFromSettings,
         SelectOcrEngineMode = mode => _ocrTrayController?.SelectEngineMode(mode),
         SelectOcrActivePack = packId => _ocrTrayController?.SelectActivePack(packId),
         DownloadOrRepairOcrPack = packId => _ocrTrayController?.StartDownloadOrRepairPack(packId),
@@ -170,7 +184,15 @@ public partial class App
         CancelOcrPackActivity = () => _ocrTrayController?.CancelActiveTransfer(),
         OpenOcrPacksDirectory = () => _ocrTrayController?.OpenPacksDirectory(),
         RefreshOcrPacks = () => _ocrTrayController?.RefreshPacks(),
-        OpenExternalUrl = OpenExternalHttpsUrlFromSettings
+        OpenExternalUrl = OpenExternalHttpsUrlFromSettings,
+        UpdatePipelinePreferences = ApplyPipelinePreferencesFromSettings,
+        TestRunCustomAction = TestRunCustomActionFromSettingsAsync,
+        BrowseExecutableFile = BrowseCustomActionExecutableFileFromSettings,
+        BrowseWorkingDirectory = BrowseCustomActionWorkingDirectoryFromSettings,
+        UpdateMcpPreferences = ApplyMcpPreferences,
+        CopyTextToClipboard = CopyTextToClipboard,
+        ClearMcpSilence = ClearMcpSilenceFromSettings,
+        ClearMcpAudit = ClearMcpAuditFromSettings
     };
 
     private AppSettingsSnapshot BuildSettingsSnapshot()
@@ -179,6 +201,13 @@ public partial class App
         TimeSpan currentIdle = _overlayCoordinator?.IdleDestroyTimeout ?? _appConfig.GetIdleDestroyTimeout();
         string configDir = Path.GetDirectoryName(_configStore?.ConfigFilePath)
             ?? JsonAppConfigStore.GetDefaultConfigDirectory();
+        string mcpExePath = ResolveMcpBridgeExecutablePath();
+        TimeSpan remainingSilence = _mcpBridgeCoordinator?.RemainingSilence ?? TimeSpan.Zero;
+        int remainingSilenceSeconds = remainingSilence > TimeSpan.Zero
+            ? Math.Max(1, (int)Math.Ceiling(remainingSilence.TotalSeconds))
+            : 0;
+        McpBridgeRuntimeStatus mcpStatus = _mcpBridgeCoordinator?.GetRuntimeStatus(_appConfig.Mcp)
+            ?? (_appConfig.Mcp.Enabled ? McpBridgeRuntimeStatus.Faulted : McpBridgeRuntimeStatus.Disabled);
 
         return new AppSettingsSnapshot
         {
@@ -213,7 +242,16 @@ public partial class App
                     WorkerIdleTimeoutSeconds = _appConfig.Ocr.WorkerIdleTimeoutSeconds,
                     PacksDirectoryPath = _ocrPackLocator?.PacksCollectionDirectory
                         ?? Path.Combine(OcrPackLocator.GetDefaultPacksRootDirectory(), OcrPackLocator.PacksFolderName)
-                }
+                },
+            PipelinePreferences = _appConfig.Pipeline,
+            McpPreferences = _appConfig.Mcp,
+            McpRuntimeStatus = mcpStatus,
+            McpLastError = _mcpBridgeCoordinator?.LastStartError,
+            IsMcpSilenced = remainingSilenceSeconds > 0,
+            McpSilenceRemainingSeconds = remainingSilenceSeconds,
+            McpBridgeExecutablePath = mcpExePath,
+            IsMcpBridgeExecutablePresent = File.Exists(mcpExePath),
+            McpAuditEntries = _mcpBridgeCoordinator?.GetAuditSnapshot() ?? []
         };
     }
 
@@ -237,13 +275,72 @@ public partial class App
         return (false, reason);
     }
 
+    private (bool Succeeded, string Message) TryRebindCaptureHotkeyFromSettings()
+    {
+        if (IsCaptureHotkeyRegistered)
+        {
+            NotifySettingsWindowStateChanged();
+            return (true, $"全局截屏热键 {_currentHotkey.DisplayName} 已处于就绪状态。");
+        }
+
+        bool ok = TryBindHotkey(_currentHotkey, showSuccessBalloon: false, persistOnSuccess: false, showFailureBalloon: false);
+        NotifySettingsWindowStateChanged();
+        if (ok)
+        {
+            return (true, $"已成功重新注册全局截屏热键 {_currentHotkey.DisplayName}。");
+        }
+
+        string reason = _captureHotkeyState.IsConflict
+            ? $"全局截屏热键 {_currentHotkey.DisplayName} 仍被其他软件占用，请释放冲突软件或换用其他热键。"
+            : $"全局截屏热键 {_currentHotkey.DisplayName} 注册失败（Win32 错误 {_captureHotkeyState.LastNativeErrorCode}）。";
+        return (false, reason);
+    }
+
     private (bool Succeeded, string Message) TryRebindPinHotkeyFromSettings()
     {
+        if (IsPinHotkeyRegistered)
+        {
+            NotifySettingsWindowStateChanged();
+            return (true, $"贴图热键 {HotkeyBinding.DefaultPinF3.DisplayName} 已处于就绪状态。");
+        }
+
         bool ok = TryBindPinHotkey(showSuccessBalloon: false, showFailureBalloon: false);
         NotifySettingsWindowStateChanged();
         return ok
             ? (true, $"已成功重新注册贴图热键 {HotkeyBinding.DefaultPinF3.DisplayName}。")
             : (false, $"贴图热键 {HotkeyBinding.DefaultPinF3.DisplayName} 仍被占用，请释放冲突软件后再试。");
+    }
+
+    private (bool Succeeded, string Message) TryRebindPinVisibilityHotkeyFromSettings()
+    {
+        HotkeyBinding binding = HotkeyBinding.DefaultTogglePinVisibilityShiftF3;
+        if (_togglePinVisibilityHotkeyState.IsRegistered)
+        {
+            NotifySettingsWindowStateChanged();
+            return (true, $"贴图显隐热键 {binding.DisplayName} 已处于就绪状态。");
+        }
+
+        bool ok = TryBindTogglePinVisibilityHotkey();
+        NotifySettingsWindowStateChanged();
+        return ok
+            ? (true, $"已成功重新注册贴图显隐热键 {binding.DisplayName}。")
+            : (false, $"贴图显隐热键 {binding.DisplayName} 仍被占用，请释放冲突软件后再试。");
+    }
+
+    private (bool Succeeded, string Message) TryRebindDisablePinClickThroughHotkeyFromSettings()
+    {
+        HotkeyBinding binding = HotkeyBinding.DefaultDisablePinClickThroughAltF3;
+        if (_disablePinClickThroughHotkeyState.IsRegistered)
+        {
+            NotifySettingsWindowStateChanged();
+            return (true, $"解除穿透热键 {binding.DisplayName} 已处于就绪状态。");
+        }
+
+        bool ok = TryBindDisablePinClickThroughHotkey();
+        NotifySettingsWindowStateChanged();
+        return ok
+            ? (true, $"已成功重新注册解除穿透热键 {binding.DisplayName}。")
+            : (false, $"解除穿透热键 {binding.DisplayName} 仍被占用，请释放冲突软件后再试。");
     }
 
     private void SetIdleTimeoutFromSettings(TimeSpan timeout)
@@ -302,7 +399,33 @@ public partial class App
         }
 
         Version? version = assembly.GetName().Version;
-        return version is not null ? $"{version.Major}.{version.Minor}.{version.Build}" : "1.6.1";
+        return version is not null ? $"{version.Major}.{version.Minor}.{version.Build}" : "1.7.0";
+    }
+
+    private string? BrowseCustomActionExecutableFileFromSettings()
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = "选择自定义动作可执行程序或脚本",
+            Filter = "程序与脚本 (*.exe;*.cmd;*.bat;*.ps1;*.py)|*.exe;*.cmd;*.bat;*.ps1;*.py|所有文件 (*.*)|*.*",
+            CheckFileExists = true
+        };
+
+        return _settingsWindow is { IsLoaded: true }
+            ? (dialog.ShowDialog(_settingsWindow) == true ? dialog.FileName : null)
+            : (dialog.ShowDialog() == true ? dialog.FileName : null);
+    }
+
+    private string? BrowseCustomActionWorkingDirectoryFromSettings()
+    {
+        OpenFolderDialog dialog = new()
+        {
+            Title = "选择自定义动作工作目录"
+        };
+
+        return _settingsWindow is { IsLoaded: true }
+            ? (dialog.ShowDialog(_settingsWindow) == true ? dialog.FolderName : null)
+            : (dialog.ShowDialog() == true ? dialog.FolderName : null);
     }
 
     internal static bool TryValidateSafeHttpsUrl(string? url, out Uri? validatedUri)

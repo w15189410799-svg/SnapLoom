@@ -33,7 +33,16 @@ public partial class GeneralSettingsView : UserControl
             ApplyStatusBadge(PinVisibilityHotkeyStatusBadge, PinVisibilityHotkeyStatusText, snapshot.IsPinVisibilityHotkeyRegistered);
             ApplyStatusBadge(DisableClickThroughHotkeyStatusBadge, DisableClickThroughHotkeyStatusText, snapshot.IsDisableClickThroughHotkeyRegistered);
 
+            RebindCaptureHotkeyButton.Visibility = !snapshot.IsCaptureHotkeyRegistered && _bridge.TryRebindCaptureHotkey is not null
+                ? Visibility.Visible
+                : Visibility.Collapsed;
             RebindPinHotkeyButton.Visibility = !snapshot.IsPinHotkeyRegistered && _bridge.TryRebindPinHotkey is not null
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            RebindPinVisibilityHotkeyButton.Visibility = !snapshot.IsPinVisibilityHotkeyRegistered && _bridge.TryRebindPinVisibilityHotkey is not null
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            RebindDisableClickThroughHotkeyButton.Visibility = !snapshot.IsDisableClickThroughHotkeyRegistered && _bridge.TryRebindDisablePinClickThroughHotkey is not null
                 ? Visibility.Visible
                 : Visibility.Collapsed;
 
@@ -87,14 +96,29 @@ public partial class GeneralSettingsView : UserControl
 
     private void OnPresetPrintScreenClick(object sender, RoutedEventArgs e) => ApplyCaptureHotkey(HotkeyBinding.PrintScreen);
 
-    private void OnRebindPinHotkeyClick(object sender, RoutedEventArgs e)
+    private void OnRebindCaptureHotkeyClick(object sender, RoutedEventArgs e)
     {
-        if (_bridge.TryRebindPinHotkey is null)
+        CancelHotkeyRecording();
+        ExecuteRebindCallback(_bridge.TryRebindCaptureHotkey);
+    }
+
+    private void OnRebindPinHotkeyClick(object sender, RoutedEventArgs e) =>
+        ExecuteRebindCallback(_bridge.TryRebindPinHotkey);
+
+    private void OnRebindPinVisibilityHotkeyClick(object sender, RoutedEventArgs e) =>
+        ExecuteRebindCallback(_bridge.TryRebindPinVisibilityHotkey);
+
+    private void OnRebindDisableClickThroughHotkeyClick(object sender, RoutedEventArgs e) =>
+        ExecuteRebindCallback(_bridge.TryRebindDisablePinClickThroughHotkey);
+
+    private void ExecuteRebindCallback(Func<(bool Succeeded, string Message)>? callback)
+    {
+        if (callback is null)
         {
             return;
         }
 
-        (bool succeeded, string message) = _bridge.TryRebindPinHotkey();
+        (bool succeeded, string message) = callback();
         ShowHotkeyFeedback(message, isError: false, isSuccess: succeeded);
     }
 

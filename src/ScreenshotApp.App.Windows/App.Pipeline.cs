@@ -57,6 +57,34 @@ public partial class App
         return _customActionCoordinator?.GetEnabledActions(CustomActionTargetScope.Queue) ?? [];
     }
 
+    private void ApplyPipelinePreferencesFromSettings(PipelinePreferences preferences)
+    {
+        ArgumentNullException.ThrowIfNull(preferences);
+        PersistConfigMutation(config => config with { Pipeline = preferences.Normalize() });
+        NotifySettingsWindowStateChanged();
+    }
+
+    private Task<CustomActionTestRunResult> TestRunCustomActionFromSettingsAsync(
+        CustomActionConfig action,
+        CancellationToken cancellationToken)
+    {
+        if (_customActionCoordinator is null)
+        {
+            return Task.FromResult(new CustomActionTestRunResult(
+                Succeeded: false,
+                Status: null,
+                ExitCode: null,
+                Elapsed: TimeSpan.Zero,
+                StandardOutput: string.Empty,
+                StandardError: string.Empty,
+                StandardOutputTruncated: false,
+                StandardErrorTruncated: false,
+                ErrorMessage: "自定义动作执行器尚未初始化。"));
+        }
+
+        return _customActionCoordinator.ExecuteTestRunAsync(action, cancellationToken);
+    }
+
     private void OnOverlayCustomActionRequested(
         CustomActionConfig action,
         CapturedImage image,

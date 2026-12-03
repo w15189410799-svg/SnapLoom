@@ -4,15 +4,15 @@
 
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?style=flat-square)
 ![.NET](https://img.shields.io/badge/.NET-8.0-512BD4?style=flat-square)
-![Version](https://img.shields.io/badge/Version-v1.6.1-00A8FF?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v1.7.0-00A8FF?style=flat-square)
 ![License](https://img.shields.io/badge/License-GPL--3.0-22C55E?style=flat-square)
 
-**SnapLoom** 是一款面向 **Windows 平台、100% 本地离线、极速低内存** 的开源截图与桌面视觉工作台（**V1.6.1**）。  
-在对齐极速基础截屏与高 DPI 精准像素对齐手感的基础上，完整整合 **多图连拍暂存队列（一次 `Ctrl+V` 粘贴多图 / 智能拼图 / Coding Agent `@path`）**、**双模式稳健滚动长截图**、**双轨多语离线 OCR 与容错智能脱敏**、**活贴图与桌面视觉工作台（含一键克制美化出片）**、**步骤序号 / 聚光灯异步沟通标注** 以及 **零第三方依赖纯原生深色设置中心**——全程无广告、无遥测、无强制登录，主发布包零重型模型膨胀。
+**SnapLoom** 是一款面向 **Windows 平台、100% 本地离线、极速低内存** 的开源截图与桌面视觉工作台（**V1.7.0**）。  
+在对齐极速基础截屏与高 DPI 精准像素对齐手感的基础上，完整整合 **多图连拍暂存队列（一次 `Ctrl+V` 粘贴多图 / 智能拼图 / Coding Agent `@path`）**、**双模式稳健滚动长截图**、**双轨多语离线 OCR 与容错智能脱敏**、**活贴图与桌面视觉工作台（含一键克制美化出片）**、**步骤序号 / 聚光灯异步沟通标注**、**自定义本地 CLI 后处理管道与轻量本地 MCP 桥接** 以及 **零第三方依赖纯原生 7 页签深色设置中心**——全程无广告、无遥测、无强制登录，主发布包零重型模型膨胀。
 
 ---
 
-## 核心特性（V1.6.1）
+## 核心特性（V1.7.0）
 
 ### 1. 极速基础截屏、高 DPI 精准对齐与分组矢量标注
 - **毫秒级热唤起**：系统托盘静默常驻，支持自定义全局热键（默认 `F1`）触发全屏冻结；GDI `SRCCOPY` 全屏抓取中位 `< 30ms`、覆盖窗热唤起约 `11ms`。
@@ -54,8 +54,15 @@
   - 按 `D` 打开**双贴图对比窗**，支持 **卷帘对比 / 像素 Diff 热力图 / 叠透对比**；
   - 按 `M` 进入**贴图内像素测距与取色**模式，精准测量间距、尺寸与色值；按 `O` 一键离线提取贴图文字。
 
-### 6. 纯原生深色设置中心与极简低内存架构
-- **零第三方 UI 依赖、按需懒创建**：涵盖「常规与热键（含实时快捷键录制与冲突防误触）」「连拍与长截图」「活贴图工作台」「智能脱敏隐私」「离线 OCR 引擎（多语包卡片管理、进度条与取消、校验修复、单包卸载与本地导入）」「关于与开源」6 大页签；窗口关闭即彻底退订事件并释放，静默常驻 **`0.00 MB`** 增量。
+### 6. 自定义本地 CLI 后处理管道与轻量本地 MCP 桥接（V1.7.0）
+- **自定义本地 CLI 后处理管道**：强制采用结构化 `Executable + ArgumentList` 直调（严禁 `cmd.exe /c` 拼接），结合 `ChildProcessJobObject` 进程树清理与并发限流；支持 `{file}`、`{files}`（独立数组展开）、`{dir}`、`{window}`、`{ocr}`、`{ocr_file}`、`{meta_file}` 安全占位符与 **BatBadBut（CVE-2024-24576）硬拦截**；未启用任何动作时三入口零视觉噪音，设置中心内置预设模板与沙盒「测试运行」（绝不覆写剪贴板与连拍队列）。
+- **轻量本地 MCP 桥接（Model Context Protocol）**：独立纯 `net8.0` 极轻 `mcp\SnapLoom.Mcp.exe`（0 NuGet、不依赖 SkiaSharp/WPF，`mcp\` 目录严格 ≤ 1 MB），通过仅同用户 SID 可连的本地命名管道与主程序通信；**双层开关默认全关闭（静默 `0.00 MB` 增量）**，绝不偷读未入队截图或系统剪贴板，仅提供 3 个高价值原子工具：
+  1. `list_staged_captures`：列出连拍队列纯文本元数据（零图防爆上下文）；
+  2. `get_capture_context`：按需获取单张降采样图像（长边 ≤ `1568px`、≤ `512 KB`）与离线 OCR 文本；
+  3. `request_user_capture`：默认关闭；开启后每次均弹出非抢焦点确认胶囊，手动框选才交付，内置冷却、连续拒接 5 分钟熔断静默与最近 20 条纯内存审计。
+
+### 7. 纯原生深色设置中心与极简低内存架构
+- **零第三方 UI 依赖、按需懒创建**：涵盖「常规与热键（实时录制与 4 项冲突热键原地重试注册）」「连拍与长截图」「活贴图工作台」「智能脱敏隐私」「离线 OCR 引擎」「管道与 MCP（动作表单/测试运行、MCP 双层开关、一键复制客户端 JSON 配置与内存审计）」「关于与开源」7 大页签；窗口关闭即彻底退订并销毁，静默常驻 **`0.00 MB`** 增量。
 - **低内存与权限平滑交接**：退出会话立即释放全部 GDI / DIBSection（`LiveDIBs = 0`），空闲自动回收覆盖窗；支持托盘一键双向提权 ↔ 降权热键无缝交接与当前用户级开机自启。
 
 ---
@@ -90,7 +97,8 @@ src/
 ├── ScreenshotApp.Core                    # 纯 net8.0 + SkiaSharp：选区、矢量标注与三语义橡皮擦、智能脱敏与通用 N 列表格排版、滚动拼接、连拍队列与拼图、活贴图工作台模型、设置快照
 ├── ScreenshotApp.Platform.Windows        # net8.0-windows10.0.19041.0：GDI 抓屏、双轨 OCR 路由与 206 Range 离线包管理、DWM 吸附、OpenClipboard、SendInput、热键、托盘、自启、提权降权
 ├── ScreenshotApp.OcrWorker               # 纯 net8.0 独立高精度 OCR 子进程（隔离发布于 ocr-worker\，复用共享 runtime\，空闲 45s 自动退出）
-└── ScreenshotApp.App.Windows             # 零第三方 UI 依赖纯原生 WPF 壳：PerMonitorV2 覆盖窗、滚动镂空穿透框、悬浮队列胶囊、活贴图与对比/测距/聚合抽屉、深色设置中心
+├── ScreenshotApp.Mcp                     # 纯 net8.0 零 NuGet 极轻 MCP stdio 桥接（隔离发布于 mcp\SnapLoom.Mcp.exe，总增量 ≤ 1 MB）
+└── ScreenshotApp.App.Windows             # 零第三方 UI 依赖纯原生 WPF 壳：PerMonitorV2 覆盖窗、滚动镂空穿透框、悬浮队列胶囊、活贴图工作台、7 页签深色设置中心与 MCP 确认胶囊
 tests/
 ├── ScreenshotApp.Core.Tests              # 纯 Core 算法与状态机单测
 ├── ScreenshotApp.Platform.Windows.Tests  # Windows 平台适配与 OCR 包原子管理单测
@@ -118,7 +126,7 @@ pwsh -File ./check.ps1
 
 ### 便携版发布与零膨胀校验
 ```powershell
-# 默认：运行 check.ps1 -> 发布 win-x64 轻量框架依赖版并输出 SnapLoom-v1.6.1-win-x64-fd.zip
+# 默认：运行 check.ps1 -> 发布 win-x64 轻量框架依赖版并输出 SnapLoom-v1.7.0-win-x64-fd.zip
 pwsh -File ./publish.ps1
 
 # 仅验证目录与零膨胀门禁（不打包 zip、跳过重复 check）
@@ -128,7 +136,29 @@ pwsh -File ./publish.ps1 -NoZip -SkipChecks
 pwsh -File ./publish.ps1 -SelfContained
 ```
 
-> `publish.ps1` 内置发版硬门禁：自动校验发布包中 **0 `onnxruntime.dll`、0 `.onnx`、0 `.so`**，且 `OcrWorker` 依赖严禁泄漏至主程序根目录。
+> `publish.ps1` 内置发版硬门禁：自动校验发布包中 **0 `onnxruntime.dll`、0 `.onnx`、0 `.so`**，`OcrWorker` / `SnapLoom.Mcp` 依赖严禁泄漏至主程序根目录，且独立 `mcp\` 目录严格 **≤ 1.0 MB**。
+
+---
+
+## 本地 MCP 客户端接入指南（Claude Desktop / Cursor / Antigravity）
+
+1. 在 **设置中心 → 管道与 MCP** 中打开 **「启用本地 MCP 桥接」**（如需 AI 请求互动截屏，可再按需开启第二层开关；建议以普通用户模式运行以避免 Windows 完整性级别拦截）。
+2. 选择宿主预设（**Claude Desktop** / **Cursor** / **Antigravity**），点击 **「一键复制配置」** 获取含本机真实绝对路径的 JSON（也可手动参考下例）：
+
+```json
+{
+  "mcpServers": {
+    "snaploom": {
+      "command": "C:\\Tools\\SnapLoom\\mcp\\SnapLoom.Mcp.exe",
+      "args": []
+    }
+  }
+}
+```
+
+- **Claude Desktop**：合并进 `%APPDATA%\Claude\claude_desktop_config.json` 的 `mcpServers`。
+- **Cursor**：合并进 `%USERPROFILE%\.cursor\mcp.json`（或项目级 `.cursor\mcp.json`）。
+- **Antigravity**：合并进 MCP 配置文件 `mcp_config.json`（保持仅含 `command` 与 `args`，无需冗余 `type` 字段）。
 
 ---
 

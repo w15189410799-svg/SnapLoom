@@ -4,6 +4,7 @@ using ScreenshotApp.Core.Imaging;
 using ScreenshotApp.Core.Mcp;
 using ScreenshotApp.Core.Ocr;
 using ScreenshotApp.Core.Queue;
+using ScreenshotApp.Core.Settings;
 using ScreenshotApp.Platform.Abstractions.Mcp;
 using ScreenshotApp.Platform.Abstractions.Services;
 
@@ -38,10 +39,15 @@ public sealed partial class McpBridgeCoordinator : IDisposable
     private readonly List<McpStagedCaptureMetadata> _mcpDeliveredOverflow = [];
 
     private IMcpIpcServer? _server;
+    private string? _lastStartError;
     private string? _activeCaptureRequestId;
     private CancellationTokenSource? _activeCaptureCancelCts;
     private long _overflowSequence;
     private int _disposed;
+
+    public event Action? StateChanged;
+
+    internal bool HasStateChangedSubscribers => StateChanged is not null;
 
     public McpBridgeCoordinator(
         Func<McpPreferences> preferencesProvider,
@@ -99,15 +105,59 @@ public sealed partial class McpBridgeCoordinator : IDisposable
         }
     }
 
+    public string? LastStartError
+    {
+        get
+        {
+            lock (_lifecycleLock)
+            {
+                return _lastStartError;
+            }
+        }
+    }
+
+    public McpBridgeRuntimeStatus GetRuntimeStatus(McpPreferences? preferences = null)
+    {
+        McpPreferences effective = (preferences ?? _preferencesProvider() ?? new McpPreferences()).Normalize();
+        if (!effective.Enabled)
+        {
+            return McpBridgeRuntimeStatus.Disabled;
+        }
+
+        lock (_lifecycleLock)
+        {
+            if (_server is { IsListening: true } && Volatile.Read(ref _disposed) == 0)
+            {
+                return McpBridgeRuntimeStatus.Running;
+            }
+
+            return McpBridgeRuntimeStatus.Faulted;
+        }
+    }
+
     public bool IsSilenced => _guard.IsSilenced;
 
     public TimeSpan RemainingSilence => _guard.GetRemainingSilence();
 
     public IReadOnlyList<McpAuditEntry> GetAuditSnapshot() => _guard.GetAuditSnapshot();
 
-    public void SilenceForFiveMinutes() => _guard.SilenceForFiveMinutes();
+    public void SilenceForFiveMinutes()
+    {
+        _guard.SilenceForFiveMinutes();
+        NotifyStateChanged();
+    }
 
-    public void ClearSilence() => _guard.ClearSilence();
+    public void ClearSilence()
+    {
+        _guard.ClearSilence();
+        NotifyStateChanged();
+    }
+
+    public void ClearAudit()
+    {
+        _guard.ClearAudit();
+        NotifyStateChanged();
+    }
 
     public void SyncPreferences(McpPreferences? preferences = null)
     {
@@ -117,13 +167,20 @@ public sealed partial class McpBridgeCoordinator : IDisposable
         }
 
         McpPreferences effective = (preferences ?? _preferencesProvider() ?? new McpPreferences()).Normalize();
-        if (effective.Enabled)
+        try
         {
-            StartServerIfNeeded();
+            if (effective.Enabled)
+            {
+                StartServerIfNeeded();
+            }
+            else
+            {
+                StopAndDisposeServer();
+            }
         }
-        else
+        finally
         {
-            StopAndDisposeServer();
+            NotifyStateChanged();
         }
     }
 
@@ -203,8 +260,28 @@ public sealed partial class McpBridgeCoordinator : IDisposable
                 return;
             }
 
-            _server ??= _serverFactory();
-            _server.StartListening(HandleIpcFrameAsync);
+            IMcpIpcServer server = _server ?? _serverFactory();
+            try
+            {
+                server.StartListening(HandleIpcFrameAsync);
+                _server = server;
+                _lastStartError = null;
+            }
+            catch (Exception ex)
+            {
+                _lastStartError = ex.Message;
+                _server = null;
+                try
+                {
+                    server.Dispose();
+                }
+                catch
+                {
+                    // Ignore secondary disposal error on failed startup.
+                }
+
+                throw;
+            }
         }
     }
 
@@ -217,6 +294,7 @@ public sealed partial class McpBridgeCoordinator : IDisposable
         {
             serverToDispose = _server;
             _server = null;
+            _lastStartError = null;
         }
 
         if (serverToDispose is null)
@@ -231,6 +309,29 @@ public sealed partial class McpBridgeCoordinator : IDisposable
         finally
         {
             serverToDispose.Dispose();
+        }
+    }
+
+    private void RecordAuditAndNotify(string? clientName, string toolName, string status, string? summary)
+    {
+        _guard.RecordAudit(clientName, toolName, status, summary);
+        NotifyStateChanged();
+    }
+
+    private void NotifyStateChanged()
+    {
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            StateChanged?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[McpBridge] StateChanged observer error: {ex.Message}");
         }
     }
 
@@ -258,7 +359,7 @@ public sealed partial class McpBridgeCoordinator : IDisposable
             _stagingQueue.MarkFilesDelivered(pathsToProtect);
         }
 
-        _guard.RecordAudit(request.ClientName, "list_staged_captures", "ok", $"Listed {result.Count} staged capture(s)");
+        RecordAuditAndNotify(request.ClientName, "list_staged_captures", "ok", $"Listed {result.Count} staged capture(s)");
         return McpIpcProtocol.CreateJsonFrame(
             McpIpcMessageType.ListStagedCapturesResponse,
             new McpListStagedCapturesResponse(result));
@@ -270,7 +371,7 @@ public sealed partial class McpBridgeCoordinator : IDisposable
         if (!TryResolveCaptureMetadata(request.Id, out McpStagedCaptureMetadata? capture, out string? notFoundMessage) ||
             capture is null)
         {
-            _guard.RecordAudit(request.ClientName, "get_capture_context", "not_found", $"id={request.Id}");
+            RecordAuditAndNotify(request.ClientName, "get_capture_context", "not_found", $"id={request.Id}");
             return McpIpcProtocol.CreateJsonFrame(
                 McpIpcMessageType.GetCaptureContextResponse,
                 new McpGetCaptureContextResponse(
@@ -283,7 +384,7 @@ public sealed partial class McpBridgeCoordinator : IDisposable
         byte[]? pngBytes = _imageStore.TryReadPngBytes(capture.FilePath);
         if (pngBytes is null || pngBytes.Length == 0)
         {
-            _guard.RecordAudit(request.ClientName, "get_capture_context", "not_found", $"missing_file id={capture.Id[..Math.Min(8, capture.Id.Length)]}");
+            RecordAuditAndNotify(request.ClientName, "get_capture_context", "not_found", $"missing_file id={capture.Id[..Math.Min(8, capture.Id.Length)]}");
             return McpIpcProtocol.CreateJsonFrame(
                 McpIpcMessageType.GetCaptureContextResponse,
                 new McpGetCaptureContextResponse(
@@ -314,7 +415,7 @@ public sealed partial class McpBridgeCoordinator : IDisposable
         }
 
         string shortId = capture.Id[..Math.Min(8, capture.Id.Length)];
-        _guard.RecordAudit(
+        RecordAuditAndNotify(
             request.ClientName,
             "get_capture_context",
             "ok",

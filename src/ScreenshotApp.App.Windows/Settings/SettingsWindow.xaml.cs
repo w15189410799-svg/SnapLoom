@@ -19,6 +19,7 @@ public partial class SettingsWindow : Window
     private PinboardSettingsView? _pinboardView;
     private PrivacySettingsView? _privacyView;
     private OcrSettingsView? _ocrView;
+    private PipelineSettingsView? _pipelineView;
     private AboutSettingsView? _aboutView;
 
     public SettingsWindow(
@@ -50,6 +51,8 @@ public partial class SettingsWindow : Window
 
     internal OcrSettingsView? CurrentOcrView => _ocrView;
 
+    internal PipelineSettingsView? CurrentPipelineView => _pipelineView;
+
     internal AboutSettingsView? CurrentAboutView => _aboutView;
 
     public void NavigateTo(SettingsNavigationSection section)
@@ -70,6 +73,7 @@ public partial class SettingsWindow : Window
             NavPinboardButton.IsChecked = section == SettingsNavigationSection.Pinboard;
             NavPrivacyButton.IsChecked = section == SettingsNavigationSection.Privacy;
             NavOcrButton.IsChecked = section == SettingsNavigationSection.Ocr;
+            NavPipelineButton.IsChecked = section == SettingsNavigationSection.Pipeline;
             NavAboutButton.IsChecked = section == SettingsNavigationSection.About;
         }
         finally
@@ -111,6 +115,14 @@ public partial class SettingsWindow : Window
                 PageContentHost.Content = _ocrView;
                 break;
 
+            case SettingsNavigationSection.Pipeline:
+                PageTitleText.Text = "管道与 MCP";
+                PageSubtitleText.Text = "配置自定义本地 CLI 后处理管道与轻量本地 MCP 桥接，默认零入口噪音与零后台增量。";
+                _pipelineView ??= new PipelineSettingsView(_bridge);
+                _pipelineView.ApplySnapshot(_currentSnapshot);
+                PageContentHost.Content = _pipelineView;
+                break;
+
             case SettingsNavigationSection.About:
                 PageTitleText.Text = "关于与开源";
                 PageSubtitleText.Text = "查看 SnapLoom 版本信息、隐私轻量承诺、开源许可与第三方致谢。";
@@ -146,6 +158,7 @@ public partial class SettingsWindow : Window
         _pinboardView?.ApplySnapshot(_currentSnapshot);
         _privacyView?.ApplySnapshot(_currentSnapshot);
         _ocrView?.ApplySnapshot(_currentSnapshot);
+        _pipelineView?.ApplySnapshot(_currentSnapshot);
         _aboutView?.ApplySnapshot(_currentSnapshot);
     }
 
@@ -159,6 +172,7 @@ public partial class SettingsWindow : Window
     {
         _isClosed = true;
         _generalView?.CancelHotkeyRecording();
+        _pipelineView?.Cleanup();
         _bridge.SetCaptureHotkeyRecordingMode?.Invoke(false);
         _bridge.StateChanged -= OnBridgeStateChanged;
         _bridge.RecordedGlobalHotkeyIntercepted -= OnBridgeRecordedGlobalHotkeyIntercepted;
@@ -169,6 +183,7 @@ public partial class SettingsWindow : Window
         _pinboardView = null;
         _privacyView = null;
         _ocrView = null;
+        _pipelineView = null;
         _aboutView = null;
 
         base.OnClosed(e);
@@ -200,6 +215,10 @@ public partial class SettingsWindow : Window
         else if (ReferenceEquals(sender, NavOcrButton))
         {
             NavigateTo(SettingsNavigationSection.Ocr);
+        }
+        else if (ReferenceEquals(sender, NavPipelineButton))
+        {
+            NavigateTo(SettingsNavigationSection.Pipeline);
         }
         else if (ReferenceEquals(sender, NavAboutButton))
         {
@@ -272,7 +291,7 @@ public partial class SettingsWindow : Window
         SidebarBrandText.Text = brand;
         Title = $"{brand} 设置";
 
-        string version = string.IsNullOrWhiteSpace(snapshot.AppVersion) ? "1.6.1" : snapshot.AppVersion.Trim();
+        string version = string.IsNullOrWhiteSpace(snapshot.AppVersion) ? "1.7.0" : snapshot.AppVersion.Trim();
         VersionBadgeText.Text = version.StartsWith('v') || version.StartsWith('V') ? version : $"v{version}";
     }
 }

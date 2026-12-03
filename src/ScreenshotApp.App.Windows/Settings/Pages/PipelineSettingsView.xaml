@@ -1,0 +1,291 @@
+<UserControl x:Class="ScreenshotApp.App.Windows.Settings.Pages.PipelineSettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Foreground="#FFF1F5F9"
+             FontFamily="Segoe UI, Microsoft YaHei UI">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/ScreenshotApp.App.Windows;component/Resources/VectorIcons.xaml" />
+        <ResourceDictionary Source="/ScreenshotApp.App.Windows;component/Settings/SettingsStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+
+  <StackPanel>
+    <!-- 卡片 1：自定义本地 CLI 后处理管道 -->
+    <Border Style="{StaticResource SettingsCardStyle}">
+      <StackPanel>
+        <Grid Margin="0,0,0,6">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <TextBlock Text="自定义本地 CLI 后处理管道" Style="{StaticResource SettingsCardTitleStyle}" VerticalAlignment="Center" />
+          <Button x:Name="NewActionButton" Grid.Column="1" Content="+ 新建动作"
+                  Style="{StaticResource SettingsPrimaryButtonStyle}" Padding="10,5" Click="OnNewActionClick" />
+        </Grid>
+
+        <TextBlock Text="未配置已启用动作时，截屏工具条、悬浮队列胶囊与贴图右键零入口噪音。所有命令强制以结构化 ArgumentList 直调可执行文件，绝不经 cmd.exe /c 拼接。"
+                   Style="{StaticResource SettingsHintTextStyle}" Margin="0,0,0,10" />
+
+        <Border x:Name="PipelineElevatedBanner" Visibility="Collapsed"
+                Background="{StaticResource SettingsWarningBgBrush}" BorderBrush="#66F59E0B"
+                BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,10">
+          <TextBlock Text="高权限风险提示：当前以管理员模式运行，执行的本地 CLI 脚本将继承管理员权限，请仅配置可信可执行路径。"
+                     Foreground="#FFFDE68A" FontSize="11.5" TextWrapping="Wrap" />
+        </Border>
+
+        <TextBlock x:Name="ActionsEmptyHintText"
+                   Text="暂未配置自定义本地 CLI 动作。点击右上角「+ 新建动作」或使用下方模板快速创建。"
+                   Style="{StaticResource SettingsHintTextStyle}" Margin="0,2,0,6" />
+        <StackPanel x:Name="ActionsListPanel" />
+
+        <!-- 测试运行反馈区 -->
+        <Border x:Name="ActionTestFeedbackBorder" Visibility="Collapsed"
+                CornerRadius="6" BorderThickness="1" Padding="10,8" Margin="0,6,0,4">
+          <StackPanel>
+            <TextBlock x:Name="ActionTestFeedbackTitleText" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock x:Name="ActionTestFeedbackDetailText" FontFamily="Consolas, Microsoft YaHei UI" FontSize="11"
+                       Margin="0,4,0,0" TextWrapping="Wrap" Foreground="{StaticResource SettingsTextSecondaryBrush}" />
+          </StackPanel>
+        </Border>
+
+        <!-- 内联新建 / 编辑表单 -->
+        <Border x:Name="ActionEditorBorder" Visibility="Collapsed"
+                Background="{StaticResource SettingsSubCardBgBrush}" BorderBrush="#4000A8FF"
+                BorderThickness="1" CornerRadius="8" Padding="12,12" Margin="0,10,0,0">
+          <StackPanel>
+            <TextBlock x:Name="ActionEditorTitleText" Text="新建自定义动作" Style="{StaticResource SettingsCardTitleStyle}" Margin="0,0,0,8" />
+
+            <TextBlock Text="预设模板一键填充（只读安全模板）" Style="{StaticResource SettingsHintTextStyle}" Margin="0,0,0,6" />
+            <WrapPanel Margin="0,0,0,10">
+              <Button x:Name="TemplatePythonButton" Content="Python 脚本" Style="{StaticResource SettingsSecondaryButtonStyle}"
+                      Padding="9,4" Margin="0,0,6,4" Click="OnApplyPythonTemplateClick" />
+              <Button x:Name="TemplatePowerShellButton" Content="PowerShell -File" Style="{StaticResource SettingsSecondaryButtonStyle}"
+                      Padding="9,4" Margin="0,0,6,4" Click="OnApplyPowerShellTemplateClick" />
+              <Button x:Name="TemplateCliToolButton" Content="PNG 压缩 CLI (oxipng)" Style="{StaticResource SettingsSecondaryButtonStyle}"
+                      Padding="9,4" Margin="0,0,0,4" Click="OnApplyCliToolTemplateClick" />
+            </WrapPanel>
+
+            <TextBlock Text="动作名称" Style="{StaticResource SettingsRowLabelStyle}" Margin="0,0,0,4" />
+            <TextBox x:Name="ActionNameTextBox" Style="{StaticResource SettingsTextBoxStyle}" Margin="0,0,0,8"
+                     TextChanged="OnActionFormFieldChanged" />
+
+            <TextBlock Text="可执行文件或命令名" Style="{StaticResource SettingsRowLabelStyle}" Margin="0,0,0,4" />
+            <Grid Margin="0,0,0,8">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBox x:Name="ActionExecutableTextBox" Style="{StaticResource SettingsTextBoxStyle}" Margin="0,0,8,0"
+                       TextChanged="OnActionFormFieldChanged" />
+              <Button x:Name="BrowseExecutableButton" Grid.Column="1" Content="浏览..."
+                      Style="{StaticResource SettingsSecondaryButtonStyle}" Padding="10,5" Click="OnBrowseExecutableClick" />
+            </Grid>
+
+            <TextBlock Text="参数列表（每行 1 个独立 ArgumentList 参数项，绝不经 cmd.exe /c 拼接）"
+                       Style="{StaticResource SettingsRowLabelStyle}" Margin="0,0,0,4" />
+            <TextBox x:Name="ActionArgumentsTextBox" Style="{StaticResource SettingsCodeBoxStyle}" Height="84" Margin="0,0,0,4"
+                     TextChanged="OnActionFormFieldChanged" />
+            <TextBlock Text="占位符：{file} 首图 · {files} 全部图片（须独占一行） · {dir} 所在目录 · {window} 窗口标题 · {ocr} 懒 OCR · {ocr_file} · {meta_file}（.bat/.cmd 禁止参数含 {window}/{ocr}）"
+                       Style="{StaticResource SettingsHintTextStyle}" Margin="0,0,0,8" />
+
+            <TextBlock Text="工作目录（可选）" Style="{StaticResource SettingsRowLabelStyle}" Margin="0,0,0,4" />
+            <Grid Margin="0,0,0,10">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBox x:Name="ActionWorkingDirTextBox" Style="{StaticResource SettingsTextBoxStyle}" Margin="0,0,8,0"
+                       TextChanged="OnActionFormFieldChanged" />
+              <Button x:Name="BrowseWorkingDirButton" Grid.Column="1" Content="浏览..."
+                      Style="{StaticResource SettingsSecondaryButtonStyle}" Padding="10,5" Click="OnBrowseWorkingDirClick" />
+            </Grid>
+
+            <Grid Margin="0,0,0,10">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <StackPanel Margin="0,0,10,0">
+                <TextBlock Text="作用范围" Style="{StaticResource SettingsRowLabelStyle}" Margin="0,0,0,6" />
+                <WrapPanel>
+                  <RadioButton x:Name="ScopeSingleRadio" GroupName="PipelineActionScope" Content="单图"
+                               Style="{StaticResource SettingsSegmentRadioStyle}" Padding="10,4" />
+                  <RadioButton x:Name="ScopeQueueRadio" GroupName="PipelineActionScope" Content="队列"
+                               Style="{StaticResource SettingsSegmentRadioStyle}" Padding="10,4" />
+                  <RadioButton x:Name="ScopeBothRadio" GroupName="PipelineActionScope" Content="全部" IsChecked="True"
+                               Style="{StaticResource SettingsSegmentRadioStyle}" Padding="10,4" />
+                </WrapPanel>
+              </StackPanel>
+              <StackPanel Grid.Column="1">
+                <TextBlock Text="输出编码" Style="{StaticResource SettingsRowLabelStyle}" Margin="0,0,0,6" />
+                <WrapPanel>
+                  <RadioButton x:Name="EncodingUtf8Radio" GroupName="PipelineActionEncoding" Content="UTF-8" IsChecked="True"
+                               Style="{StaticResource SettingsSegmentRadioStyle}" Padding="10,4" />
+                  <RadioButton x:Name="EncodingSystemRadio" GroupName="PipelineActionEncoding" Content="系统默认"
+                               Style="{StaticResource SettingsSegmentRadioStyle}" Padding="10,4" />
+                </WrapPanel>
+              </StackPanel>
+            </Grid>
+
+            <WrapPanel VerticalAlignment="Center" Margin="0,0,0,10">
+              <TextBlock Text="超时（秒，5..120）：" Style="{StaticResource SettingsRowLabelStyle}" Margin="0,0,6,0" />
+              <TextBox x:Name="ActionTimeoutTextBox" Style="{StaticResource SettingsTextBoxStyle}" Width="68" Text="15"
+                       Margin="0,0,16,0" TextChanged="OnActionFormFieldChanged" />
+              <CheckBox x:Name="CopyStdoutCheckBox" Content="复制 stdout 到剪贴板" IsChecked="True"
+                        Style="{StaticResource SettingsCheckBoxStyle}" Margin="0,0,14,0" />
+              <CheckBox x:Name="TrimNewlinesCheckBox" Content="去除末尾换行" IsChecked="True"
+                        Style="{StaticResource SettingsCheckBoxStyle}" />
+            </WrapPanel>
+
+            <Border x:Name="ActionValidationErrorBorder" Visibility="Collapsed"
+                    Background="{StaticResource SettingsDangerBgBrush}" BorderBrush="#66EF4444"
+                    BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,10">
+              <TextBlock x:Name="ActionValidationErrorText" Foreground="#FFFCA5A5" FontSize="11.5" TextWrapping="Wrap" />
+            </Border>
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+              <Button x:Name="CancelEditActionButton" Content="取消" Style="{StaticResource SettingsSecondaryButtonStyle}"
+                      Padding="12,5" Margin="0,0,8,0" Click="OnCancelEditActionClick" />
+              <Button x:Name="SaveActionButton" Content="保存动作" Style="{StaticResource SettingsPrimaryButtonStyle}"
+                      Padding="14,5" Click="OnSaveActionClick" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </Border>
+
+    <!-- 卡片 2：轻量本地 MCP 桥接 -->
+    <Border Style="{StaticResource SettingsCardStyle}">
+      <StackPanel>
+        <Grid Margin="0,0,0,6">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <TextBlock Text="轻量本地 MCP 桥接（Model Context Protocol）" Style="{StaticResource SettingsCardTitleStyle}" VerticalAlignment="Center" />
+          <Border x:Name="McpStatusBadge" Grid.Column="1" Style="{StaticResource SettingsBadgeBorderStyle}"
+                  Background="{StaticResource SettingsSubCardBgBrush}" BorderBrush="{StaticResource SettingsCardBorderBrush}" BorderThickness="1">
+            <TextBlock x:Name="McpStatusText" Text="未启用" FontSize="11" FontWeight="SemiBold"
+                       Foreground="{StaticResource SettingsTextSecondaryBrush}" />
+          </Border>
+        </Grid>
+
+        <TextBlock Text="默认完全关闭（零管道、零监听线程、0.00 MB 常驻增量）。开启后仅向本机同用户 AI 客户端暴露已入队或确认交付的截图，绝不偷读未入队截图或系统剪贴板。"
+                   Style="{StaticResource SettingsHintTextStyle}" Margin="0,0,0,10" />
+
+        <Border x:Name="McpErrorBanner" Visibility="Collapsed"
+                Background="{StaticResource SettingsDangerBgBrush}" BorderBrush="#66EF4444"
+                BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,10">
+          <TextBlock x:Name="McpErrorText" Foreground="#FFFCA5A5" FontSize="11.5" TextWrapping="Wrap" />
+        </Border>
+
+        <Border x:Name="McpElevatedWarningBanner" Visibility="Collapsed"
+                Background="{StaticResource SettingsWarningBgBrush}" BorderBrush="#66F59E0B"
+                BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,10">
+          <TextBlock Text="管理员模式兼容性提示：当前运行于高权限（High IL），Windows 完整性隔离将阻止普通权限 AI 客户端直连本地管道，建议切回普通用户模式。"
+                     Foreground="#FFFDE68A" FontSize="11.5" TextWrapping="Wrap" />
+        </Border>
+
+        <!-- 双层开关 -->
+        <Grid Margin="0,0,0,10">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <StackPanel Margin="0,0,12,0">
+            <TextBlock Text="启用本地 MCP 桥接" Style="{StaticResource SettingsRowLabelStyle}" />
+            <TextBlock Text="实时热启停本机命名管道（仅当前用户 SID 可连），供 SnapLoom.Mcp.exe stdio 桥接转发。"
+                       Style="{StaticResource SettingsHintTextStyle}" Margin="0,2,0,0" />
+          </StackPanel>
+          <CheckBox x:Name="McpEnabledToggle" Grid.Column="1" Style="{StaticResource SettingsToggleSwitchStyle}"
+                    Checked="OnMcpEnabledToggleChanged" Unchecked="OnMcpEnabledToggleChanged" />
+        </Grid>
+
+        <Grid Margin="0,0,0,10">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <StackPanel Margin="0,0,12,0">
+            <TextBlock Text="允许 AI 发起交互式截屏请求" Style="{StaticResource SettingsRowLabelStyle}" />
+            <TextBlock Text="默认关闭；开启后每次均弹出非抢焦点确认胶囊，必须手动点击允许并亲自框选才交付。"
+                       Style="{StaticResource SettingsHintTextStyle}" Margin="0,2,0,0" />
+          </StackPanel>
+          <CheckBox x:Name="McpAllowCaptureToggle" Grid.Column="1" Style="{StaticResource SettingsToggleSwitchStyle}"
+                    Checked="OnMcpAllowCaptureToggleChanged" Unchecked="OnMcpAllowCaptureToggleChanged" />
+        </Grid>
+
+        <WrapPanel VerticalAlignment="Center" Margin="0,0,0,12">
+          <TextBlock Text="确认胶囊超时（秒，15..120）：" Style="{StaticResource SettingsRowLabelStyle}" Margin="0,0,6,0" />
+          <TextBox x:Name="McpCaptureTimeoutTextBox" Style="{StaticResource SettingsTextBoxStyle}" Width="68" Text="60" Margin="0,0,8,0" />
+          <Button x:Name="ApplyMcpTimeoutButton" Content="应用" Style="{StaticResource SettingsSecondaryButtonStyle}"
+                  Padding="10,4" Margin="0,0,10,0" Click="OnApplyMcpTimeoutClick" />
+          <TextBlock x:Name="McpTimeoutFeedbackText" Style="{StaticResource SettingsHintTextStyle}" VerticalAlignment="Center" />
+        </WrapPanel>
+
+        <Border Height="1" Background="{StaticResource SettingsDividerBrush}" Margin="0,0,0,12" />
+
+        <!-- 一键复制客户端配置 JSON -->
+        <TextBlock Text="一键复制客户端配置 JSON" Style="{StaticResource SettingsRowLabelStyle}" Margin="0,0,0,6" />
+        <WrapPanel Margin="0,0,0,6">
+          <RadioButton x:Name="HostClaudeDesktopRadio" GroupName="McpHostPreset" Content="Claude Desktop" IsChecked="True"
+                       Style="{StaticResource SettingsSegmentRadioStyle}" Padding="10,4" Checked="OnMcpHostPresetChecked" />
+          <RadioButton x:Name="HostCursorRadio" GroupName="McpHostPreset" Content="Cursor"
+                       Style="{StaticResource SettingsSegmentRadioStyle}" Padding="10,4" Checked="OnMcpHostPresetChecked" />
+          <RadioButton x:Name="HostAntigravityRadio" GroupName="McpHostPreset" Content="Antigravity"
+                       Style="{StaticResource SettingsSegmentRadioStyle}" Padding="10,4" Checked="OnMcpHostPresetChecked" />
+        </WrapPanel>
+        <TextBlock x:Name="McpHostHintText" Style="{StaticResource SettingsHintTextStyle}" Margin="0,0,0,6" />
+
+        <Border x:Name="McpExecutableMissingBanner" Visibility="Collapsed"
+                Background="{StaticResource SettingsWarningBgBrush}" BorderBrush="#66F59E0B"
+                BorderThickness="1" CornerRadius="6" Padding="9,6" Margin="0,0,0,8">
+          <TextBlock x:Name="McpExecutableMissingText" Foreground="#FFFDE68A" FontSize="11" TextWrapping="Wrap" />
+        </Border>
+
+        <TextBox x:Name="McpConfigPreviewTextBox" Style="{StaticResource SettingsCodeBoxStyle}"
+                 IsReadOnly="True" Height="118" Margin="0,0,0,8" />
+
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,12">
+          <Button x:Name="CopyMcpConfigButton" Content="一键复制配置" Style="{StaticResource SettingsPrimaryButtonStyle}"
+                  Padding="12,5" Margin="0,0,10,0" Click="OnCopyMcpConfigClick" />
+          <TextBlock x:Name="McpCopyFeedbackText" Style="{StaticResource SettingsHintTextStyle}" VerticalAlignment="Center" />
+        </StackPanel>
+
+        <Border Height="1" Background="{StaticResource SettingsDividerBrush}" Margin="0,0,0,12" />
+
+        <!-- 安全审计与熔断管理 -->
+        <Border x:Name="McpSilenceBanner" Visibility="Collapsed"
+                Background="{StaticResource SettingsWarningBgBrush}" BorderBrush="#66F59E0B"
+                BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,10">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="McpSilenceRemainingText" Foreground="#FFFDE68A" FontSize="11.5"
+                       VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" />
+            <Button x:Name="ClearMcpSilenceButton" Grid.Column="1" Content="立即解除静默"
+                    Style="{StaticResource SettingsSecondaryButtonStyle}" Padding="10,4" Click="OnClearMcpSilenceClick" />
+          </Grid>
+        </Border>
+
+        <Grid Margin="0,0,0,8">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <TextBlock Text="最近调用审计（纯内存，最多 20 条，不存图像与敏感原文）" Style="{StaticResource SettingsRowLabelStyle}" VerticalAlignment="Center" />
+          <Button x:Name="ClearMcpAuditButton" Grid.Column="1" Content="清空审计"
+                  Style="{StaticResource SettingsSecondaryButtonStyle}" Padding="9,4" Click="OnClearMcpAuditClick" />
+        </Grid>
+
+        <TextBlock x:Name="McpAuditEmptyText" Text="暂无 MCP 调用审计记录。" Style="{StaticResource SettingsHintTextStyle}" />
+        <StackPanel x:Name="McpAuditListPanel" />
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

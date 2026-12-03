@@ -249,6 +249,16 @@ public sealed class McpCaptureGuard
         }
     }
 
+    public void ClearAudit()
+    {
+        lock (_syncRoot)
+        {
+            Array.Clear(_auditRing);
+            _auditHead = 0;
+            _auditCount = 0;
+        }
+    }
+
     public void RecordAudit(string? clientName, string toolName, string status, string? summary)
     {
         McpAuditEntry entry = new(

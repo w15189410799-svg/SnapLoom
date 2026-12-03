@@ -4,15 +4,15 @@
 
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?style=flat-square)
 ![.NET](https://img.shields.io/badge/.NET-8.0-512BD4?style=flat-square)
-![Version](https://img.shields.io/badge/Version-v1.6.1-00A8FF?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v1.7.0-00A8FF?style=flat-square)
 ![License](https://img.shields.io/badge/License-GPL--3.0-22C55E?style=flat-square)
 
-**SnapLoom** is an open-source, **100% local offline**, ultra-fast and low-memory screenshot & desktop visual studio for **Windows** (**v1.6.1**).  
-Built around crisp native screenshot ergonomics and pixel-accurate high-DPI alignment, SnapLoom unifies a **Multi-Capture Staging Queue** (paste multiple images at once via `Ctrl+V`, smart collage, or Coding Agent `@path` export), **Dual-Mode Scrolling Capture**, **Dual-Track Multi-Language Offline OCR & Smart Redaction**, **Step Counter / Spotlight Async Communication Tools**, a **Live Pinboard Studio with One-Click Beautify Frame**, and a **Zero-Dependency Native Dark Settings Center** — with zero ads, zero telemetry, zero login, and zero bundled heavy model bloat.
+**SnapLoom** is an open-source, **100% local offline**, ultra-fast and low-memory screenshot & desktop visual studio for **Windows** (**v1.7.0**).  
+Built around crisp native screenshot ergonomics and pixel-accurate high-DPI alignment, SnapLoom unifies a **Multi-Capture Staging Queue** (paste multiple images at once via `Ctrl+V`, smart collage, or Coding Agent `@path` export), **Dual-Mode Scrolling Capture**, **Dual-Track Multi-Language Offline OCR & Smart Redaction**, **Step Counter / Spotlight Async Communication Tools**, a **Live Pinboard Studio with One-Click Beautify Frame**, **Custom Local CLI Post-Processing Pipelines & Lightweight Local MCP Bridge**, and a **Zero-Dependency 7-Tab Native Dark Settings Center** — with zero ads, zero telemetry, zero login, and zero bundled heavy model bloat.
 
 ---
 
-## Key Features (v1.6.1)
+## Key Features (v1.7.0)
 
 ### 1. Ultra-Fast Capture, High-DPI 1:1 Alignment & Vector Annotations
 - **Sub-50ms Warm Activation**: Resides quietly in the system tray with a customizable global hotkey (default `F1`); median GDI `SRCCOPY` capture `< 30ms` and warm overlay wake-up `~11ms`.
@@ -54,8 +54,15 @@ Built around crisp native screenshot ergonomics and pixel-accurate high-DPI alig
   - Press `D` to open the **Dual-Pin Compare Window** featuring **Curtain Wipe / Pixel Diff Heatmap / Overlay Blend**;
   - Press `M` for **pixel distance measurement & color sampling**; press `O` for instant offline OCR extraction.
 
-### 6. Native Dark Settings Center & Low-Memory Footprint
-- **Zero Third-Party UI Packages & Lazy Lifecycle**: 6 clean tabs — General & Hotkey Recorder, Staging Queue & Scrolling, Live Pinboard Studio, Smart Redaction & Privacy, Offline OCR Engine (visual pack cards, progress bar & cancel, verify/repair, uninstall, local directory import), and About & Open Source. Created lazily on demand and fully unsubscribed/destroyed on close (`0.00 MB` idle delta).
+### 6. Custom Local CLI Pipeline & Lightweight Local MCP Bridge (v1.7.0)
+- **Custom Local CLI Post-Processing Pipeline**: Structured `Executable + ArgumentList` invocation (never concatenated via `cmd.exe /c`) backed by Win32 Job Object process-tree cleanup and concurrency throttling. Supports safe placeholders `{file}`, `{files}` (standalone argument expansion), `{dir}`, `{window}`, `{ocr}`, `{ocr_file}`, and `{meta_file}` with hard **BatBadBut (CVE-2024-24576)** guards. Zero UI entry clutter when no action is enabled; includes built-in templates and isolated **Test Run** in Settings (never touches your clipboard or staging queue).
+- **Lightweight Local MCP Bridge (Model Context Protocol)**: Standalone pure `net8.0` `mcp\SnapLoom.Mcp.exe` (0 NuGet dependencies, no SkiaSharp/WPF, `mcp\` folder strictly **≤ 1.0 MB**) talking to the main app over a same-user-SID Named Pipe. **Both toggles default to OFF (`0.00 MB` idle delta)** and never read unstaged screenshots or system clipboard. Exposes 3 high-value atomic tools:
+  1. `list_staged_captures`: Text-only metadata for staged queue items (zero-image token safety);
+  2. `get_capture_context`: On-demand downsampled image (`≤ 1568px` long edge, `≤ 512 KB`) and offline OCR text;
+  3. `request_user_capture`: Disabled by default; shows a non-activating confirmation capsule requiring manual approval and user region selection, with cooldowns, 5-minute circuit-breaker silence, and a 20-entry in-memory audit log.
+
+### 7. Native 7-Tab Dark Settings Center & Low-Memory Footprint
+- **Zero Third-Party UI Packages & Lazy Lifecycle**: 7 clean tabs — General & Hotkeys (live recorder + per-hotkey in-place conflict retry), Staging Queue & Scrolling, Live Pinboard Studio, Smart Redaction & Privacy, Offline OCR Engine, Pipeline & MCP (action editor/test run, dual MCP toggles, one-click client JSON snippets & audit log), and About & Open Source. Created lazily on demand and fully unsubscribed/destroyed on close (`0.00 MB` idle delta).
 - **Deterministic Resource Hygiene**: Releases all GDI / DIBSection handles on session exit (`LiveDIBs = 0`), reclaims warm overlays after configurable idle minutes, and supports seamless elevated ↔ standard restart with hotkey handoff and per-user startup registration.
 
 ---
@@ -90,7 +97,8 @@ src/
 ├── ScreenshotApp.Core                    # Pure net8.0 + SkiaSharp: selection, vector annotations, smart redaction & N-col OCR layout, scrolling stitcher, queue/collage, pinboard & settings models
 ├── ScreenshotApp.Platform.Windows        # net8.0-windows10.0.19041.0: GDI capture, dual-track OCR router & 206 Range pack manager, DWM snap, OpenClipboard, SendInput, hotkeys, tray, startup, elevation
 ├── ScreenshotApp.OcrWorker               # Pure net8.0 isolated high-accuracy OCR worker (published to ocr-worker\, shares runtime\, 45s idle exit)
-└── ScreenshotApp.App.Windows             # Zero-dependency native WPF shell: PerMonitorV2 overlay, scrolling frame/panel, queue dock, live pinboard/diff/ruler/shelf, dark settings center
+├── ScreenshotApp.Mcp                     # Pure net8.0 zero-NuGet MCP stdio bridge (published to mcp\SnapLoom.Mcp.exe, strictly <= 1 MB)
+└── ScreenshotApp.App.Windows             # Zero-dependency native WPF shell: PerMonitorV2 overlay, scrolling frame/panel, queue dock, live pinboard studio, 7-tab dark settings center & MCP capsule
 tests/
 ├── ScreenshotApp.Core.Tests              # Pure Core algorithms & state machine unit tests
 ├── ScreenshotApp.Platform.Windows.Tests  # Windows platform & atomic OCR pack management tests
@@ -118,7 +126,7 @@ pwsh -File ./check.ps1
 
 ### Publish Portable Build & Verify Zero Bloat
 ```powershell
-# Default: runs check.ps1 -> publishes framework-dependent win-x64 build + SnapLoom-v1.6.1-win-x64-fd.zip
+# Default: runs check.ps1 -> publishes framework-dependent win-x64 build + SnapLoom-v1.7.0-win-x64-fd.zip
 pwsh -File ./publish.ps1
 
 # Directory & bloat-gate verification only (skip zip and check.ps1)
@@ -128,7 +136,29 @@ pwsh -File ./publish.ps1 -NoZip -SkipChecks
 pwsh -File ./publish.ps1 -SelfContained
 ```
 
-> `publish.ps1` enforces a strict release bloat & isolation gate: **0 `onnxruntime.dll`, 0 `.onnx`, 0 `.so`**, and zero `OcrWorker` assemblies leaked into the main app directory.
+> `publish.ps1` enforces a strict release bloat & isolation gate: **0 `onnxruntime.dll`, 0 `.onnx`, 0 `.so`**, zero `OcrWorker`/`SnapLoom.Mcp` assemblies leaked into the main app directory, and the isolated `mcp\` folder strictly **≤ 1.0 MB**.
+
+---
+
+## Local MCP Setup Guide (Claude Desktop / Cursor / Antigravity)
+
+1. Open **Settings → Pipeline & MCP** and enable **Local MCP Bridge** (optionally enable **Allow AI interactive capture requests**; running in standard user mode is recommended so Windows integrity isolation does not block standard-privilege AI clients).
+2. Pick your host preset (**Claude Desktop** / **Cursor** / **Antigravity**) and click **Copy Config JSON** for your machine's exact path (example below):
+
+```json
+{
+  "mcpServers": {
+    "snaploom": {
+      "command": "C:\\Tools\\SnapLoom\\mcp\\SnapLoom.Mcp.exe",
+      "args": []
+    }
+  }
+}
+```
+
+- **Claude Desktop**: Merge into `mcpServers` in `%APPDATA%\Claude\claude_desktop_config.json`.
+- **Cursor**: Merge into `%USERPROFILE%\.cursor\mcp.json` (or project `.cursor\mcp.json`).
+- **Antigravity**: Merge into `mcp_config.json` under `mcpServers` (keep only `command` and `args`, without a redundant `type` field).
 
 ---
 
