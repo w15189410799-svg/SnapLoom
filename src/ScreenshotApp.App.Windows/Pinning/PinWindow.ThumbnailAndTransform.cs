@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using ScreenshotApp.Core.History;
 using ScreenshotApp.Core.Imaging;
 using ScreenshotApp.Core.Pinning;
 using ScreenshotApp.Platform.Abstractions.Models;
@@ -183,6 +184,12 @@ public sealed partial class PinWindow
         }
 
         ShowStatusBadge(enqueued ? "已加入队列" : "队列已满");
+        if (enqueued)
+        {
+            ExecuteCallbackSafely(() =>
+                _callbacks.PinDelivered?.Invoke(this, output, HistoryDeliveryKind.Queue, CountCurrentRedactions()));
+        }
+
         return enqueued;
     }
 

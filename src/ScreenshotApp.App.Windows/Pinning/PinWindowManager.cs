@@ -1,8 +1,10 @@
 using System.Windows;
+using ScreenshotApp.App.Windows.History;
 using ScreenshotApp.Core.Annotations;
 using ScreenshotApp.Core.Beautify;
 using ScreenshotApp.Core.Configuration;
 using ScreenshotApp.Core.Geometry;
+using ScreenshotApp.Core.History;
 using ScreenshotApp.Core.Imaging;
 using ScreenshotApp.Core.Pinning;
 using ScreenshotApp.Platform.Abstractions.Models;
@@ -36,7 +38,10 @@ public sealed partial class PinWindowManager : IDisposable
         Func<BeautifyOptions>? beautifyPreferencesProvider = null,
         Action<BeautifyOptions>? beautifyPreferencesChangedHandler = null,
         Func<IReadOnlyList<CustomActionConfig>>? getSingleCustomActions = null,
-        Action<PinWindow, CustomActionConfig, CapturedImage>? requestRunCustomAction = null)
+        Action<PinWindow, CustomActionConfig, CapturedImage>? requestRunCustomAction = null,
+        Action<PinWindow, CapturedImage, HistoryDeliveryKind, int>? pinDeliveredHandler = null,
+        Action<PinWindow, string>? pinActiveTextExtractedHandler = null,
+        Action<string, string, HistoryPinBinding?, CapturedImage, HistoryDeliveryKind>? beautifyDeliveredHandler = null)
     {
         ArgumentNullException.ThrowIfNull(monitorService);
         _monitorService = monitorService;
@@ -64,6 +69,9 @@ public sealed partial class PinWindowManager : IDisposable
             UpdateBeautifyPreferences = beautifyPreferencesChangedHandler,
             GetSingleCustomActions = getSingleCustomActions,
             RequestRunCustomAction = requestRunCustomAction,
+            PinDelivered = pinDeliveredHandler,
+            ActiveTextExtracted = pinActiveTextExtractedHandler,
+            BeautifyDelivered = beautifyDeliveredHandler,
             PinActivated = OnPinWindowActivated,
             CloseAll = CloseAll,
             GetActiveCount = () => ActiveCount,
@@ -81,7 +89,9 @@ public sealed partial class PinWindowManager : IDisposable
     public PinWindow PinAtSelection(
         CapturedImage image,
         IReadOnlyList<AnnotationItem>? initialAnnotations = null,
-        string? sourceWindowTitle = null)
+        string? sourceWindowTitle = null,
+        string? sourceProcessName = null,
+        HistoryPinBinding? historyBinding = null)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         ArgumentNullException.ThrowIfNull(image);
@@ -98,7 +108,7 @@ public sealed partial class PinWindowManager : IDisposable
             sourceBounds,
             PinWindow.BorderPhysicalPixels);
 
-        return CreateAndTrackWindow(image, placement, targetMonitor, initialAnnotations, sourceWindowTitle);
+        return CreateAndTrackWindow(image, placement, targetMonitor, initialAnnotations, sourceWindowTitle, sourceProcessName, historyBinding);
     }
 
     /// <summary>
@@ -107,7 +117,10 @@ public sealed partial class PinWindowManager : IDisposable
     public PinWindow PinFitted(
         CapturedImage image,
         PixelRect? anchorSelectionBounds = null,
-        IReadOnlyList<AnnotationItem>? initialAnnotations = null)
+        IReadOnlyList<AnnotationItem>? initialAnnotations = null,
+        string? sourceWindowTitle = null,
+        string? sourceProcessName = null,
+        HistoryPinBinding? historyBinding = null)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         ArgumentNullException.ThrowIfNull(image);
@@ -145,7 +158,7 @@ public sealed partial class PinWindowManager : IDisposable
             targetMonitor,
             PinWindow.BorderPhysicalPixels);
 
-        return CreateAndTrackWindow(image, placement, targetMonitor, initialAnnotations);
+        return CreateAndTrackWindow(image, placement, targetMonitor, initialAnnotations, sourceWindowTitle, sourceProcessName, historyBinding);
     }
 
     /// <summary>
@@ -225,7 +238,9 @@ public sealed partial class PinWindowManager : IDisposable
         PinPlacementResult placement,
         MonitorInfo? targetMonitor,
         IReadOnlyList<AnnotationItem>? initialAnnotations = null,
-        string? sourceWindowTitle = null)
+        string? sourceWindowTitle = null,
+        string? sourceProcessName = null,
+        HistoryPinBinding? historyBinding = null)
     {
         if (_areAllHidden)
         {
@@ -236,7 +251,16 @@ public sealed partial class PinWindowManager : IDisposable
         double scaleX = targetMonitor?.ScaleX ?? 1.0;
         double scaleY = targetMonitor?.ScaleY ?? 1.0;
 
-        PinWindow window = new(image, placement, scaleX, scaleY, _windowCallbacks, initialAnnotations, sourceWindowTitle);
+        PinWindow window = new(
+            image,
+            placement,
+            scaleX,
+            scaleY,
+            _windowCallbacks,
+            initialAnnotations,
+            sourceWindowTitle,
+            sourceProcessName,
+            historyBinding);
         window.Closed += OnPinWindowClosed;
         _activeWindows.Add(window);
         window.Present(activate: true);

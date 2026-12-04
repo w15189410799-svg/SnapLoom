@@ -32,7 +32,8 @@ public sealed record SelectionCompletedInfo(
     IReadOnlyList<AnnotationItem>? InitialPinAnnotations = null,
     string SourceWindowTitle = "",
     CustomActionConfig? CustomAction = null,
-    int RedactionCount = 0);
+    int RedactionCount = 0,
+    string SourceProcessName = "");
 
 public sealed record ColorPickedInfo(
     int PhysicalX,
@@ -1336,6 +1337,7 @@ public sealed partial class OverlayCoordinator : IDisposable
         int redactionCount = 0;
         Exception? cropException = null;
         string sourceWindowTitle = _capturedSourceWindowTitle;
+        string sourceProcessName = _capturedSourceProcessName;
         bool shouldNotifyCaptureEnded = _captureSuspendedNotified;
         _captureSuspendedNotified = false;
 
@@ -1397,6 +1399,7 @@ public sealed partial class OverlayCoordinator : IDisposable
             nint previousHwnd = _previousForegroundHwnd;
             _previousForegroundHwnd = nint.Zero;
             _capturedSourceWindowTitle = string.Empty;
+            _capturedSourceProcessName = string.Empty;
             if (restorePreviousForeground || cropException is not null)
             {
                 _ = Win32WindowHelper.TryRestoreForegroundWindow(previousHwnd);
@@ -1430,6 +1433,8 @@ public sealed partial class OverlayCoordinator : IDisposable
 
             if (scrollingCaptureSelection is { IsEmpty: false } scrollingRect)
             {
+                _pendingScrollingSourceWindowTitle = sourceWindowTitle;
+                _pendingScrollingSourceProcessName = sourceProcessName;
                 ScrollingCaptureRequested?.Invoke(scrollingRect);
                 return;
             }
@@ -1444,7 +1449,8 @@ public sealed partial class OverlayCoordinator : IDisposable
                     initialPinAnnotations,
                     sourceWindowTitle,
                     customAction,
-                    redactionCount));
+                    redactionCount,
+                    sourceProcessName));
             }
             else if (notifyCancelled)
             {

@@ -184,6 +184,7 @@ public sealed partial class PinWindow
         int charCount = SensitiveRedactionSummaryFormatter.CountExtractedCharacters(formattedText);
         ShowStatusBadge(SensitiveRedactionSummaryFormatter.FormatPinTextCopiedBadge(charCount), OcrResultBadgeDuration);
         _callbacks?.OcrCompleted?.Invoke(result);
+        _callbacks?.ActiveTextExtracted?.Invoke(this, formattedText);
     }
 
     private void SyncExtractTextMenuItemState()

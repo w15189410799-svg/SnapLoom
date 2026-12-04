@@ -359,6 +359,8 @@ public sealed record AppConfig
 
     public McpPreferences Mcp { get; init; } = new();
 
+    public HistoryPreferences History { get; init; } = new();
+
     public static AppConfig CreateDefault() => new AppConfig().Normalize();
 
     public TimeSpan GetIdleDestroyTimeout()
@@ -386,7 +388,8 @@ public sealed record AppConfig
             Pin = (Pin ?? new PinPreferences()).Normalize(),
             Beautify = (Beautify ?? BeautifyOptions.Default).Normalize(),
             Pipeline = (Pipeline ?? new PipelinePreferences()).Normalize(),
-            Mcp = (Mcp ?? new McpPreferences()).Normalize()
+            Mcp = (Mcp ?? new McpPreferences()).Normalize(),
+            History = (History ?? new HistoryPreferences()).Normalize()
         };
     }
 

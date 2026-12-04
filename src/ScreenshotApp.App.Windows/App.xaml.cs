@@ -3,12 +3,15 @@ using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using ScreenshotApp.App.Windows.Beautify;
+using ScreenshotApp.App.Windows.History;
 using ScreenshotApp.App.Windows.Overlay;
 using ScreenshotApp.App.Windows.Pinning;
 using ScreenshotApp.App.Windows.Queue;
 using ScreenshotApp.App.Windows.Scrolling;
 using ScreenshotApp.Core.Configuration;
 using ScreenshotApp.Core.Delivery;
+using ScreenshotApp.Core.History;
 using ScreenshotApp.Core.Imaging;
 using ScreenshotApp.Core.Lifecycle;
 using ScreenshotApp.Core.Ocr;
@@ -69,6 +72,7 @@ public partial class App : Application, IDisposable
         _clipboardService = new Win32ClipboardService();
         InitializeOcrSubsystem();
         InitializePinWorkspaceSubsystem();
+        InitializeHistorySubsystem();
 
         DiskQueueImageStore queueStore = new(DiskQueueImageStore.GetDefaultCacheDirectory());
         StagingQueueController stagingQueue = new(queueStore);
@@ -87,7 +91,10 @@ public partial class App : Application, IDisposable
             beautifyPreferencesProvider: () => _appConfig.Beautify,
             beautifyPreferencesChangedHandler: OnBeautifyPreferencesChanged,
             getSingleCustomActions: GetEnabledSingleCustomActions,
-            requestRunCustomAction: OnPinCustomActionRequested);
+            requestRunCustomAction: OnPinCustomActionRequested,
+            pinDeliveredHandler: OnPinDeliveredForHistory,
+            pinActiveTextExtractedHandler: OnPinActiveTextExtractedForHistory,
+            beautifyDeliveredHandler: OnBeautifyDeliveredForHistory);
 
         QueueDeliveryService deliveryService = new(stagingQueue, queueStore, _clipboardService);
         _queueDockManager = new QueueDockManager(
@@ -189,12 +196,14 @@ public partial class App : Application, IDisposable
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
     {
         PersistPinWorkspaceBeforeShutdownOnce();
+        FlushHistoryBeforeShutdownOnce();
         base.OnSessionEnding(e);
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
         PersistPinWorkspaceBeforeShutdownOnce();
+        FlushHistoryBeforeShutdownOnce();
         Dispose();
         Debug.Assert(GdiResourceTracker.LiveDIBs == 0, $"Expected LiveDIBs=0 on exit, got {GdiResourceTracker.LiveDIBs}.");
         base.OnExit(e);
@@ -203,6 +212,7 @@ public partial class App : Application, IDisposable
     private void RequestApplicationShutdown()
     {
         PersistPinWorkspaceBeforeShutdownOnce();
+        FlushHistoryBeforeShutdownOnce();
         Shutdown(0);
     }
 
@@ -272,6 +282,7 @@ public partial class App : Application, IDisposable
         _pinWindowManager = null;
 
         DisposePipelineSubsystem();
+        DisposeHistorySubsystem();
 
         _clipboardService?.Dispose();
         _clipboardService = null;
@@ -558,7 +569,8 @@ public partial class App : Application, IDisposable
             onShowQueueDock: () => _queueDockManager?.ShowAndRecenterDock(),
             onClearQueue: () => _queueDockManager?.ClearQueue(),
             onOpenSettings: () => OpenSettingsWindow(),
-            onExit: RequestApplicationShutdown);
+            onExit: RequestApplicationShutdown,
+            historyItems: BuildHistoryTrayMenuItems());
     }
 
     internal static List<TrayMenuItem> CreateSlimTrayMenuItems(
@@ -576,7 +588,8 @@ public partial class App : Application, IDisposable
         Action onShowQueueDock,
         Action onClearQueue,
         Action onOpenSettings,
-        Action onExit)
+        Action onExit,
+        IReadOnlyList<TrayMenuItem>? historyItems = null)
     {
         List<TrayMenuItem> menu =
         [
@@ -597,6 +610,11 @@ public partial class App : Application, IDisposable
         {
             menu.Add(TrayMenuItem.Command($"定位悬浮队列胶囊 ({queuedItems})", onShowQueueDock));
             menu.Add(TrayMenuItem.Command($"清空连拍队列 ({queuedItems})", onClearQueue));
+        }
+
+        if (historyItems is { Count: > 0 })
+        {
+            menu.AddRange(historyItems);
         }
 
         menu.Add(TrayMenuItem.Separator());
@@ -626,34 +644,93 @@ public partial class App : Application, IDisposable
 
         try
         {
-            if (TryConsumeMcpRequestedCapture(args))
+            bool mcpRequested = TryConsumeMcpRequestedCapture(args, out bool consumedByMcp);
+            if (consumedByMcp)
             {
+                CapturedImage mcpDeliveryImage = ResolveMcpDeliveryImage(args);
+                RecordHistoryCapture(
+                    mcpDeliveryImage,
+                    HistoryDeliveryKind.McpInteractive,
+                    args.SourceWindowTitle,
+                    args.SourceProcessName,
+                    redactionCount: args.RedactionCount);
                 return;
             }
+
+            HistoryDeliveryKind mcpFlag = mcpRequested ? HistoryDeliveryKind.McpInteractive : HistoryDeliveryKind.None;
 
             switch (args.Outcome)
             {
                 case SelectionOutcomeKind.CopyToClipboard:
-                    _ = CopyImageToClipboard(args.Image);
+                    if (CopyImageToClipboard(args.Image, out byte[]? copiedPngBytes))
+                    {
+                        RecordHistoryCapture(
+                            args.Image,
+                            HistoryDeliveryKind.Clipboard | mcpFlag,
+                            args.SourceWindowTitle,
+                            args.SourceProcessName,
+                            preEncodedPngBytes: copiedPngBytes,
+                            redactionCount: args.RedactionCount);
+                    }
+
                     break;
 
                 case SelectionOutcomeKind.SaveAsPng:
-                    SaveImageAsPng(args.Image, owner: null);
+                    if (SaveImageAsPng(args.Image, owner: null, out byte[]? savedPngBytes))
+                    {
+                        RecordHistoryCapture(
+                            args.Image,
+                            HistoryDeliveryKind.FileSave | mcpFlag,
+                            args.SourceWindowTitle,
+                            args.SourceProcessName,
+                            preEncodedPngBytes: savedPngBytes,
+                            redactionCount: args.RedactionCount);
+                    }
+
                     break;
 
                 case SelectionOutcomeKind.PinToScreen:
-                    _ = _pinWindowManager?.PinAtSelection(args.Image, args.InitialPinAnnotations, args.SourceWindowTitle);
+                    HistoryPinBinding pinBinding = new();
+                    PinWindow? pinned = _pinWindowManager?.PinAtSelection(
+                        args.Image,
+                        args.InitialPinAnnotations,
+                        args.SourceWindowTitle,
+                        args.SourceProcessName,
+                        pinBinding);
+                    RecordHistoryCapture(
+                        args.Image,
+                        HistoryDeliveryKind.Pin | mcpFlag,
+                        args.SourceWindowTitle,
+                        args.SourceProcessName,
+                        localAnnotations: args.InitialPinAnnotations,
+                        redactionCount: args.RedactionCount,
+                        pinBinding: pinned is not null ? pinBinding : null);
                     break;
 
                 case SelectionOutcomeKind.EnqueueToStaging:
                     _lastQueueSourceWindowTitle = args.SourceWindowTitle;
-                    EnqueueCapturedImage(args.Image, args.SourceWindowTitle, args.RedactionCount);
+                    if (EnqueueCapturedImage(args.Image, args.SourceWindowTitle, args.RedactionCount))
+                    {
+                        RecordHistoryCapture(
+                            args.Image,
+                            HistoryDeliveryKind.Queue | mcpFlag,
+                            args.SourceWindowTitle,
+                            args.SourceProcessName,
+                            redactionCount: args.RedactionCount);
+                    }
+
                     break;
 
                 case SelectionOutcomeKind.RunCustomAction:
                     if (args.CustomAction is not null)
                     {
                         OnOverlayCustomActionRequested(args.CustomAction, args.Image, args.SourceWindowTitle);
+                        RecordHistoryCapture(
+                            args.Image,
+                            HistoryDeliveryKind.CustomAction | mcpFlag,
+                            args.SourceWindowTitle,
+                            args.SourceProcessName,
+                            redactionCount: args.RedactionCount);
                     }
 
                     break;
@@ -692,7 +769,9 @@ public partial class App : Application, IDisposable
 
         try
         {
-            _ = _scrollingCaptureCoordinator.StartSession(selectionRect);
+            (string fallbackTitle, string fallbackProcess) =
+                _overlayCoordinator?.ConsumePendingScrollingSourceContext() ?? (string.Empty, string.Empty);
+            _ = _scrollingCaptureCoordinator.StartSession(selectionRect, fallbackTitle, fallbackProcess);
         }
         catch (Exception ex)
         {
@@ -728,19 +807,57 @@ public partial class App : Application, IDisposable
             switch (args.ExportKind)
             {
                 case ScrollingCaptureExportKind.CopyToClipboard:
-                    _ = CopyImageToClipboard(image);
+                    if (CopyImageToClipboard(image, out byte[]? copiedPngBytes))
+                    {
+                        RecordHistoryCapture(
+                            image,
+                            HistoryDeliveryKind.Scrolling | HistoryDeliveryKind.Clipboard,
+                            args.SourceWindowTitle,
+                            args.SourceProcessName,
+                            preEncodedPngBytes: copiedPngBytes);
+                    }
+
                     break;
 
                 case ScrollingCaptureExportKind.SaveAsPng:
-                    SaveImageAsPng(image, owner: null);
+                    if (SaveImageAsPng(image, owner: null, out byte[]? savedPngBytes))
+                    {
+                        RecordHistoryCapture(
+                            image,
+                            HistoryDeliveryKind.Scrolling | HistoryDeliveryKind.FileSave,
+                            args.SourceWindowTitle,
+                            args.SourceProcessName,
+                            preEncodedPngBytes: savedPngBytes);
+                    }
+
                     break;
 
                 case ScrollingCaptureExportKind.PinToScreen:
-                    _ = _pinWindowManager?.PinFitted(image, args.SelectionRect);
+                    HistoryPinBinding pinBinding = new();
+                    PinWindow? pinned = _pinWindowManager?.PinFitted(
+                        image,
+                        args.SelectionRect,
+                        sourceWindowTitle: args.SourceWindowTitle,
+                        sourceProcessName: args.SourceProcessName,
+                        historyBinding: pinBinding);
+                    RecordHistoryCapture(
+                        image,
+                        HistoryDeliveryKind.Scrolling | HistoryDeliveryKind.Pin,
+                        args.SourceWindowTitle,
+                        args.SourceProcessName,
+                        pinBinding: pinned is not null ? pinBinding : null);
                     break;
 
                 case ScrollingCaptureExportKind.EnqueueToStaging:
-                    EnqueueCapturedImage(image);
+                    if (EnqueueCapturedImage(image, args.SourceWindowTitle))
+                    {
+                        RecordHistoryCapture(
+                            image,
+                            HistoryDeliveryKind.Scrolling | HistoryDeliveryKind.Queue,
+                            args.SourceWindowTitle,
+                            args.SourceProcessName);
+                    }
+
                     break;
             }
         }
@@ -757,23 +874,24 @@ public partial class App : Application, IDisposable
         _trayIcon?.ShowBalloonTip("长截图采集异常", ex.Message, TrayBalloonIcon.Warning);
     }
 
-    private void EnqueueCapturedImage(CapturedImage image, string? sourceWindowTitle = null, int redactionCount = 0)
+    private bool EnqueueCapturedImage(CapturedImage image, string? sourceWindowTitle = null, int redactionCount = 0)
     {
         if (_queueDockManager is null)
         {
-            return;
+            return false;
         }
 
         if (_queueDockManager.TryEnqueue(image, out StagingQueueItem? item) && item is not null)
         {
             _mcpBridgeCoordinator?.RecordStagedCaptureMetadata(item.Id, sourceWindowTitle, redactionCount);
-            return;
+            return true;
         }
 
         _trayIcon?.ShowBalloonTip(
             "连拍队列已满",
             $"当前队列已达上限（{_queueDockManager.MaxItems} 张），请先在悬浮队列胶囊中交付或清空后再继续入队。",
             TrayBalloonIcon.Warning);
+        return false;
     }
 
     private void OnQueueDeliveryCompleted(QueueDeliveryResult result)
@@ -804,25 +922,33 @@ public partial class App : Application, IDisposable
 
     private bool CopyImageToClipboard(CapturedImage image)
     {
+        return CopyImageToClipboard(image, out _);
+    }
+
+    private bool CopyImageToClipboard(CapturedImage image, out byte[]? pngBytes)
+    {
+        pngBytes = null;
         if (_clipboardService is null)
         {
             return false;
         }
 
-        byte[] pngBytes = ImageCodec.EncodePng(image);
+        byte[] encodedPng = ImageCodec.EncodePng(image);
         bool copied = _clipboardService.SetImage(
             image.GetPixelBytes(),
             image.Width,
             image.Height,
             image.Stride,
-            pngBytes);
+            encodedPng);
 
         if (!copied)
         {
             _trayIcon?.ShowBalloonTip("复制失败", "剪贴板当前被其他程序占用，请稍后重试。", TrayBalloonIcon.Warning);
+            return false;
         }
 
-        return copied;
+        pngBytes = encodedPng;
+        return true;
     }
 
     private bool CopyTextToClipboard(string text)
@@ -846,6 +972,35 @@ public partial class App : Application, IDisposable
 
     private void SaveImageAsPng(CapturedImage image, Window? owner)
     {
+        if (!SaveImageAsPng(image, owner, out byte[]? savedPngBytes))
+        {
+            return;
+        }
+
+        if (owner is PinWindow pinWindow)
+        {
+            RecordPinSecondaryDeliveryForHistory(
+                pinWindow,
+                image,
+                HistoryDeliveryKind.FileSave,
+                pinWindow.CountCurrentRedactions(),
+                preEncodedPngBytes: savedPngBytes);
+        }
+        else if (owner is BeautifyPreviewWindow beautifyWindow)
+        {
+            RecordBeautifyDeliveryForHistory(
+                beautifyWindow.SourceWindowTitle,
+                beautifyWindow.SourceProcessName,
+                beautifyWindow.SourceHistoryBinding,
+                image,
+                HistoryDeliveryKind.Beautify | HistoryDeliveryKind.FileSave,
+                preEncodedPngBytes: savedPngBytes);
+        }
+    }
+
+    private bool SaveImageAsPng(CapturedImage image, Window? owner, out byte[]? savedPngBytes)
+    {
+        savedPngBytes = null;
         string initialDir = !string.IsNullOrWhiteSpace(_lastSaveDirectory) && Directory.Exists(_lastSaveDirectory)
             ? _lastSaveDirectory
             : Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
@@ -867,11 +1022,12 @@ public partial class App : Application, IDisposable
 
         if (result != true || string.IsNullOrWhiteSpace(dialog.FileName))
         {
-            return;
+            return false;
         }
 
         byte[] pngBytes = ImageCodec.EncodePng(image);
         File.WriteAllBytes(dialog.FileName, pngBytes);
+        savedPngBytes = pngBytes;
 
         string? directory = Path.GetDirectoryName(dialog.FileName);
         if (!string.IsNullOrWhiteSpace(directory))
@@ -884,6 +1040,7 @@ public partial class App : Application, IDisposable
             "截图已保存",
             Path.GetFileName(dialog.FileName),
             TrayBalloonIcon.Info);
+        return true;
     }
 
     private void OnPinOperationFailed(Exception ex)

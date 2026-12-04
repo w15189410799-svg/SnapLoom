@@ -3,8 +3,10 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using ScreenshotApp.App.Windows.History;
 using ScreenshotApp.App.Windows.Pinning;
 using ScreenshotApp.Core.Beautify;
+using ScreenshotApp.Core.History;
 using ScreenshotApp.Core.Imaging;
 
 namespace ScreenshotApp.App.Windows.Beautify;
@@ -24,12 +26,20 @@ public sealed partial class BeautifyPreviewWindow : Window
     private bool _isSyncingControls;
     private bool _isClosed;
 
-    public BeautifyPreviewWindow(CapturedImage sourceImage, PinWindowCallbacks? callbacks = null)
+    public BeautifyPreviewWindow(
+        CapturedImage sourceImage,
+        PinWindowCallbacks? callbacks = null,
+        string? sourceWindowTitle = null,
+        string? sourceProcessName = null,
+        HistoryPinBinding? sourceHistoryBinding = null)
     {
         ArgumentNullException.ThrowIfNull(sourceImage);
 
         _sourceImage = sourceImage;
         _callbacks = callbacks;
+        SourceWindowTitle = sourceWindowTitle ?? string.Empty;
+        SourceProcessName = sourceProcessName ?? string.Empty;
+        SourceHistoryBinding = sourceHistoryBinding;
         _options = (callbacks?.GetBeautifyPreferences?.Invoke() ?? BeautifyOptions.Default).Normalize();
         _currentFullLayout = BeautifyLayoutMath.ComputeLayout(_sourceImage.Width, _sourceImage.Height, _options);
 
@@ -51,6 +61,12 @@ public sealed partial class BeautifyPreviewWindow : Window
     public BeautifyOptions CurrentOptions => _options;
 
     public BeautifyLayoutResult CurrentFullLayout => _currentFullLayout;
+
+    internal string SourceWindowTitle { get; }
+
+    internal string SourceProcessName { get; }
+
+    internal HistoryPinBinding? SourceHistoryBinding { get; }
 
     internal bool IsClosed => _isClosed;
 
@@ -123,6 +139,12 @@ public sealed partial class BeautifyPreviewWindow : Window
         if (copied)
         {
             ShowStatusBadge("已复制美化图");
+            ExecuteCallbackSafely(() => _callbacks.BeautifyDelivered?.Invoke(
+                SourceWindowTitle,
+                SourceProcessName,
+                SourceHistoryBinding,
+                fullImage,
+                HistoryDeliveryKind.Beautify | HistoryDeliveryKind.Clipboard));
         }
 
         return copied;
@@ -143,6 +165,16 @@ public sealed partial class BeautifyPreviewWindow : Window
         }
 
         ShowStatusBadge(enqueued ? "已加入队列" : "队列已满");
+        if (enqueued)
+        {
+            ExecuteCallbackSafely(() => _callbacks.BeautifyDelivered?.Invoke(
+                SourceWindowTitle,
+                SourceProcessName,
+                SourceHistoryBinding,
+                fullImage,
+                HistoryDeliveryKind.Beautify | HistoryDeliveryKind.Queue));
+        }
+
         return enqueued;
     }
 

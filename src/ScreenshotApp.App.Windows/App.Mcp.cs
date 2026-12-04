@@ -105,8 +105,9 @@ public partial class App
         NotifySettingsWindowStateChanged();
     }
 
-    private bool TryConsumeMcpRequestedCapture(SelectionCompletedInfo args)
+    private bool TryConsumeMcpRequestedCapture(SelectionCompletedInfo args, out bool consumedByMcp)
     {
+        consumedByMcp = false;
         TaskCompletionSource<McpInteractiveCaptureOutcome>? pending = TakePendingMcpCaptureTcs();
         if (pending is null)
         {
@@ -120,7 +121,8 @@ public partial class App
             SourceWindowTitle: args.SourceWindowTitle,
             RedactionCount: args.RedactionCount));
 
-        return args.Outcome is SelectionOutcomeKind.CopyToClipboard or SelectionOutcomeKind.EnqueueToStaging;
+        consumedByMcp = args.Outcome is SelectionOutcomeKind.CopyToClipboard or SelectionOutcomeKind.EnqueueToStaging;
+        return true;
     }
 
     internal static CapturedImage ResolveMcpDeliveryImage(SelectionCompletedInfo args)

@@ -47,6 +47,8 @@ internal static unsafe partial class NativeMethods
     public const int TokenElevationInfoClass = 20;
     public const string SeImpersonatePrivilegeName = "SeImpersonatePrivilege";
     public const int ErrorAccessDenied = 5;
+    public const int ErrorGenFailure = 31;
+    public const int ErrorInsufficientBuffer = 122;
     public const int ErrorServiceDisabled = 1058;
     public const int ErrorServiceNotActive = 1062;
     public const int ErrorCancelled = 1223;
@@ -179,6 +181,14 @@ internal static unsafe partial class NativeMethods
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool CloseHandle(nint hObject);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool QueryFullProcessImageNameW(
+        nint hProcess,
+        uint dwFlags,
+        char* lpExeName,
+        ref uint lpdwSize);
 
     [LibraryImport("advapi32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -374,6 +384,13 @@ internal static unsafe partial class NativeMethods
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool EnumWindows(
+        delegate* unmanaged[Stdcall]<nint, nint, int> lpEnumFunc,
+        nint lParam);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool EnumChildWindows(
+        nint hWndParent,
         delegate* unmanaged[Stdcall]<nint, nint, int> lpEnumFunc,
         nint lParam);
 

@@ -1,5 +1,5 @@
 using ScreenshotApp.Core.Configuration;
-using ScreenshotApp.Core.Pipeline;
+using ScreenshotApp.Core.History;
 using ScreenshotApp.Core.Selection;
 using ScreenshotApp.Platform.Windows.Windows;
 
@@ -11,6 +11,9 @@ namespace ScreenshotApp.App.Windows.Overlay;
 public sealed partial class OverlayCoordinator
 {
     private string _capturedSourceWindowTitle = string.Empty;
+    private string _capturedSourceProcessName = string.Empty;
+    private string _pendingScrollingSourceWindowTitle = string.Empty;
+    private string _pendingScrollingSourceProcessName = string.Empty;
 
     /// <summary>
     /// 当前已启用且支持 Single/Both 作用域的自定义动作提供者；为空或返回空集合时工具条入口完全隐藏。
@@ -19,7 +22,21 @@ public sealed partial class OverlayCoordinator
 
     internal Func<nint, string?>? WindowTitleResolverForTesting { get; set; }
 
+    internal Func<nint, string?>? WindowProcessNameResolverForTesting { get; set; }
+
     internal string CapturedSourceWindowTitle => _capturedSourceWindowTitle;
+
+    internal string CapturedSourceProcessName => _capturedSourceProcessName;
+
+    internal (string WindowTitle, string ProcessName) ConsumePendingScrollingSourceContext()
+    {
+        (string WindowTitle, string ProcessName) snapshot = (
+            _pendingScrollingSourceWindowTitle,
+            _pendingScrollingSourceProcessName);
+        _pendingScrollingSourceWindowTitle = string.Empty;
+        _pendingScrollingSourceProcessName = string.Empty;
+        return snapshot;
+    }
 
     internal IReadOnlyList<CustomActionConfig> GetAvailableSingleCustomActions()
     {
@@ -78,6 +95,11 @@ public sealed partial class OverlayCoordinator
                 : string.Empty;
         }
 
-        _capturedSourceWindowTitle = CustomActionPlaceholders.SanitizeWindowTitle(rawTitle);
+        string? rawProcessName = WindowProcessNameResolverForTesting is not null
+            ? WindowProcessNameResolverForTesting(foregroundHwnd)
+            : Win32WindowHelper.TryGetWindowProcessName(foregroundHwnd);
+
+        _capturedSourceWindowTitle = HistoryPrivacyFilter.SanitizeWindowTitle(rawTitle);
+        _capturedSourceProcessName = HistoryPreferences.NormalizeProcessFileName(rawProcessName);
     }
 }

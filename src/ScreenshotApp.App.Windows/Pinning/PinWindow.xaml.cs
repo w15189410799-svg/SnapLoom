@@ -6,10 +6,12 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using ScreenshotApp.App.Windows.History;
 using ScreenshotApp.Core.Annotations;
 using ScreenshotApp.Core.Beautify;
 using ScreenshotApp.Core.Configuration;
 using ScreenshotApp.Core.Geometry;
+using ScreenshotApp.Core.History;
 using ScreenshotApp.Core.Imaging;
 using ScreenshotApp.Core.Pinning;
 using ScreenshotApp.Platform.Abstractions.Models;
@@ -69,6 +71,12 @@ public sealed class PinWindowCallbacks
 
     public Action<PinWindow, CustomActionConfig, CapturedImage>? RequestRunCustomAction { get; init; }
 
+    public Action<PinWindow, CapturedImage, HistoryDeliveryKind, int>? PinDelivered { get; init; }
+
+    public Action<PinWindow, string>? ActiveTextExtracted { get; init; }
+
+    public Action<string, string, HistoryPinBinding?, CapturedImage, HistoryDeliveryKind>? BeautifyDelivered { get; init; }
+
     public Action<PinWindow>? PinActivated { get; init; }
 
     public Action? CloseAll { get; init; }
@@ -117,7 +125,9 @@ public sealed partial class PinWindow : Window
         double initialDpiScaleY = 1.0,
         PinWindowCallbacks? callbacks = null,
         IReadOnlyList<AnnotationItem>? initialAnnotations = null,
-        string? sourceWindowTitle = null)
+        string? sourceWindowTitle = null,
+        string? sourceProcessName = null,
+        HistoryPinBinding? historyBinding = null)
     {
         ArgumentNullException.ThrowIfNull(image);
 
@@ -126,6 +136,8 @@ public sealed partial class PinWindow : Window
         _renderedImage = BuildRenderedImage(_baseImage, _committedAnnotations);
         _callbacks = callbacks;
         SourceWindowTitle = sourceWindowTitle ?? string.Empty;
+        SourceProcessName = sourceProcessName ?? string.Empty;
+        HistoryBinding = historyBinding;
         _currentPhysicalBounds = initialPlacement.WindowPhysicalBounds;
         _currentScale = initialPlacement.Scale;
         _minScale = Math.Clamp(Math.Min(PinWindowMath.MinScale, initialPlacement.Scale), PinWindowMath.AbsoluteMinScale, PinWindowMath.MinScale);
@@ -174,6 +186,32 @@ public sealed partial class PinWindow : Window
     public int SourceHeight => _baseImage.Height;
 
     public string SourceWindowTitle { get; }
+
+    public string SourceProcessName { get; }
+
+    internal HistoryPinBinding? HistoryBinding { get; private set; }
+
+    internal string? HistoryEntryId => HistoryBinding?.EntryId;
+
+    internal void AttachHistoryBinding(HistoryPinBinding? binding)
+    {
+        HistoryBinding = binding;
+    }
+
+    internal int CountCurrentRedactions()
+    {
+        IReadOnlyList<AnnotationItem> annotations = CommittedAnnotations;
+        int count = 0;
+        for (int i = 0; i < annotations.Count; i++)
+        {
+            if (annotations[i].Tool == AnnotationTool.Mosaic)
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
 
     internal bool IsHoverCloseButtonVisible => HoverCloseButton.Visibility == Visibility.Visible;
 
@@ -314,6 +352,8 @@ public sealed partial class PinWindow : Window
         if (copied)
         {
             ShowStatusBadge("已复制");
+            ExecuteCallbackSafely(() =>
+                _callbacks.PinDelivered?.Invoke(this, output, HistoryDeliveryKind.Clipboard, CountCurrentRedactions()));
         }
 
         return copied;

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using ScreenshotApp.App.Windows.Pinning;
 using ScreenshotApp.App.Windows.Pipeline;
 using ScreenshotApp.Core.Configuration;
+using ScreenshotApp.Core.History;
 using ScreenshotApp.Core.Imaging;
 using ScreenshotApp.Core.Queue;
 using ScreenshotApp.Platform.Windows.Processes;
@@ -132,6 +133,12 @@ public partial class App
         {
             return;
         }
+
+        RecordPinSecondaryDeliveryForHistory(
+            pinWindow,
+            bakedImage,
+            HistoryDeliveryKind.CustomAction,
+            pinWindow.CountCurrentRedactions());
 
         ObservePipelineTask(_customActionCoordinator.ExecuteOnSingleImageAsync(
             action,

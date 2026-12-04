@@ -26,7 +26,12 @@ public sealed partial class PinWindowManager
         }
 
         CapturedImage composite = sourcePin.GetCompositeImageForOutput(commitPendingIfEditing: true);
-        BeautifyPreviewWindow window = new(composite, _windowCallbacks);
+        BeautifyPreviewWindow window = new(
+            composite,
+            _windowCallbacks,
+            sourcePin.SourceWindowTitle,
+            sourcePin.SourceProcessName,
+            sourcePin.HistoryBinding);
         window.Closed += OnBeautifyWindowClosed;
         _activeBeautifyWindows.Add(window);
         window.Show();

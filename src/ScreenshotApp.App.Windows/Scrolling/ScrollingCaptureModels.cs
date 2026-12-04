@@ -28,7 +28,9 @@ public enum ScrollingCaptureExportKind
 public sealed record ScrollingCaptureCompletedInfo(
     PixelRect SelectionRect,
     ScrollingCaptureExportKind ExportKind,
-    ScrollStitchResult StitchResult);
+    ScrollStitchResult StitchResult,
+    string SourceWindowTitle = "",
+    string SourceProcessName = "");
 
 public sealed record ScrollingStatusSnapshot(
     ScrollingCaptureState State,

@@ -2,6 +2,7 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using ScreenshotApp.Core.Configuration;
 using ScreenshotApp.Core.Geometry;
+using ScreenshotApp.Core.History;
 using ScreenshotApp.Core.Imaging;
 using ScreenshotApp.Core.Stitching;
 using ScreenshotApp.Platform.Abstractions.Models;
@@ -61,6 +62,8 @@ public sealed partial class ScrollingCaptureCoordinator : IDisposable
     private TimeSpan _activeAutoScrollPostWheelWait;
     private int _activeAutoScrollWheelDelta;
     private ScrollStitchFrameStatus? _activeSkipNoticeStatus;
+    private string _capturedSourceWindowTitle = string.Empty;
+    private string _capturedSourceProcessName = string.Empty;
     private int _disposed;
 
     public ScrollingCaptureCoordinator(
@@ -175,7 +178,20 @@ public sealed partial class ScrollingCaptureCoordinator : IDisposable
 
     internal string? BaseStatusHintOverrideForTesting { get; set; }
 
-    public bool StartSession(PixelRect selectionRect)
+    internal Func<nint>? ForegroundWindowHandleProviderForTesting { get; set; }
+
+    internal Func<nint, string?>? WindowTitleResolverForTesting { get; set; }
+
+    internal Func<nint, string?>? WindowProcessNameResolverForTesting { get; set; }
+
+    internal string CapturedSourceWindowTitle => _capturedSourceWindowTitle;
+
+    internal string CapturedSourceProcessName => _capturedSourceProcessName;
+
+    public bool StartSession(
+        PixelRect selectionRect,
+        string? fallbackSourceWindowTitle = null,
+        string? fallbackSourceProcessName = null)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
@@ -194,6 +210,8 @@ public sealed partial class ScrollingCaptureCoordinator : IDisposable
         {
             return false;
         }
+
+        CaptureSourceWindowContextOnce(fallbackSourceWindowTitle, fallbackSourceProcessName);
 
         _beforeCaptureNotified = true;
         BeforeScrollingCapture?.Invoke();
@@ -269,6 +287,8 @@ public sealed partial class ScrollingCaptureCoordinator : IDisposable
 
         PixelRect selection = _selectionRect;
         ScrollStitchSession session = _stitchSession;
+        string sourceWindowTitle = _capturedSourceWindowTitle;
+        string sourceProcessName = _capturedSourceProcessName;
 
         try
         {
@@ -284,7 +304,12 @@ public sealed partial class ScrollingCaptureCoordinator : IDisposable
                 CleanupSessionInternal(notifyEnded: false);
             }
 
-            ScrollingCompleted?.Invoke(new ScrollingCaptureCompletedInfo(selection, exportKind, result));
+            ScrollingCompleted?.Invoke(new ScrollingCaptureCompletedInfo(
+                selection,
+                exportKind,
+                result,
+                sourceWindowTitle,
+                sourceProcessName));
             return true;
         }
         finally
@@ -384,6 +409,8 @@ public sealed partial class ScrollingCaptureCoordinator : IDisposable
         _lastPreviewAcceptedFrames = -1;
         _lastPreviewTotalHeight = -1;
         _lastPreviewThumbnail = null;
+        _capturedSourceWindowTitle = string.Empty;
+        _capturedSourceProcessName = string.Empty;
 
         CloseWindowSafe(ref _controlPanelWindow);
         CloseWindowSafe(ref _frameWindow);
@@ -392,5 +419,38 @@ public sealed partial class ScrollingCaptureCoordinator : IDisposable
         {
             NotifySessionEndedIfNeeded();
         }
+    }
+
+    private void CaptureSourceWindowContextOnce(string? fallbackTitle, string? fallbackProcessName)
+    {
+        nint foregroundHwnd = ForegroundWindowHandleProviderForTesting is not null
+            ? ForegroundWindowHandleProviderForTesting()
+            : Win32WindowHelper.GetForegroundWindowHandle();
+
+        string? rawTitle;
+        if (WindowTitleResolverForTesting is not null)
+        {
+            rawTitle = WindowTitleResolverForTesting(foregroundHwnd);
+        }
+        else
+        {
+            rawTitle = Win32WindowHelper.TryGetWindowTitle(foregroundHwnd, out string title)
+                ? title
+                : string.Empty;
+        }
+
+        string? rawProcessName = WindowProcessNameResolverForTesting is not null
+            ? WindowProcessNameResolverForTesting(foregroundHwnd)
+            : Win32WindowHelper.TryGetWindowProcessName(foregroundHwnd);
+
+        string sanitizedTitle = HistoryPrivacyFilter.SanitizeWindowTitle(rawTitle);
+        string normalizedProcess = HistoryPreferences.NormalizeProcessFileName(rawProcessName);
+
+        _capturedSourceWindowTitle = !string.IsNullOrEmpty(sanitizedTitle)
+            ? sanitizedTitle
+            : HistoryPrivacyFilter.SanitizeWindowTitle(fallbackTitle);
+        _capturedSourceProcessName = !string.IsNullOrEmpty(normalizedProcess)
+            ? normalizedProcess
+            : HistoryPreferences.NormalizeProcessFileName(fallbackProcessName);
     }
 }
