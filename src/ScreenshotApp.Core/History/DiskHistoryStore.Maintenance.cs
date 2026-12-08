@@ -143,21 +143,15 @@ public sealed partial class DiskHistoryStore
         }
 
         bool deletedPrimary = TryDeleteFileQuietly(_indexFilePath);
-        _ = TryDeleteFileQuietly(_indexBackupPath);
+        bool deletedBackup = TryDeleteFileQuietly(_indexBackupPath);
         DeleteMatchingFilesQuietly(_historyDirectory, "*.tmp");
         DeleteMatchingFilesQuietly(_historyDirectory, "*.corrupt.*.bak");
         DeleteMatchingFilesQuietly(_imagesDirectory, "*");
         DeleteMatchingFilesQuietly(_thumbsDirectory, "*");
 
-        if (!deletedPrimary && File.Exists(_indexFilePath))
+        if (File.Exists(_indexFilePath) || File.Exists(_indexBackupPath) || !deletedPrimary || !deletedBackup)
         {
-            try
-            {
-                PersistIndexLocked();
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-            }
+            TryWriteEmptyIndexOverwriteLocked();
         }
     }
 

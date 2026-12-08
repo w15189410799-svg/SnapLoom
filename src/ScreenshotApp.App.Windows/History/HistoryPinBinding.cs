@@ -5,14 +5,15 @@ namespace ScreenshotApp.App.Windows.History;
 /// - 初始 PinToScreen 后台烘焙落盘后写入 EntryId 与最近落盘图像 SHA-256；
 /// - 同一单消费者 FIFO 管道内的后续二次导出（复制/另存/入队/CLI）与主动取字回写按序读取该句柄，
 ///   消除贴图刚创建即二次脱敏导出时的时序竞争；
-/// - 若原贴图来源命中敏感窗口黑名单，则标记 WasSkippedByPrivacy，阻止后续二次导出绕过隐私拦截。
+/// - 若原贴图创建时处于敏感窗口、暂停 15 分钟、禁用历史或 bypassHistory 复现态，则永久标记 IsExcludedFromHistory，
+///   阻止后续二次导出、美化出片或主动取字绕过排除保护写入历史。
 /// </summary>
 public sealed class HistoryPinBinding
 {
     private readonly object _syncRoot = new();
     private string? _entryId;
     private string? _lastPersistedSha256Hex;
-    private bool _wasSkippedByPrivacy;
+    private bool _isExcludedFromHistory;
 
     public string? EntryId
     {
@@ -25,13 +26,13 @@ public sealed class HistoryPinBinding
         }
     }
 
-    public bool WasSkippedByPrivacy
+    public bool IsExcludedFromHistory
     {
         get
         {
             lock (_syncRoot)
             {
-                return _wasSkippedByPrivacy;
+                return _isExcludedFromHistory;
             }
         }
     }
@@ -43,9 +44,13 @@ public sealed class HistoryPinBinding
 
         lock (_syncRoot)
         {
+            if (_isExcludedFromHistory)
+            {
+                return;
+            }
+
             _entryId = entryId;
             _lastPersistedSha256Hex = sha256Hex;
-            _wasSkippedByPrivacy = false;
         }
     }
 
@@ -55,15 +60,20 @@ public sealed class HistoryPinBinding
 
         lock (_syncRoot)
         {
+            if (_isExcludedFromHistory)
+            {
+                return;
+            }
+
             _lastPersistedSha256Hex = sha256Hex;
         }
     }
 
-    public void MarkSkippedByPrivacy()
+    public void MarkExcludedFromHistory()
     {
         lock (_syncRoot)
         {
-            _wasSkippedByPrivacy = true;
+            _isExcludedFromHistory = true;
             _entryId = null;
             _lastPersistedSha256Hex = null;
         }
@@ -73,7 +83,7 @@ public sealed class HistoryPinBinding
     {
         lock (_syncRoot)
         {
-            if (!_wasSkippedByPrivacy &&
+            if (!_isExcludedFromHistory &&
                 !string.IsNullOrEmpty(_entryId) &&
                 !string.IsNullOrEmpty(_lastPersistedSha256Hex))
             {

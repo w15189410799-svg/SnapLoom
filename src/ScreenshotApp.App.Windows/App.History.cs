@@ -78,6 +78,7 @@ public partial class App
     {
         if (bypassHistory || _historyCoordinator is null)
         {
+            pinBinding?.MarkExcludedFromHistory();
             return;
         }
 
@@ -165,7 +166,7 @@ public partial class App
         byte[]? preEncodedPngBytes = null,
         bool bypassHistory = false)
     {
-        if (bypassHistory || _historyCoordinator is null || sourcePinBinding is { WasSkippedByPrivacy: true })
+        if (bypassHistory || _historyCoordinator is null || sourcePinBinding is { IsExcludedFromHistory: true })
         {
             return;
         }

@@ -10,7 +10,11 @@ public sealed partial class DiskHistoryStore
     {
         lock (_syncRoot)
         {
-            EnsureLoadedLocked();
+            if (!EnsureLoadedLocked())
+            {
+                return [];
+            }
+
             return _entries.Count == 0 ? [] : [.. _entries];
         }
     }
@@ -24,7 +28,11 @@ public sealed partial class DiskHistoryStore
 
         lock (_syncRoot)
         {
-            EnsureLoadedLocked();
+            if (!EnsureLoadedLocked())
+            {
+                return null;
+            }
+
             int index = FindEntryIndexLocked(entryId);
             return index >= 0 ? _entries[index] : null;
         }
@@ -34,7 +42,11 @@ public sealed partial class DiskHistoryStore
     {
         lock (_syncRoot)
         {
-            EnsureLoadedLocked();
+            if (!EnsureLoadedLocked())
+            {
+                return new HistoryStats(0, 0, 0L);
+            }
+
             int pinnedCount = 0;
             long totalBytes = 0;
 
@@ -60,8 +72,7 @@ public sealed partial class DiskHistoryStore
 
         lock (_syncRoot)
         {
-            EnsureLoadedLocked();
-            if (_entries.Count == 0)
+            if (!EnsureLoadedLocked() || _entries.Count == 0)
             {
                 return [];
             }
@@ -94,7 +105,11 @@ public sealed partial class DiskHistoryStore
     {
         lock (_syncRoot)
         {
-            EnsureLoadedLocked();
+            if (!EnsureLoadedLocked())
+            {
+                return;
+            }
+
             CleanupOrphanFilesLocked();
         }
     }

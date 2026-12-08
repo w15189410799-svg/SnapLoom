@@ -180,6 +180,8 @@ public sealed partial class ScrollingCaptureCoordinator : IDisposable
 
     internal Func<nint>? ForegroundWindowHandleProviderForTesting { get; set; }
 
+    internal Func<nint, bool>? IsCurrentProcessWindowForTesting { get; set; }
+
     internal Func<nint, string?>? WindowTitleResolverForTesting { get; set; }
 
     internal Func<nint, string?>? WindowProcessNameResolverForTesting { get; set; }
@@ -427,6 +429,18 @@ public sealed partial class ScrollingCaptureCoordinator : IDisposable
             ? ForegroundWindowHandleProviderForTesting()
             : Win32WindowHelper.GetForegroundWindowHandle();
 
+        bool isSelfProcessWindow = IsCurrentProcessWindowForTesting is not null
+            ? IsCurrentProcessWindowForTesting(foregroundHwnd)
+            : (ForegroundWindowHandleProviderForTesting is null &&
+               Win32WindowHelper.IsWindowOwnedByCurrentProcess(foregroundHwnd));
+
+        if (foregroundHwnd == nint.Zero || isSelfProcessWindow)
+        {
+            _capturedSourceWindowTitle = HistoryPrivacyFilter.SanitizeWindowTitle(fallbackTitle);
+            _capturedSourceProcessName = HistoryPreferences.NormalizeProcessFileName(fallbackProcessName);
+            return;
+        }
+
         string? rawTitle;
         if (WindowTitleResolverForTesting is not null)
         {
@@ -446,11 +460,15 @@ public sealed partial class ScrollingCaptureCoordinator : IDisposable
         string sanitizedTitle = HistoryPrivacyFilter.SanitizeWindowTitle(rawTitle);
         string normalizedProcess = HistoryPreferences.NormalizeProcessFileName(rawProcessName);
 
-        _capturedSourceWindowTitle = !string.IsNullOrEmpty(sanitizedTitle)
-            ? sanitizedTitle
-            : HistoryPrivacyFilter.SanitizeWindowTitle(fallbackTitle);
-        _capturedSourceProcessName = !string.IsNullOrEmpty(normalizedProcess)
-            ? normalizedProcess
-            : HistoryPreferences.NormalizeProcessFileName(fallbackProcessName);
+        // 将 (标题, 进程名) 视为同一窗口的原子二元组，严禁跨窗口拆拼导致高权限窗口隐私拦截被击穿。
+        if (string.IsNullOrEmpty(sanitizedTitle) && string.IsNullOrEmpty(normalizedProcess))
+        {
+            _capturedSourceWindowTitle = HistoryPrivacyFilter.SanitizeWindowTitle(fallbackTitle);
+            _capturedSourceProcessName = HistoryPreferences.NormalizeProcessFileName(fallbackProcessName);
+            return;
+        }
+
+        _capturedSourceWindowTitle = sanitizedTitle;
+        _capturedSourceProcessName = normalizedProcess;
     }
 }

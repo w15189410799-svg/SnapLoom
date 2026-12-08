@@ -94,66 +94,104 @@ public sealed partial class DiskHistoryStore
         return true;
     }
 
-    private void LoadEntriesFromDiskLocked()
+    private enum IndexReadStatus
     {
-        _entries.Clear();
-        _isLoaded = true;
-
-        if (!Directory.Exists(_historyDirectory))
-        {
-            return;
-        }
-
-        bool loadedFromPrimary = false;
-        if (File.Exists(_indexFilePath))
-        {
-            if (TryReadIndexFile(_indexFilePath, out List<HistoryEntry>? primaryEntries))
-            {
-                AddSanitizedEntriesLocked(primaryEntries!);
-                loadedFromPrimary = true;
-            }
-            else
-            {
-                TryQuarantineCorruptIndexLocked();
-            }
-        }
-
-        if (!loadedFromPrimary && File.Exists(_indexBackupPath))
-        {
-            if (TryReadIndexFile(_indexBackupPath, out List<HistoryEntry>? backupEntries))
-            {
-                AddSanitizedEntriesLocked(backupEntries!);
-                RecoveredFromBackup = true;
-            }
-        }
-
-        SortEntriesNewestFirstLocked();
-        CleanupOrphanFilesLocked();
+        Loaded,
+        Missing,
+        Corrupt,
+        IoUnavailable
     }
 
-    private static bool TryReadIndexFile(string path, out List<HistoryEntry>? entries)
+    private bool LoadEntriesFromDiskLocked()
+    {
+        if (!Directory.Exists(_historyDirectory))
+        {
+            _entries.Clear();
+            _isLoaded = true;
+            return true;
+        }
+
+        IndexReadStatus primaryStatus = ReadIndexFile(_indexFilePath, out List<HistoryEntry>? primaryEntries);
+        if (primaryStatus == IndexReadStatus.Loaded)
+        {
+            _entries.Clear();
+            AddSanitizedEntriesLocked(primaryEntries!);
+            SortEntriesNewestFirstLocked();
+            _isLoaded = true;
+            CleanupOrphanFilesLocked();
+            return true;
+        }
+
+        if (primaryStatus == IndexReadStatus.IoUnavailable)
+        {
+            // 瞬态 IO 占锁绝不可误判为损坏：禁止隔离主索引、禁止孤儿清扫、禁止永久锁死空加载态。
+            return false;
+        }
+
+        if (primaryStatus == IndexReadStatus.Corrupt)
+        {
+            TryQuarantineCorruptIndexLocked();
+        }
+
+        IndexReadStatus backupStatus = ReadIndexFile(_indexBackupPath, out List<HistoryEntry>? backupEntries);
+        if (backupStatus == IndexReadStatus.Loaded)
+        {
+            _entries.Clear();
+            AddSanitizedEntriesLocked(backupEntries!);
+            SortEntriesNewestFirstLocked();
+            RecoveredFromBackup = true;
+            _isLoaded = true;
+            CleanupOrphanFilesLocked();
+            return true;
+        }
+
+        if (backupStatus == IndexReadStatus.IoUnavailable)
+        {
+            return false;
+        }
+
+        _entries.Clear();
+        _isLoaded = true;
+        CleanupOrphanFilesLocked();
+        return true;
+    }
+
+    private static IndexReadStatus ReadIndexFile(string path, out List<HistoryEntry>? entries)
     {
         entries = null;
+        if (!File.Exists(path))
+        {
+            return IndexReadStatus.Missing;
+        }
+
         try
         {
             string json = File.ReadAllText(path, Encoding.UTF8);
             if (string.IsNullOrWhiteSpace(json))
             {
-                return false;
+                return IndexReadStatus.Corrupt;
             }
 
             HistoryIndexDocument? doc = JsonSerializer.Deserialize<HistoryIndexDocument>(json, CompactJsonOptions);
             if (doc is null || doc.SchemaVersion != IndexSchemaVersion || doc.Entries is null)
             {
-                return false;
+                return IndexReadStatus.Corrupt;
             }
 
             entries = doc.Entries;
-            return true;
+            return IndexReadStatus.Loaded;
         }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
+        catch (JsonException)
         {
-            return false;
+            return IndexReadStatus.Corrupt;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return IndexReadStatus.Missing;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return IndexReadStatus.IoUnavailable;
         }
     }
 
@@ -273,41 +311,56 @@ public sealed partial class DiskHistoryStore
         }
     }
 
-    private static string WriteOrRotateMediaFileAtomically(
-        string directory,
-        string preferredFileName,
-        string id,
-        string extension,
-        byte[] bytes,
-        List<string> staleFilesToClean)
+    private void TryWriteEmptyIndexOverwriteLocked()
     {
-        Directory.CreateDirectory(directory);
-        string preferredPath = Path.Combine(directory, preferredFileName);
-        string tempPath = Path.Combine(directory, $"{preferredFileName}.{Guid.NewGuid():N}.tmp");
-
+        string tempPath = Path.Combine(_historyDirectory, $"{IndexFileName}.{Guid.NewGuid():N}.tmp");
         try
         {
-            WriteBytesWithFlush(tempPath, bytes);
-            try
+            Directory.CreateDirectory(_historyDirectory);
+            HistoryIndexDocument emptyDoc = new()
             {
-                File.Move(tempPath, preferredPath, overwrite: true);
-                return preferredFileName;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // 旧媒体文件正被外部占锁时自动换用版本化安全文件名，保障二次脱敏覆写必达。
-                string rotatedName = $"{id}_{Guid.NewGuid():N}"[..Math.Min(id.Length + 9, 48)] + extension;
-                string rotatedPath = Path.Combine(directory, rotatedName);
-                File.Move(tempPath, rotatedPath, overwrite: true);
-                staleFilesToClean.Add(preferredPath);
-                return rotatedName;
-            }
+                SchemaVersion = IndexSchemaVersion,
+                Entries = []
+            };
+
+            byte[] payload = JsonSerializer.SerializeToUtf8Bytes(emptyDoc, CompactJsonOptions);
+            WriteBytesWithFlush(tempPath, payload);
+            // 直接覆盖主索引而不触碰可能被占锁的 index.json.bak，彻底阻断重启从 .bak 复活已焚毁元数据。
+            File.Move(tempPath, _indexFilePath, overwrite: true);
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             TryDeleteFileQuietly(tempPath);
-            throw;
         }
+    }
+
+    private static string CreateRotatedMediaFileName(string id, string extension)
+    {
+        string token = Guid.NewGuid().ToString("N")[..8];
+        const int maxPrefixLength = 39;
+        string safePrefix = SanitizeIdPrefix(id, maxPrefixLength);
+        return $"{safePrefix}_{token}{extension}";
+    }
+
+    private static string SanitizeIdPrefix(string? id, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            return "entry";
+        }
+
+        Span<char> buffer = stackalloc char[Math.Min(id.Length, maxLength)];
+        int count = 0;
+        for (int i = 0; i < id.Length && count < buffer.Length; i++)
+        {
+            char c = id[i];
+            if (char.IsAsciiLetterOrDigit(c) || c == '_' || c == '-')
+            {
+                buffer[count++] = c;
+            }
+        }
+
+        return count > 0 ? new string(buffer[..count]) : "entry";
     }
 
     private static void WriteBytesWithFlush(string path, byte[] bytes)

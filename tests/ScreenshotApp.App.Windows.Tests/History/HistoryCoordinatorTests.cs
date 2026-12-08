@@ -227,7 +227,7 @@ public sealed class HistoryCoordinatorTests
             HistoryPinBinding sensitivePin = new();
             Assert.False(coordinator.TryEnqueueCapture(new HistoryCaptureInput(
                 img, HistoryDeliveryKind.Pin, "Vault", "1Password.exe", PinBinding: sensitivePin)));
-            Assert.True(sensitivePin.WasSkippedByPrivacy);
+            Assert.True(sensitivePin.IsExcludedFromHistory);
             Assert.False(coordinator.TryEnqueuePinSecondaryDelivery(new HistoryPinDeliveryInput(
                 img, HistoryDeliveryKind.Clipboard, sensitivePin, "Vault", "1Password.exe")));
 

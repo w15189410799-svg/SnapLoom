@@ -25,6 +25,7 @@ public sealed partial class HistoryCoordinator : IDisposable
     private readonly Action<Exception>? _errorHandler;
     private readonly Action? _stateChanged;
     private readonly object _pipelineLock = new();
+    private readonly object _clearStoreGate = new();
 
     private Channel<HistoryWriteCommand>? _channel;
     private Task? _consumerTask;
@@ -68,6 +69,8 @@ public sealed partial class HistoryCoordinator : IDisposable
             }
         }
     }
+
+    internal Action? BeforeStoreWriteHookForTesting { get; set; }
 
     public TimeSpan GetRemainingPauseDuration()
     {
@@ -116,12 +119,14 @@ public sealed partial class HistoryCoordinator : IDisposable
 
         if (bypassHistory || input.BypassHistory || Volatile.Read(ref _stopRequested) != 0)
         {
+            input.PinBinding?.MarkExcludedFromHistory();
             return false;
         }
 
         HistoryPreferences prefs = GetNormalizedPreferences();
         if (!prefs.Enabled)
         {
+            input.PinBinding?.MarkExcludedFromHistory();
             return false;
         }
 
@@ -131,12 +136,13 @@ public sealed partial class HistoryCoordinator : IDisposable
             prefs);
         if (decision.ShouldSkip)
         {
-            input.PinBinding?.MarkSkippedByPrivacy();
+            input.PinBinding?.MarkExcludedFromHistory();
             return false;
         }
 
         if (IsPaused)
         {
+            input.PinBinding?.MarkExcludedFromHistory();
             return false;
         }
 
@@ -176,7 +182,7 @@ public sealed partial class HistoryCoordinator : IDisposable
             return false;
         }
 
-        if (input.PinBinding is { WasSkippedByPrivacy: true })
+        if (input.PinBinding is { IsExcludedFromHistory: true })
         {
             return false;
         }
@@ -222,7 +228,7 @@ public sealed partial class HistoryCoordinator : IDisposable
     {
         if (bypassHistory ||
             pinBinding is null ||
-            pinBinding.WasSkippedByPrivacy ||
+            pinBinding.IsExcludedFromHistory ||
             string.IsNullOrWhiteSpace(extractedText) ||
             Volatile.Read(ref _stopRequested) != 0)
         {
@@ -246,8 +252,12 @@ public sealed partial class HistoryCoordinator : IDisposable
 
     public void ClearHistory()
     {
-        _ = Interlocked.Increment(ref _clearGeneration);
-        _store.ClearAll();
+        lock (_clearStoreGate)
+        {
+            _ = Interlocked.Increment(ref _clearGeneration);
+            _store.ClearAll();
+        }
+
         _stateChanged?.Invoke();
     }
 

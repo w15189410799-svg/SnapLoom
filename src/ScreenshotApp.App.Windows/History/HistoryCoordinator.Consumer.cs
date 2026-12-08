@@ -86,8 +86,13 @@ public sealed partial class HistoryCoordinator
     private void ProcessRecordCapture(HistoryWriteCommand command)
     {
         HistoryPreferences prefs = GetNormalizedPreferences();
-        if (!prefs.Enabled || command.Image is null)
+        if (!prefs.Enabled || command.Image is null || command.PinBinding is { IsExcludedFromHistory: true })
         {
+            if (!prefs.Enabled)
+            {
+                command.PinBinding?.MarkExcludedFromHistory();
+            }
+
             return;
         }
 
@@ -106,6 +111,8 @@ public sealed partial class HistoryCoordinator
                 : ImageCodec.EncodePng(imageToPersist);
         }
 
+        BeforeStoreWriteHookForTesting?.Invoke();
+
         int redactionCount = Math.Max(command.RedactionCount, CountMosaicAnnotations(command.LocalAnnotations));
         HistoryStoreWriteRequest writeRequest = new(
             PngBytes: pngBytes,
@@ -118,10 +125,24 @@ public sealed partial class HistoryCoordinator
             RedactionCount: redactionCount,
             CapturedAtUtc: command.EnqueuedAtUtc);
 
-        HistoryStoreWriteResult result = _store.RecordCapture(writeRequest, HistoryRetentionLimits.FromPreferences(prefs));
-        if (result.Succeeded && result.Entry is { } entry)
+        HistoryStoreWriteResult? result = null;
+        lock (_clearStoreGate)
         {
-            command.PinBinding?.RecordPersisted(entry.Id, entry.Sha256Hex);
+            if (command.ClearGeneration != Volatile.Read(ref _clearGeneration) ||
+                command.PinBinding is { IsExcludedFromHistory: true })
+            {
+                return;
+            }
+
+            result = _store.RecordCapture(writeRequest, HistoryRetentionLimits.FromPreferences(prefs));
+            if (result.Succeeded && result.Entry is { } entry)
+            {
+                command.PinBinding?.RecordPersisted(entry.Id, entry.Sha256Hex);
+            }
+        }
+
+        if (result is { Succeeded: true, Entry: not null })
+        {
             NotifyFirstCaptureIfNeeded(prefs, result);
         }
     }
@@ -129,7 +150,7 @@ public sealed partial class HistoryCoordinator
     private void ProcessPinSecondaryDelivery(HistoryWriteCommand command)
     {
         HistoryPreferences prefs = GetNormalizedPreferences();
-        if (!prefs.Enabled || command.Image is null || command.PinBinding is { WasSkippedByPrivacy: true })
+        if (!prefs.Enabled || command.Image is null || command.PinBinding is { IsExcludedFromHistory: true })
         {
             return;
         }
@@ -140,84 +161,111 @@ public sealed partial class HistoryCoordinator
         string newSha256 = DiskHistoryStore.ComputeSha256Hex(pngBytes);
         HistoryRetentionLimits limits = HistoryRetentionLimits.FromPreferences(prefs);
 
-        if (command.PinBinding is { } binding && binding.TryGetPersistedState(out string entryId, out string lastSha256))
+        BeforeStoreWriteHookForTesting?.Invoke();
+
+        HistoryStoreWriteResult? fallbackResult = null;
+        lock (_clearStoreGate)
         {
-            if (string.Equals(newSha256, lastSha256, StringComparison.OrdinalIgnoreCase))
+            if (command.ClearGeneration != Volatile.Read(ref _clearGeneration) ||
+                command.PinBinding is { IsExcludedFromHistory: true })
             {
-                if (_store.TouchEntryDelivery(entryId, command.DeliveryKinds, command.EnqueuedAtUtc))
+                return;
+            }
+
+            if (command.PinBinding is { } binding && binding.TryGetPersistedState(out string entryId, out string lastSha256))
+            {
+                if (string.Equals(newSha256, lastSha256, StringComparison.OrdinalIgnoreCase))
                 {
-                    return;
+                    if (_store.TouchEntryDelivery(entryId, command.DeliveryKinds, command.EnqueuedAtUtc))
+                    {
+                        return;
+                    }
+                }
+                else
+                {
+                    HistoryReplaceImageResult replaceResult = _store.ReplaceEntryImage(
+                        entryId,
+                        pngBytes,
+                        command.Image.Width,
+                        command.Image.Height,
+                        additionalDeliveryKinds: command.DeliveryKinds,
+                        isRedacted: command.RedactionCount > 0 ? true : null,
+                        redactionCount: command.RedactionCount,
+                        updatedAtUtc: command.EnqueuedAtUtc,
+                        limits: limits);
+                    if (replaceResult.Succeeded && replaceResult.Entry is { } replaced)
+                    {
+                        binding.UpdatePersistedHash(replaced.Sha256Hex);
+                        return;
+                    }
                 }
             }
-            else
+
+            if (command.WasPausedAtEnqueue)
             {
-                HistoryReplaceImageResult replaceResult = _store.ReplaceEntryImage(
-                    entryId,
-                    pngBytes,
-                    command.Image.Width,
-                    command.Image.Height,
-                    additionalDeliveryKinds: command.DeliveryKinds,
-                    isRedacted: command.RedactionCount > 0 ? true : null,
-                    redactionCount: command.RedactionCount,
-                    updatedAtUtc: command.EnqueuedAtUtc,
-                    limits: limits);
-                if (replaceResult.Succeeded && replaceResult.Entry is { } replaced)
-                {
-                    binding.UpdatePersistedHash(replaced.Sha256Hex);
-                    return;
-                }
+                return;
+            }
+
+            HistoryPrivacyDecision decision = HistoryPrivacyFilter.Evaluate(
+                command.SourceWindowTitle,
+                command.SourceProcessName,
+                prefs);
+            if (decision.ShouldSkip)
+            {
+                return;
+            }
+
+            HistoryStoreWriteRequest fallbackRequest = new(
+                PngBytes: pngBytes,
+                Width: command.Image.Width,
+                Height: command.Image.Height,
+                DeliveryKinds: command.DeliveryKinds,
+                SourceWindowTitle: decision.SanitizedWindowTitle,
+                SourceProcessName: decision.NormalizedProcessName,
+                IsRedacted: command.RedactionCount > 0,
+                RedactionCount: Math.Max(0, command.RedactionCount),
+                CapturedAtUtc: command.EnqueuedAtUtc);
+
+            fallbackResult = _store.RecordCapture(fallbackRequest, limits);
+            if (fallbackResult.Succeeded && fallbackResult.Entry is { } entry)
+            {
+                command.PinBinding?.RecordPersisted(entry.Id, entry.Sha256Hex);
             }
         }
 
-        if (command.WasPausedAtEnqueue)
+        if (fallbackResult is { Succeeded: true, Entry: not null })
         {
-            return;
-        }
-
-        HistoryPrivacyDecision decision = HistoryPrivacyFilter.Evaluate(
-            command.SourceWindowTitle,
-            command.SourceProcessName,
-            prefs);
-        if (decision.ShouldSkip)
-        {
-            return;
-        }
-
-        HistoryStoreWriteRequest fallbackRequest = new(
-            PngBytes: pngBytes,
-            Width: command.Image.Width,
-            Height: command.Image.Height,
-            DeliveryKinds: command.DeliveryKinds,
-            SourceWindowTitle: decision.SanitizedWindowTitle,
-            SourceProcessName: decision.NormalizedProcessName,
-            IsRedacted: command.RedactionCount > 0,
-            RedactionCount: Math.Max(0, command.RedactionCount),
-            CapturedAtUtc: command.EnqueuedAtUtc);
-
-        HistoryStoreWriteResult result = _store.RecordCapture(fallbackRequest, limits);
-        if (result.Succeeded && result.Entry is { } entry)
-        {
-            command.PinBinding?.RecordPersisted(entry.Id, entry.Sha256Hex);
-            NotifyFirstCaptureIfNeeded(prefs, result);
+            NotifyFirstCaptureIfNeeded(prefs, fallbackResult);
         }
     }
 
     private void ProcessUpdateOcrText(HistoryWriteCommand command)
     {
-        if (!GetNormalizedPreferences().Enabled || command.PinBinding is { WasSkippedByPrivacy: true })
+        if (!GetNormalizedPreferences().Enabled || command.PinBinding is { IsExcludedFromHistory: true })
         {
             return;
         }
 
-        string? entryId = !string.IsNullOrEmpty(command.TargetEntryId)
-            ? command.TargetEntryId
-            : command.PinBinding?.EntryId;
-        if (string.IsNullOrEmpty(entryId))
-        {
-            return;
-        }
+        BeforeStoreWriteHookForTesting?.Invoke();
 
-        _ = _store.UpdateOcrText(entryId, command.OcrText);
+        lock (_clearStoreGate)
+        {
+            if (command.ClearGeneration != Volatile.Read(ref _clearGeneration) ||
+                command.PinBinding is { IsExcludedFromHistory: true })
+            {
+                return;
+            }
+
+            string? entryId = !string.IsNullOrEmpty(command.TargetEntryId)
+                ? command.TargetEntryId
+                : command.PinBinding?.EntryId;
+            if (string.IsNullOrEmpty(entryId))
+            {
+                return;
+            }
+
+            _ = _store.UpdateOcrText(entryId, command.OcrText);
+        }
     }
 
     private void NotifyFirstCaptureIfNeeded(HistoryPreferences prefs, HistoryStoreWriteResult result)

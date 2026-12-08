@@ -18,6 +18,29 @@ public static partial class Win32WindowHelper
         public uint FoundChildProcessId;
     }
 
+    public static bool IsWindowOwnedByCurrentProcess(nint hwnd)
+    {
+        if (hwnd == nint.Zero)
+        {
+            return false;
+        }
+
+        try
+        {
+            if (!NativeMethods.IsWindow(hwnd))
+            {
+                return false;
+            }
+
+            _ = NativeMethods.GetWindowThreadProcessId(hwnd, out uint pid);
+            return pid != 0 && pid == (uint)Environment.ProcessId;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public static unsafe string? TryGetWindowProcessName(nint hwnd)
     {
         if (hwnd == nint.Zero)

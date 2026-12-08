@@ -13,6 +13,8 @@ public sealed partial class Win32WindowHelperProcessInfoTests
     {
         Assert.Null(Win32WindowHelper.TryGetWindowProcessName(nint.Zero));
         Assert.Null(Win32WindowHelper.TryGetWindowProcessName(new nint(0x7FFF1234)));
+        Assert.False(Win32WindowHelper.IsWindowOwnedByCurrentProcess(nint.Zero));
+        Assert.False(Win32WindowHelper.IsWindowOwnedByCurrentProcess(new nint(0x7FFF1234)));
     }
 
     [Fact]
@@ -37,6 +39,7 @@ public sealed partial class Win32WindowHelperProcessInfoTests
         {
             string? processName = Win32WindowHelper.TryGetWindowProcessName(hwnd);
 
+            Assert.True(Win32WindowHelper.IsWindowOwnedByCurrentProcess(hwnd));
             Assert.False(string.IsNullOrWhiteSpace(processName));
             Assert.DoesNotContain('\\', processName);
             Assert.DoesNotContain('/', processName);
