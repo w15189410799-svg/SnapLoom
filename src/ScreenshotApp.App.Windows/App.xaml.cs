@@ -219,6 +219,7 @@ public partial class App : Application, IDisposable
     public void Dispose()
     {
         CloseSettingsWindowIfOpen();
+        CloseHistoryGalleryWindowIfOpen();
         DispatcherUnhandledException -= OnAppDispatcherUnhandledException;
 
         _activeHotkeyRegistration?.Dispose();

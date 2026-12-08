@@ -117,7 +117,10 @@ public sealed class QueueDockManager : IDisposable
 
     internal QueueDockWindow? DockWindow => _dockWindow;
 
-    public bool TryEnqueue(CapturedImage image, out StagingQueueItem? item)
+    public bool TryEnqueue(
+        CapturedImage image,
+        out StagingQueueItem? item,
+        ReadOnlySpan<byte> preEncodedPng = default)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         ArgumentNullException.ThrowIfNull(image);
@@ -127,7 +130,7 @@ public sealed class QueueDockManager : IDisposable
             _lastCapturedSourceBounds = image.SourceBounds;
         }
 
-        return _queue.TryEnqueue(image, out item);
+        return _queue.TryEnqueue(image, out item, preEncodedPng);
     }
 
     /// <summary>

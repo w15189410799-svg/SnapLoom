@@ -1,4 +1,5 @@
 using ScreenshotApp.App.Windows.Beautify;
+using ScreenshotApp.App.Windows.History;
 using ScreenshotApp.Core.Imaging;
 
 namespace ScreenshotApp.App.Windows.Pinning;
@@ -26,12 +27,31 @@ public sealed partial class PinWindowManager
         }
 
         CapturedImage composite = sourcePin.GetCompositeImageForOutput(commitPendingIfEditing: true);
-        BeautifyPreviewWindow window = new(
+        return OpenBeautifyWindowForImage(
             composite,
-            _windowCallbacks,
             sourcePin.SourceWindowTitle,
             sourcePin.SourceProcessName,
             sourcePin.HistoryBinding);
+    }
+
+    /// <summary>
+    /// 直接从已解码图像（如历史画廊复现）懒创建美化出片预览窗并纳入统一生命周期管理，不额外创建中间贴图。
+    /// </summary>
+    public BeautifyPreviewWindow OpenBeautifyWindowForImage(
+        CapturedImage sourceImage,
+        string? sourceWindowTitle = null,
+        string? sourceProcessName = null,
+        HistoryPinBinding? sourceHistoryBinding = null)
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        ArgumentNullException.ThrowIfNull(sourceImage);
+
+        BeautifyPreviewWindow window = new(
+            sourceImage,
+            _windowCallbacks,
+            sourceWindowTitle,
+            sourceProcessName,
+            sourceHistoryBinding);
         window.Closed += OnBeautifyWindowClosed;
         _activeBeautifyWindows.Add(window);
         window.Show();

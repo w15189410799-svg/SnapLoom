@@ -25,7 +25,8 @@ public partial class App
             _historyStore,
             preferencesProvider: () => _appConfig.History,
             onFirstCaptureStored: OnFirstHistoryCaptureStored,
-            errorHandler: HandleBackgroundCallbackError);
+            errorHandler: HandleBackgroundCallbackError,
+            stateChanged: OnHistoryStateChanged);
     }
 
     private void FlushHistoryBeforeShutdownOnce()
@@ -210,7 +211,8 @@ public partial class App
             storedCount: storedCount,
             onPauseHistory: PauseHistoryFor15Minutes,
             onResumeHistory: ResumeHistoryRecording,
-            onClearHistory: ClearAllHistoryFromTray);
+            onClearHistory: ClearAllHistoryFromTray,
+            onOpenHistory: OpenHistoryGalleryWindow);
     }
 
     internal static List<TrayMenuItem> CreateHistoryTrayMenuItems(
@@ -219,13 +221,19 @@ public partial class App
         int storedCount,
         Action onPauseHistory,
         Action onResumeHistory,
-        Action onClearHistory)
+        Action onClearHistory,
+        Action? onOpenHistory = null)
     {
         ArgumentNullException.ThrowIfNull(onPauseHistory);
         ArgumentNullException.ThrowIfNull(onResumeHistory);
         ArgumentNullException.ThrowIfNull(onClearHistory);
 
         List<TrayMenuItem> items = [];
+
+        if (onOpenHistory is not null)
+        {
+            items.Add(TrayMenuItem.Command("历史记录...", onOpenHistory));
+        }
 
         if (historyEnabled)
         {

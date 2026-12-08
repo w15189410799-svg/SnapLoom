@@ -144,6 +144,7 @@ public sealed partial class HistoryCoordinator
         if (result is { Succeeded: true, Entry: not null })
         {
             NotifyFirstCaptureIfNeeded(prefs, result);
+            _stateChanged?.Invoke();
         }
     }
 
@@ -178,6 +179,7 @@ public sealed partial class HistoryCoordinator
                 {
                     if (_store.TouchEntryDelivery(entryId, command.DeliveryKinds, command.EnqueuedAtUtc))
                     {
+                        _stateChanged?.Invoke();
                         return;
                     }
                 }
@@ -196,6 +198,7 @@ public sealed partial class HistoryCoordinator
                     if (replaceResult.Succeeded && replaceResult.Entry is { } replaced)
                     {
                         binding.UpdatePersistedHash(replaced.Sha256Hex);
+                        _stateChanged?.Invoke();
                         return;
                     }
                 }
@@ -236,6 +239,7 @@ public sealed partial class HistoryCoordinator
         if (fallbackResult is { Succeeded: true, Entry: not null })
         {
             NotifyFirstCaptureIfNeeded(prefs, fallbackResult);
+            _stateChanged?.Invoke();
         }
     }
 
@@ -264,7 +268,11 @@ public sealed partial class HistoryCoordinator
                 return;
             }
 
-            _ = _store.UpdateOcrText(entryId, command.OcrText);
+            HistoryEntry? updated = _store.UpdateOcrText(entryId, command.OcrText);
+            if (updated is not null)
+            {
+                _stateChanged?.Invoke();
+            }
         }
     }
 

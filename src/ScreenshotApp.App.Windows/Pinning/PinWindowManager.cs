@@ -164,7 +164,12 @@ public sealed partial class PinWindowManager : IDisposable
     /// <summary>
     /// 全局热键 F3 粘贴剪贴板图片到桌面光标所在显示器。
     /// </summary>
-    public PinWindow PinFromClipboard(CapturedImage image, IReadOnlyList<AnnotationItem>? initialAnnotations = null)
+    public PinWindow PinFromClipboard(
+        CapturedImage image,
+        IReadOnlyList<AnnotationItem>? initialAnnotations = null,
+        string? sourceWindowTitle = null,
+        string? sourceProcessName = null,
+        HistoryPinBinding? historyBinding = null)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         ArgumentNullException.ThrowIfNull(image);
@@ -196,7 +201,14 @@ public sealed partial class PinWindowManager : IDisposable
             targetMonitor,
             PinWindow.BorderPhysicalPixels);
 
-        return CreateAndTrackWindow(image, placement, targetMonitor, initialAnnotations);
+        return CreateAndTrackWindow(
+            image,
+            placement,
+            targetMonitor,
+            initialAnnotations,
+            sourceWindowTitle,
+            sourceProcessName,
+            historyBinding);
     }
 
     public void CloseAll()
