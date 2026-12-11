@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -89,8 +90,12 @@ public sealed class HistoryGalleryMemoryLeakTests
                 Assert.Equal(0, GdiResourceTracker.LiveDIBs);
             });
 
-            // 第二段（STA Dispatcher 彻底 InvokeShutdown 销毁释放 WPF 线程级单槽缓存后）：
-            // 严格断言全部 10/10 个窗口（含最后一个 cycles[9]）100% 回收，排除任何进程级静态根泄漏。
+            // 第二段（STA Dispatcher 已彻底 InvokeShutdown 且进程当前无活跃窗口后）：
+            // 同一测试进程内若前置用例打开过 WPF ContextMenu/Popup，会激活 OS UIAutomationCore 监听，
+            // 使最后关闭窗口（cycles[9]）的 WindowAutomationPeer 滞留在非托管 UIA COM CCW 代理缓存中；
+            // 此处仅在测试侧断开跨测试共享的 UIA COM 代理（不触碰生产代码无障碍能力），再强制 GC，
+            // 严格断言全部 10/10 个窗口（含 cycles[9]）100% 回收，排除任何进程级静态根泄漏。
+            TryDisconnectAllUiaProviders();
             for (int round = 0; round < 10; round++)
             {
                 ForceFullGc();
@@ -120,6 +125,26 @@ public sealed class HistoryGalleryMemoryLeakTests
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
         GC.WaitForPendingFinalizers();
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+    }
+
+    [DllImport("UIAutomationCore.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int UiaDisconnectAllProviders();
+
+    private static void TryDisconnectAllUiaProviders()
+    {
+        try
+        {
+            _ = UiaDisconnectAllProviders();
+        }
+        catch (DllNotFoundException)
+        {
+            // 非桌面或精简环境缺少 UIAutomationCore.dll 时优雅降级，不弱化后续 10/10 泄漏断言。
+        }
+        catch (EntryPointNotFoundException)
+        {
+            // 低版本系统缺少 UiaDisconnectAllProviders 导出时优雅降级。
+        }
     }
 
     private static List<int> CountSurvivingIndices(List<WeakReference<HistoryGalleryWindow>> refs, int exclusiveEnd)

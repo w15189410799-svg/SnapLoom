@@ -32,13 +32,18 @@ public sealed partial class HistoryGalleryWindow : Window
     private readonly DispatcherTimer _pauseCountdownTimer;
     private readonly DispatcherTimer _feedbackHideTimer;
 
-    private CancellationTokenSource? _windowLifetimeCts = new();
+    private RefCountedCts? _windowLifetimeCts = new();
     private CancellationTokenSource? _previewLoadCts;
     private CancellationTokenSource? _ocrCts;
     private CancellationTokenSource? _customActionCts;
     private HistoryFilterKind _activeFilter = HistoryFilterKind.All;
     private HistoryListItemViewModel? _selectedItem;
+    private string? _selectedEntryId;
+    private string? _selectedMediaSignature;
     private long _previewGeneration;
+    private long _ocrRequestGeneration;
+    private string? _ocrTargetEntryId;
+    private string? _ocrTargetMediaSignature;
     private bool _isOcrExpanded;
     private bool _isRunningOcr;
     private bool _isSyncingSelection;
@@ -85,6 +90,33 @@ public sealed partial class HistoryGalleryWindow : Window
     internal bool IsPauseBannerVisible => PauseBannerBorder.Visibility == Visibility.Visible;
 
     internal bool IsClosed => _isClosed;
+
+    internal bool IsRunningOcr => _isRunningOcr;
+
+    /// <summary>
+    /// 全局 Win32 F3 贴图热键在历史浮窗激活态下的定向转发：先刷新待执行搜索防抖，再贴图选中项；
+    /// 即使当前无选中项也吞掉该热键，避免误回退贴系统剪贴板旧图。
+    /// </summary>
+    internal bool TryHandleGlobalPinHotkey()
+    {
+        return TryHandleGlobalPinHotkeyCore(isWindowActive: IsActive);
+    }
+
+    internal bool TryHandleGlobalPinHotkeyCore(bool isWindowActive)
+    {
+        if (_isClosed || !isWindowActive)
+        {
+            return false;
+        }
+
+        FlushPendingSearchIfNeeded();
+        if (_selectedItem is not null)
+        {
+            TriggerPinSelectedImage();
+        }
+
+        return true;
+    }
 
     public void FocusSearchBox(bool selectAll = false)
     {
@@ -163,6 +195,7 @@ public sealed partial class HistoryGalleryWindow : Window
     {
         if (modifiers == ModifierKeys.None && key == Key.Down)
         {
+            FlushPendingSearchIfNeeded();
             if (_items.Count > 0)
             {
                 e.Handled = true;
@@ -172,25 +205,38 @@ public sealed partial class HistoryGalleryWindow : Window
             return;
         }
 
-        if (modifiers == ModifierKeys.None && key == Key.Enter && _selectedItem is not null)
+        if (modifiers == ModifierKeys.None && key == Key.Enter)
         {
-            e.Handled = true;
-            TriggerCopySelectedImage();
+            FlushPendingSearchIfNeeded();
+            if (_selectedItem is not null)
+            {
+                e.Handled = true;
+                TriggerCopySelectedImage();
+            }
+
             return;
         }
 
-        if (modifiers == ModifierKeys.None && key == Key.F3 && _selectedItem is not null)
+        if (modifiers == ModifierKeys.None && key == Key.F3)
         {
-            e.Handled = true;
-            TriggerPinSelectedImage();
+            FlushPendingSearchIfNeeded();
+            if (_selectedItem is not null)
+            {
+                e.Handled = true;
+                TriggerPinSelectedImage();
+            }
+
             return;
         }
 
-        if (modifiers == ModifierKeys.Control && key == Key.C &&
-            SearchTextBox.SelectionLength == 0 && _selectedItem is not null)
+        if (modifiers == ModifierKeys.Control && key == Key.C && SearchTextBox.SelectionLength == 0)
         {
-            e.Handled = true;
-            TriggerCopySelectedImage();
+            FlushPendingSearchIfNeeded();
+            if (_selectedItem is not null)
+            {
+                e.Handled = true;
+                TriggerCopySelectedImage();
+            }
         }
     }
 
@@ -285,11 +331,12 @@ public sealed partial class HistoryGalleryWindow : Window
     {
         _isClosed = true;
 
-        // 第 1 步：取消并释放全部窗口级 CTS（搜索/缩略图/预览/OCR/自定义 CLI）
-        CancelAndDisposeCts(ref _previewLoadCts);
-        CancelAndDisposeCts(ref _ocrCts);
-        CancelAndDisposeCts(ref _customActionCts);
-        CancelAndDisposeCts(ref _windowLifetimeCts);
+        // 第 1 步：取消全部窗口级 CTS（各在途异步任务在其 finally 退出后安全 Dispose，杜绝并发 ObjectDisposedException）
+        CancelAndDetachCts(ref _previewLoadCts);
+        CancelActiveOcr();
+        CancelAndDetachCts(ref _customActionCts);
+        RefCountedCts? lifetimeCts = Interlocked.Exchange(ref _windowLifetimeCts, null);
+        lifetimeCts?.CancelAndReleaseOwner();
 
         // 第 2 步：停止并解绑所有 DispatcherTimer 及 Bridge 事件订阅
         _searchDebounceTimer.Stop();
@@ -323,6 +370,8 @@ public sealed partial class HistoryGalleryWindow : Window
         HistoryListBox.SelectedItem = null;
         HistoryListBox.ItemsSource = null;
         _selectedItem = null;
+        _selectedEntryId = null;
+        _selectedMediaSignature = null;
         CustomActionsButton.ContextMenu = null;
         DataContext = null;
         Content = null;
@@ -336,7 +385,7 @@ public sealed partial class HistoryGalleryWindow : Window
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, blocking: false);
     }
 
-    private static void CancelAndDisposeCts(ref CancellationTokenSource? field)
+    private static void CancelAndDetachCts(ref CancellationTokenSource? field)
     {
         CancellationTokenSource? cts = Interlocked.Exchange(ref field, null);
         if (cts is null)
@@ -351,7 +400,61 @@ public sealed partial class HistoryGalleryWindow : Window
         catch (ObjectDisposedException)
         {
         }
+    }
 
-        cts.Dispose();
+    /// <summary>
+    /// 供多并发后台缩略图加载共享的引用计数 CTS：关窗时只 Cancel 并释放窗口自身持有的初始引用，
+    /// 待最后一个在途任务退出 finally 后由归零方确定性 Dispose，彻底杜绝并发 ObjectDisposedException。
+    /// </summary>
+    private sealed class RefCountedCts
+    {
+        private readonly CancellationTokenSource _cts = new();
+        private int _refCount = 1;
+        private int _cancelled;
+
+        public bool TryAcquire(out CancellationToken token)
+        {
+            while (true)
+            {
+                int current = Volatile.Read(ref _refCount);
+                if (current <= 0 || Volatile.Read(ref _cancelled) != 0)
+                {
+                    token = default;
+                    return false;
+                }
+
+                if (Interlocked.CompareExchange(ref _refCount, current + 1, current) == current)
+                {
+                    token = _cts.Token;
+                    return true;
+                }
+            }
+        }
+
+        public void Release()
+        {
+            if (Interlocked.Decrement(ref _refCount) == 0)
+            {
+                _cts.Dispose();
+            }
+        }
+
+        public void CancelAndReleaseOwner()
+        {
+            if (Interlocked.Exchange(ref _cancelled, 1) != 0)
+            {
+                return;
+            }
+
+            try
+            {
+                _cts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+
+            Release();
+        }
     }
 }

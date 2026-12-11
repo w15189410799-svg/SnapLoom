@@ -15,6 +15,7 @@ public sealed class HistoryListItemViewModel : INotifyPropertyChanged
     private HistoryEntry _entry;
     private BitmapSource? _thumbnail;
     private long _loadGeneration;
+    private int _isLoadingThumbnail;
 
     public HistoryListItemViewModel(HistoryEntry entry)
     {
@@ -126,9 +127,23 @@ public sealed class HistoryListItemViewModel : INotifyPropertyChanged
         }
     }
 
+    public bool IsLoadingThumbnail => Volatile.Read(ref _isLoadingThumbnail) != 0;
+
     public long AdvanceLoadGeneration()
     {
         return Interlocked.Increment(ref _loadGeneration);
+    }
+
+    public bool TryBeginThumbnailLoad(out long generation)
+    {
+        if (_thumbnail is not null || Interlocked.CompareExchange(ref _isLoadingThumbnail, 1, 0) != 0)
+        {
+            generation = Volatile.Read(ref _loadGeneration);
+            return false;
+        }
+
+        generation = Interlocked.Increment(ref _loadGeneration);
+        return true;
     }
 
     public bool TryApplyThumbnail(long expectedGeneration, BitmapSource? thumbnail)
@@ -138,13 +153,19 @@ public sealed class HistoryListItemViewModel : INotifyPropertyChanged
             return false;
         }
 
-        Thumbnail = thumbnail;
+        Volatile.Write(ref _isLoadingThumbnail, 0);
+        if (thumbnail is not null)
+        {
+            Thumbnail = thumbnail;
+        }
+
         return true;
     }
 
     public void ClearThumbnailAndInvalidate()
     {
         _ = Interlocked.Increment(ref _loadGeneration);
+        Volatile.Write(ref _isLoadingThumbnail, 0);
         Thumbnail = null;
     }
 

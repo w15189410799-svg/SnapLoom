@@ -80,6 +80,26 @@ public partial class App
         _historyBridge?.NotifyStateChanged();
     }
 
+    /// <summary>
+    /// 全局 Win32 F3 热键仲裁：当未处于热键录制、滚动长截图或截屏覆盖层会话，且历史快搜浮窗处于激活态时，
+    /// 定向转发至历史浮窗执行选中项贴图（含防抖刷新与空选吞键防误贴剪贴板）。
+    /// </summary>
+    internal static bool TryDispatchGlobalPinHotkeyToHistoryGallery(
+        bool isRecordingCaptureHotkey,
+        bool isScrollingActive,
+        bool isOverlayActive,
+        HistoryGalleryWindow? historyWindow,
+        bool? isWindowActiveOverrideForTesting = null)
+    {
+        if (isRecordingCaptureHotkey || isScrollingActive || isOverlayActive || historyWindow is null)
+        {
+            return false;
+        }
+
+        bool isActive = isWindowActiveOverrideForTesting ?? historyWindow.IsActive;
+        return historyWindow.TryHandleGlobalPinHotkeyCore(isActive);
+    }
+
     private HistoryWindowBridge CreateHistoryWindowBridge() => new()
     {
         QueryEntries = query => _historyStore?.Query(query) ?? [],

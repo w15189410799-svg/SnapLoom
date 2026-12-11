@@ -20,6 +20,17 @@ public sealed partial class HistoryGalleryWindow
         RefreshEntries(preserveSelection: true);
     }
 
+    internal void FlushPendingSearchIfNeeded()
+    {
+        if (_isClosed || !_searchDebounceTimer.IsEnabled)
+        {
+            return;
+        }
+
+        _searchDebounceTimer.Stop();
+        RefreshEntries(preserveSelection: true);
+    }
+
     internal Task FlushPreviewLoadNowForTestingAsync()
     {
         if (_isClosed)
@@ -240,9 +251,10 @@ public sealed partial class HistoryGalleryWindow
 
     private void OnItemContainerDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (e.OldValue is HistoryListItemViewModel oldVm && oldVm.Thumbnail is null)
+        // 容器回收复用时必须释放旧 VM 缩略图强引用，确保 40 项有界 LRU 真正控制常驻内存。
+        if (e.OldValue is HistoryListItemViewModel oldVm && !ReferenceEquals(oldVm, e.NewValue))
         {
-            _ = oldVm.AdvanceLoadGeneration();
+            oldVm.ClearThumbnailAndInvalidate();
         }
 
         if (!_isClosed && e.NewValue is HistoryListItemViewModel newVm)
@@ -253,9 +265,9 @@ public sealed partial class HistoryGalleryWindow
 
     private void OnItemContainerUnloaded(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: HistoryListItemViewModel vm } && vm.Thumbnail is null)
+        if (sender is FrameworkElement { DataContext: HistoryListItemViewModel vm })
         {
-            _ = vm.AdvanceLoadGeneration();
+            vm.ClearThumbnailAndInvalidate();
         }
     }
 
@@ -272,13 +284,18 @@ public sealed partial class HistoryGalleryWindow
             return;
         }
 
-        CancellationTokenSource? lifetimeCts = _windowLifetimeCts;
-        if (lifetimeCts is null || lifetimeCts.IsCancellationRequested)
+        if (!vm.TryBeginThumbnailLoad(out long generation))
         {
             return;
         }
 
-        long generation = vm.AdvanceLoadGeneration();
+        RefCountedCts? lifetimeCts = _windowLifetimeCts;
+        if (lifetimeCts is null || !lifetimeCts.TryAcquire(out CancellationToken token))
+        {
+            _ = vm.TryApplyThumbnail(generation, null);
+            return;
+        }
+
         _ = LoadThumbnailCoreAsync(
             new WeakReference<HistoryGalleryWindow>(this),
             Dispatcher,
@@ -286,7 +303,8 @@ public sealed partial class HistoryGalleryWindow
             _bridge.ReadThumbnailBytes,
             vm,
             generation,
-            lifetimeCts.Token);
+            lifetimeCts,
+            token);
     }
 
     private static async Task LoadThumbnailCoreAsync(
@@ -296,32 +314,52 @@ public sealed partial class HistoryGalleryWindow
         Func<HistoryEntry, byte[]?> readThumbnailBytes,
         HistoryListItemViewModel vm,
         long expectedGeneration,
+        RefCountedCts lifetimeCts,
         CancellationToken cancellationToken)
     {
-        BitmapSource? bitmap = await cache.GetOrDecodeThumbnailAsync(
-            vm.Entry,
-            readThumbnailBytes,
-            cancellationToken).ConfigureAwait(false);
-
-        if (cancellationToken.IsCancellationRequested || bitmap is null || !weakWindow.TryGetTarget(out _))
-        {
-            return;
-        }
-
+        BitmapSource? bitmap = null;
         try
         {
-            await dispatcher.InvokeAsync(() =>
+            bitmap = await cache.GetOrDecodeThumbnailAsync(
+                vm.Entry,
+                readThumbnailBytes,
+                cancellationToken).ConfigureAwait(false);
+
+            if (cancellationToken.IsCancellationRequested || !weakWindow.TryGetTarget(out _))
             {
-                if (!cancellationToken.IsCancellationRequested &&
-                    weakWindow.TryGetTarget(out HistoryGalleryWindow? window) &&
-                    !window._isClosed)
+                _ = vm.TryApplyThumbnail(expectedGeneration, null);
+                return;
+            }
+
+            try
+            {
+                await dispatcher.InvokeAsync(() =>
                 {
-                    _ = vm.TryApplyThumbnail(expectedGeneration, bitmap);
-                }
-            });
+                    if (!cancellationToken.IsCancellationRequested &&
+                        weakWindow.TryGetTarget(out HistoryGalleryWindow? window) &&
+                        !window._isClosed)
+                    {
+                        _ = vm.TryApplyThumbnail(expectedGeneration, bitmap);
+                    }
+                    else
+                    {
+                        _ = vm.TryApplyThumbnail(expectedGeneration, null);
+                    }
+                });
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+            {
+                _ = vm.TryApplyThumbnail(expectedGeneration, null);
+            }
         }
-        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        finally
         {
+            if (bitmap is null)
+            {
+                _ = vm.TryApplyThumbnail(expectedGeneration, null);
+            }
+
+            lifetimeCts.Release();
         }
     }
 
@@ -335,19 +373,32 @@ public sealed partial class HistoryGalleryWindow
         ApplySelectedItem(HistoryListBox.SelectedItem as HistoryListItemViewModel, forceReloadPreview: true);
     }
 
+    private static string BuildMediaSignature(HistoryEntry? entry)
+    {
+        return entry is null
+            ? string.Empty
+            : $"{entry.ImageFileName}|{entry.Sha256Hex}";
+    }
+
     private void ApplySelectedItem(HistoryListItemViewModel? item, bool forceReloadPreview)
     {
-        bool entryChanged = !string.Equals(
-            _selectedItem?.EntryId,
-            item?.EntryId,
-            StringComparison.OrdinalIgnoreCase);
+        string? nextEntryId = item?.EntryId;
+        string nextMediaSignature = BuildMediaSignature(item?.Entry);
+        bool entryChanged = !string.Equals(_selectedEntryId, nextEntryId, StringComparison.OrdinalIgnoreCase);
+        bool mediaChanged = !string.Equals(_selectedMediaSignature, nextMediaSignature, StringComparison.OrdinalIgnoreCase);
 
         _selectedItem = item;
+        _selectedEntryId = nextEntryId;
+        _selectedMediaSignature = nextMediaSignature;
 
-        if (entryChanged)
+        if (entryChanged || mediaChanged)
         {
-            CancelAndDisposeCts(ref _ocrCts);
-            _isRunningOcr = false;
+            if (mediaChanged && !entryChanged && item is not null)
+            {
+                _ = _thumbnailCache.RemoveByEntryId(item.EntryId);
+            }
+
+            CancelActiveOcr();
             _isOcrExpanded = false;
         }
 
@@ -359,7 +410,7 @@ public sealed partial class HistoryGalleryWindow
             return;
         }
 
-        if (entryChanged || forceReloadPreview || PreviewImage.Source is null)
+        if (entryChanged || mediaChanged || forceReloadPreview || PreviewImage.Source is null)
         {
             SchedulePreviewLoad(item);
         }
@@ -369,7 +420,7 @@ public sealed partial class HistoryGalleryWindow
     {
         _previewDebounceTimer.Stop();
         _ = Interlocked.Increment(ref _previewGeneration);
-        CancelAndDisposeCts(ref _previewLoadCts);
+        CancelAndDetachCts(ref _previewLoadCts);
         PreviewImage.Source = null;
         PreviewLoadingText.Visibility = Visibility.Collapsed;
     }
@@ -395,7 +446,7 @@ public sealed partial class HistoryGalleryWindow
 
     private Task StartPreviewDecodeAsync(HistoryListItemViewModel target)
     {
-        CancelAndDisposeCts(ref _previewLoadCts);
+        CancelAndDetachCts(ref _previewLoadCts);
         if (_isClosed)
         {
             return Task.CompletedTask;
@@ -404,7 +455,8 @@ public sealed partial class HistoryGalleryWindow
         long generation = Interlocked.Increment(ref _previewGeneration);
         CancellationTokenSource cts = new();
         _previewLoadCts = cts;
-        CancellationToken token = cts.Token;
+        string targetEntryId = target.EntryId;
+        string targetMediaSignature = BuildMediaSignature(target.Entry);
 
         PreviewLoadingText.Visibility = Visibility.Visible;
 
@@ -413,9 +465,11 @@ public sealed partial class HistoryGalleryWindow
             Dispatcher,
             _thumbnailCache,
             _bridge.ReadImageBytes,
-            target,
+            target.Entry,
+            targetEntryId,
+            targetMediaSignature,
             generation,
-            token);
+            cts);
     }
 
     private static async Task DecodeAndApplyPreviewAsync(
@@ -423,39 +477,55 @@ public sealed partial class HistoryGalleryWindow
         Dispatcher dispatcher,
         HistoryThumbnailCache cache,
         Func<HistoryEntry, byte[]?> readImageBytes,
-        HistoryListItemViewModel target,
+        HistoryEntry entrySnapshot,
+        string targetEntryId,
+        string targetMediaSignature,
         long generation,
-        CancellationToken token)
+        CancellationTokenSource ownedCts)
     {
-        BitmapSource? decoded = await cache.DecodePreviewAsync(
-            target.Entry,
-            readImageBytes,
-            token).ConfigureAwait(false);
-
-        if (token.IsCancellationRequested || !weakWindow.TryGetTarget(out _))
-        {
-            return;
-        }
-
+        CancellationToken token = ownedCts.Token;
         try
         {
-            await dispatcher.InvokeAsync(() =>
-            {
-                if (token.IsCancellationRequested ||
-                    !weakWindow.TryGetTarget(out HistoryGalleryWindow? window) ||
-                    window._isClosed ||
-                    Volatile.Read(ref window._previewGeneration) != generation ||
-                    !ReferenceEquals(window._selectedItem, target))
-                {
-                    return;
-                }
+            BitmapSource? decoded = await cache.DecodePreviewAsync(
+                entrySnapshot,
+                readImageBytes,
+                token).ConfigureAwait(false);
 
-                window.PreviewImage.Source = decoded;
-                window.PreviewLoadingText.Visibility = Visibility.Collapsed;
-            });
+            if (token.IsCancellationRequested || !weakWindow.TryGetTarget(out _))
+            {
+                return;
+            }
+
+            try
+            {
+                await dispatcher.InvokeAsync(() =>
+                {
+                    if (token.IsCancellationRequested ||
+                        !weakWindow.TryGetTarget(out HistoryGalleryWindow? window) ||
+                        window._isClosed ||
+                        Volatile.Read(ref window._previewGeneration) != generation ||
+                        !string.Equals(window._selectedEntryId, targetEntryId, StringComparison.OrdinalIgnoreCase) ||
+                        !string.Equals(window._selectedMediaSignature, targetMediaSignature, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return;
+                    }
+
+                    window.PreviewImage.Source = decoded;
+                    window.PreviewLoadingText.Visibility = Visibility.Collapsed;
+                });
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+            {
+            }
         }
-        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        finally
         {
+            if (weakWindow.TryGetTarget(out HistoryGalleryWindow? owner))
+            {
+                _ = Interlocked.CompareExchange(ref owner._previewLoadCts, null, ownedCts);
+            }
+
+            ownedCts.Dispose();
         }
     }
 

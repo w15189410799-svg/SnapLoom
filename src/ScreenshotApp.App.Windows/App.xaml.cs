@@ -322,6 +322,15 @@ public partial class App : Application, IDisposable
             return;
         }
 
+        if (TryDispatchGlobalPinHotkeyToHistoryGallery(
+            _isRecordingCaptureHotkey,
+            _scrollingCaptureCoordinator is { IsSessionActive: true },
+            _overlayCoordinator is { IsSessionActive: true },
+            _historyWindow))
+        {
+            return;
+        }
+
         OnPinFromClipboardRequested();
     }
 

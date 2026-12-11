@@ -121,8 +121,7 @@ public sealed partial class HistoryGalleryWindow
 
         HideClearConfirmBanner();
         CancelPreviewLoadingAndReleaseImage();
-        CancelAndDisposeCts(ref _ocrCts);
-        _isRunningOcr = false;
+        CancelActiveOcr();
 
         for (int i = 0; i < _items.Count; i++)
         {
@@ -245,8 +244,7 @@ public sealed partial class HistoryGalleryWindow
         int removedIndex = _items.IndexOf(target);
 
         CancelPreviewLoadingAndReleaseImage();
-        CancelAndDisposeCts(ref _ocrCts);
-        _isRunningOcr = false;
+        CancelActiveOcr();
 
         target.ClearThumbnailAndInvalidate();
         _ = _thumbnailCache.RemoveByEntryId(target.EntryId);
@@ -331,6 +329,15 @@ public sealed partial class HistoryGalleryWindow
         menu.IsOpen = true;
     }
 
+    private void CancelActiveOcr()
+    {
+        _ = Interlocked.Increment(ref _ocrRequestGeneration);
+        CancelAndDetachCts(ref _ocrCts);
+        _ocrTargetEntryId = null;
+        _ocrTargetMediaSignature = null;
+        _isRunningOcr = false;
+    }
+
     internal async Task TriggerRunCustomActionAsync(CustomActionConfig action)
     {
         if (_isClosed || _selectedItem is null || _bridge.RunCustomActionAsync is null)
@@ -339,7 +346,7 @@ public sealed partial class HistoryGalleryWindow
         }
 
         HistoryEntry entry = _selectedItem.Entry;
-        CancelAndDisposeCts(ref _customActionCts);
+        CancelAndDetachCts(ref _customActionCts);
         CancellationTokenSource cts = new();
         _customActionCts = cts;
 
@@ -365,11 +372,16 @@ public sealed partial class HistoryGalleryWindow
         {
             await RunOnUiThreadAsync(() =>
             {
-                if (!_isClosed)
+                if (!_isClosed && !cts.IsCancellationRequested)
                 {
                     ShowFeedbackBadge($"CLI 执行失败：{ex.Message}", isError: true);
                 }
             }).ConfigureAwait(false);
+        }
+        finally
+        {
+            _ = Interlocked.CompareExchange(ref _customActionCts, null, cts);
+            cts.Dispose();
         }
     }
 
@@ -385,55 +397,131 @@ public sealed partial class HistoryGalleryWindow
             return;
         }
 
-        HistoryListItemViewModel target = _selectedItem;
-        CancelAndDisposeCts(ref _ocrCts);
+        HistoryEntry entrySnapshot = _selectedItem.Entry;
+        string targetEntryId = entrySnapshot.Id;
+        string targetMediaSignature = BuildMediaSignature(entrySnapshot);
+        long requestGen = Interlocked.Increment(ref _ocrRequestGeneration);
+
+        CancelAndDetachCts(ref _ocrCts);
         CancellationTokenSource cts = new();
         _ocrCts = cts;
+        _ocrTargetEntryId = targetEntryId;
+        _ocrTargetMediaSignature = targetMediaSignature;
         _isRunningOcr = true;
-        UpdateOcrSection(target);
+        UpdateOcrSection(_selectedItem);
 
         try
         {
-            HistoryOcrOutcome outcome = await _bridge.RecognizeAndSaveOcrAsync(target.Entry, cts.Token)
+            HistoryOcrOutcome outcome = await _bridge.RecognizeAndSaveOcrAsync(entrySnapshot, cts.Token)
                 .ConfigureAwait(false);
             await RunOnUiThreadAsync(() =>
             {
-                if (_isClosed || cts.IsCancellationRequested || !ReferenceEquals(_selectedItem, target))
+                bool isCurrentRequest =
+                    !_isClosed &&
+                    Volatile.Read(ref _ocrRequestGeneration) == requestGen &&
+                    ReferenceEquals(_ocrCts, cts);
+                if (!isCurrentRequest)
                 {
                     return;
                 }
 
                 _isRunningOcr = false;
-                if (outcome.UpdatedEntry is not null)
+                _ocrTargetEntryId = null;
+                _ocrTargetMediaSignature = null;
+
+                // 按 EntryId + 媒体签名回查当前 VM，避免 OCR 期间 RefreshEntries 重建 VM 实例后状态永久卡死。
+                HistoryListItemViewModel? matchedVm = FindItemByEntryIdAndMedia(targetEntryId, targetMediaSignature);
+                if (matchedVm is not null && outcome.UpdatedEntry is not null)
                 {
-                    target.UpdateEntry(outcome.UpdatedEntry);
+                    matchedVm.UpdateEntry(outcome.UpdatedEntry);
                 }
 
-                if (outcome.Succeeded && target.HasOcrText)
+                if (_selectedItem is not null &&
+                    string.Equals(_selectedItem.EntryId, targetEntryId, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(BuildMediaSignature(_selectedItem.Entry), targetMediaSignature, StringComparison.OrdinalIgnoreCase))
                 {
-                    _isOcrExpanded = true;
+                    if (outcome.UpdatedEntry is not null && !ReferenceEquals(_selectedItem, matchedVm))
+                    {
+                        _selectedItem.UpdateEntry(outcome.UpdatedEntry);
+                    }
+
+                    if (outcome.Succeeded && _selectedItem.HasOcrText)
+                    {
+                        _isOcrExpanded = true;
+                    }
+
+                    UpdateDetailPanel(_selectedItem);
+                }
+                else if (_selectedItem is not null)
+                {
+                    UpdateOcrSection(_selectedItem);
                 }
 
-                UpdateDetailPanel(target);
                 ShowFeedbackBadge(outcome.Message, isError: !outcome.Succeeded);
             }).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
-            await RunOnUiThreadAsync(() => _isRunningOcr = false).ConfigureAwait(false);
+            await RunOnUiThreadAsync(() =>
+            {
+                if (_isClosed ||
+                    Volatile.Read(ref _ocrRequestGeneration) != requestGen ||
+                    !ReferenceEquals(_ocrCts, cts))
+                {
+                    return;
+                }
+
+                _isRunningOcr = false;
+                _ocrTargetEntryId = null;
+                _ocrTargetMediaSignature = null;
+                if (_selectedItem is not null)
+                {
+                    UpdateOcrSection(_selectedItem);
+                }
+            }).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
             await RunOnUiThreadAsync(() =>
             {
-                _isRunningOcr = false;
-                if (!_isClosed && ReferenceEquals(_selectedItem, target))
+                if (_isClosed ||
+                    Volatile.Read(ref _ocrRequestGeneration) != requestGen ||
+                    !ReferenceEquals(_ocrCts, cts))
                 {
-                    UpdateOcrSection(target);
-                    ShowFeedbackBadge($"OCR 识别失败：{ex.Message}", isError: true);
+                    return;
                 }
+
+                _isRunningOcr = false;
+                _ocrTargetEntryId = null;
+                _ocrTargetMediaSignature = null;
+                if (_selectedItem is not null)
+                {
+                    UpdateOcrSection(_selectedItem);
+                }
+
+                ShowFeedbackBadge($"OCR 识别失败：{ex.Message}", isError: true);
             }).ConfigureAwait(false);
         }
+        finally
+        {
+            _ = Interlocked.CompareExchange(ref _ocrCts, null, cts);
+            cts.Dispose();
+        }
+    }
+
+    private HistoryListItemViewModel? FindItemByEntryIdAndMedia(string entryId, string mediaSignature)
+    {
+        for (int i = 0; i < _items.Count; i++)
+        {
+            HistoryListItemViewModel item = _items[i];
+            if (string.Equals(item.EntryId, entryId, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(BuildMediaSignature(item.Entry), mediaSignature, StringComparison.OrdinalIgnoreCase))
+            {
+                return item;
+            }
+        }
+
+        return null;
     }
 
     private async Task RunOnUiThreadAsync(Action action)

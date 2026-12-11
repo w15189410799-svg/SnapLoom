@@ -83,8 +83,13 @@
                   Padding="10,5" Click="OnClearAllClick" />
         </StackPanel>
 
-        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-          <Grid Width="264" Margin="0,0,12,0">
+        <Grid VerticalAlignment="Center">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" MinWidth="150" MaxWidth="264" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+
+          <Grid Grid.Column="0" Margin="0,0,10,0">
             <TextBox x:Name="SearchTextBox" Style="{StaticResource SettingsTextBoxStyle}"
                      Padding="9,5,28,5" TextChanged="OnSearchTextChanged" />
             <TextBlock x:Name="SearchPlaceholderText" Text="搜索窗口标题、进程、文字或日期..."
@@ -96,15 +101,17 @@
                     FontSize="14" Cursor="Hand" Visibility="Collapsed" Click="OnClearSearchClick" />
           </Grid>
 
-          <RadioButton x:Name="FilterAllChip" GroupName="HistoryFilterChip" Content="全部"
-                       Style="{StaticResource HistoryChipRadioStyle}" IsChecked="True" Checked="OnFilterChipChecked" />
-          <RadioButton x:Name="FilterPinnedChip" GroupName="HistoryFilterChip" Content="收藏"
-                       Style="{StaticResource HistoryChipRadioStyle}" Checked="OnFilterChipChecked" />
-          <RadioButton x:Name="FilterRedactedChip" GroupName="HistoryFilterChip" Content="已脱敏"
-                       Style="{StaticResource HistoryChipRadioStyle}" Checked="OnFilterChipChecked" />
-          <RadioButton x:Name="FilterHasTextChip" GroupName="HistoryFilterChip" Content="有文字"
-                       Style="{StaticResource HistoryChipRadioStyle}" Margin="0" Checked="OnFilterChipChecked" />
-        </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+            <RadioButton x:Name="FilterAllChip" GroupName="HistoryFilterChip" Content="全部"
+                         Style="{StaticResource HistoryChipRadioStyle}" IsChecked="True" Checked="OnFilterChipChecked" />
+            <RadioButton x:Name="FilterPinnedChip" GroupName="HistoryFilterChip" Content="收藏"
+                         Style="{StaticResource HistoryChipRadioStyle}" Checked="OnFilterChipChecked" />
+            <RadioButton x:Name="FilterRedactedChip" GroupName="HistoryFilterChip" Content="已脱敏"
+                         Style="{StaticResource HistoryChipRadioStyle}" Checked="OnFilterChipChecked" />
+            <RadioButton x:Name="FilterHasTextChip" GroupName="HistoryFilterChip" Content="有文字"
+                         Style="{StaticResource HistoryChipRadioStyle}" Margin="0" Checked="OnFilterChipChecked" />
+          </StackPanel>
+        </Grid>
       </DockPanel>
     </Border>
 
@@ -248,12 +255,6 @@
               <TextBlock x:Name="PreviewLoadingText" Text="正在加载预览..." FontSize="12"
                          Foreground="{StaticResource SettingsTextMutedBrush}"
                          HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
-              <Border x:Name="FeedbackBadgeBorder" Visibility="Collapsed" HorizontalAlignment="Right"
-                      VerticalAlignment="Top" Background="#E612161C" BorderBrush="#6600A8FF"
-                      BorderThickness="1" CornerRadius="12" Padding="10,4">
-                <TextBlock x:Name="FeedbackBadgeText" FontSize="11.5" FontWeight="Medium"
-                           Foreground="{StaticResource SettingsTextPrimaryBrush}" />
-              </Border>
             </Grid>
           </Border>
 
@@ -307,31 +308,39 @@
             </StackPanel>
           </Border>
 
-          <!-- 主操作栏 -->
-          <DockPanel Grid.Row="3" Margin="0,10,0,0">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-              <Button x:Name="TogglePinEntryButton" Content="收藏" Style="{StaticResource SettingsSecondaryButtonStyle}"
-                      Padding="10,6" Margin="0,0,6,0" Click="OnTogglePinEntryClick" />
-              <Button x:Name="RevealFileButton" Content="定位文件" Style="{StaticResource SettingsSecondaryButtonStyle}"
-                      Padding="10,6" Margin="0,0,6,0" Click="OnRevealFileClick" />
-              <Button x:Name="DeleteEntryButton" Content="删除 (Del)" Style="{StaticResource SettingsDangerButtonStyle}"
-                      Padding="10,6" Click="OnDeleteEntryClick" />
-            </StackPanel>
-
-            <StackPanel Orientation="Horizontal">
+          <!-- 主操作栏（双行自适应 WrapPanel，确保默认宽与 MinWidth=860 下零裁切） -->
+          <StackPanel Grid.Row="3" Margin="0,10,0,0">
+            <WrapPanel Orientation="Horizontal">
               <Button x:Name="CopyButton" Content="复制 (Enter)" Style="{StaticResource SettingsPrimaryButtonStyle}"
-                      Padding="13,6" Margin="0,0,6,0" Click="OnCopyImageClick" />
+                      Padding="12,6" Margin="0,0,6,6" Click="OnCopyImageClick" />
               <Button x:Name="PinButton" Content="贴图 (F3)" Style="{StaticResource SettingsSecondaryButtonStyle}"
-                      Padding="11,6" Margin="0,0,6,0" Click="OnPinImageClick" />
+                      Padding="10,6" Margin="0,0,6,6" Click="OnPinImageClick" />
               <Button x:Name="EnqueueButton" Content="入队 (Space)" Style="{StaticResource SettingsSecondaryButtonStyle}"
-                      Padding="11,6" Margin="0,0,6,0" Click="OnEnqueueImageClick" />
+                      Padding="10,6" Margin="0,0,6,6" Click="OnEnqueueImageClick" />
               <Button x:Name="BeautifyButton" Content="美化 (B)" Style="{StaticResource SettingsSecondaryButtonStyle}"
-                      Padding="11,6" Margin="0,0,6,0" Click="OnBeautifyImageClick" />
+                      Padding="10,6" Margin="0,0,6,6" Click="OnBeautifyImageClick" />
               <Button x:Name="CustomActionsButton" Content="运行 CLI ▾" Style="{StaticResource SettingsSecondaryButtonStyle}"
-                      Padding="11,6" Visibility="Collapsed" Click="OnCustomActionsButtonClick" />
-            </StackPanel>
-          </DockPanel>
+                      Padding="10,6" Margin="0,0,6,6" Visibility="Collapsed" Click="OnCustomActionsButtonClick" />
+            </WrapPanel>
+            <WrapPanel Orientation="Horizontal">
+              <Button x:Name="TogglePinEntryButton" Content="收藏" Style="{StaticResource SettingsSecondaryButtonStyle}"
+                      Padding="10,5" Margin="0,0,6,0" Click="OnTogglePinEntryClick" />
+              <Button x:Name="RevealFileButton" Content="定位文件" Style="{StaticResource SettingsSecondaryButtonStyle}"
+                      Padding="10,5" Margin="0,0,6,0" Click="OnRevealFileClick" />
+              <Button x:Name="DeleteEntryButton" Content="删除 (Del)" Style="{StaticResource SettingsDangerButtonStyle}"
+                      Padding="10,5" Margin="0" Click="OnDeleteEntryClick" />
+            </WrapPanel>
+          </StackPanel>
         </Grid>
+
+        <!-- 就地轻量反馈胶囊置顶于右侧外层 Grid，确保空列表态与焚毁清空后仍可见 -->
+        <Border x:Name="FeedbackBadgeBorder" Visibility="Collapsed" Panel.ZIndex="10"
+                HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,10,0"
+                Background="#E612161C" BorderBrush="#6600A8FF" BorderThickness="1"
+                CornerRadius="12" Padding="10,4" IsHitTestVisible="False">
+          <TextBlock x:Name="FeedbackBadgeText" FontSize="11.5" FontWeight="Medium"
+                     Foreground="{StaticResource SettingsTextPrimaryBrush}" />
+        </Border>
       </Grid>
     </Grid>
 

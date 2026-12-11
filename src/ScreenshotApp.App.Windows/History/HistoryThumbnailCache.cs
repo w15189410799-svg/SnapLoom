@@ -14,7 +14,9 @@ public sealed class HistoryThumbnailCache : IDisposable
 {
     public const int DefaultMaxCapacity = 40;
     public const int ThumbnailDecodePixelWidth = 320;
+    public const int ThumbnailDecodePixelHeight = 320;
     public const int PreviewDecodePixelWidth = 1000;
+    public const int PreviewDecodePixelHeight = 2000;
     public const int DefaultMaxConcurrentDecodes = 2;
 
     private readonly int _maxCapacity;
@@ -173,7 +175,7 @@ public sealed class HistoryThumbnailCache : IDisposable
             entry,
             readThumbnailBytes,
             ThumbnailDecodePixelWidth,
-            entry.Width,
+            ThumbnailDecodePixelHeight,
             cancellationToken).ConfigureAwait(false);
 
         if (decoded is not null && Volatile.Read(ref _disposed) == 0 && !cancellationToken.IsCancellationRequested)
@@ -196,17 +198,50 @@ public sealed class HistoryThumbnailCache : IDisposable
             entry,
             readImageBytes,
             PreviewDecodePixelWidth,
-            entry.Width,
+            PreviewDecodePixelHeight,
             cancellationToken);
     }
 
     /// <summary>
-    /// 零文件占锁安全离线解码：只接受内存字节流并启用 CacheOption.OnLoad + IgnoreColorProfile + Freeze。
+    /// 按编码帧真实像素宽高计算安全的目标解码尺寸：仅在超限时等比缩减，绝不对小图/竖屏缩略图反向放大，
+    /// 并对超长滚动图按 maxPixelHeight 限高避免解码爆内存。
+    /// </summary>
+    internal static (int? DecodePixelWidth, int? DecodePixelHeight) ComputeSafeDecodeTarget(
+        int actualWidth,
+        int actualHeight,
+        int maxPixelWidth,
+        int maxPixelHeight)
+    {
+        if (actualWidth <= 0 || actualHeight <= 0)
+        {
+            return maxPixelWidth > 0 ? (maxPixelWidth, null) : (null, null);
+        }
+
+        double scaleW = maxPixelWidth > 0 && actualWidth > maxPixelWidth
+            ? (double)maxPixelWidth / actualWidth
+            : 1.0;
+        double scaleH = maxPixelHeight > 0 && actualHeight > maxPixelHeight
+            ? (double)maxPixelHeight / actualHeight
+            : 1.0;
+
+        if (scaleW >= 1.0 && scaleH >= 1.0)
+        {
+            return (null, null);
+        }
+
+        return scaleW <= scaleH
+            ? (maxPixelWidth, null)
+            : (null, maxPixelHeight);
+    }
+
+    /// <summary>
+    /// 零文件占锁安全离线解码：仅读取内存字节流，先探查编码帧真实宽高防反向放大，
+    /// 再以 CacheOption.OnLoad + IgnoreColorProfile + Freeze 解码。
     /// </summary>
     public static BitmapSource? DecodeImageBytes(
         byte[]? imageBytes,
         int maxDecodePixelWidth,
-        int sourcePixelWidth = 0)
+        int maxDecodePixelHeight = 0)
     {
         if (imageBytes is null || imageBytes.Length == 0)
         {
@@ -215,14 +250,25 @@ public sealed class HistoryThumbnailCache : IDisposable
 
         try
         {
+            (int actualWidth, int actualHeight) = TryProbeEncodedDimensions(imageBytes);
+            (int? targetWidth, int? targetHeight) = ComputeSafeDecodeTarget(
+                actualWidth,
+                actualHeight,
+                maxDecodePixelWidth,
+                maxDecodePixelHeight);
+
             using MemoryStream stream = new(imageBytes, writable: false);
             BitmapImage bitmap = new();
             bitmap.BeginInit();
             bitmap.CacheOption = BitmapCacheOption.OnLoad;
             bitmap.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
-            if (maxDecodePixelWidth > 0 && (sourcePixelWidth <= 0 || sourcePixelWidth > maxDecodePixelWidth))
+            if (targetWidth.HasValue)
             {
-                bitmap.DecodePixelWidth = maxDecodePixelWidth;
+                bitmap.DecodePixelWidth = targetWidth.Value;
+            }
+            else if (targetHeight.HasValue)
+            {
+                bitmap.DecodePixelHeight = targetHeight.Value;
             }
 
             bitmap.StreamSource = stream;
@@ -234,6 +280,28 @@ public sealed class HistoryThumbnailCache : IDisposable
         {
             return null;
         }
+    }
+
+    private static (int Width, int Height) TryProbeEncodedDimensions(byte[] imageBytes)
+    {
+        try
+        {
+            using MemoryStream probeStream = new(imageBytes, writable: false);
+            BitmapDecoder decoder = BitmapDecoder.Create(
+                probeStream,
+                BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile,
+                BitmapCacheOption.None);
+            if (decoder.Frames.Count > 0)
+            {
+                BitmapFrame frame = decoder.Frames[0];
+                return (frame.PixelWidth, frame.PixelHeight);
+            }
+        }
+        catch
+        {
+        }
+
+        return (0, 0);
     }
 
     public void Dispose()
@@ -251,7 +319,7 @@ public sealed class HistoryThumbnailCache : IDisposable
         HistoryEntry entry,
         Func<HistoryEntry, byte[]?> readBytes,
         int maxDecodePixelWidth,
-        int sourcePixelWidth,
+        int maxDecodePixelHeight,
         CancellationToken cancellationToken)
     {
         if (Volatile.Read(ref _disposed) != 0 || cancellationToken.IsCancellationRequested)
@@ -286,7 +354,7 @@ public sealed class HistoryThumbnailCache : IDisposable
                         return null;
                     }
 
-                    return DecodeImageBytes(bytes, maxDecodePixelWidth, sourcePixelWidth);
+                    return DecodeImageBytes(bytes, maxDecodePixelWidth, maxDecodePixelHeight);
                 },
                 cancellationToken).ConfigureAwait(false);
         }
