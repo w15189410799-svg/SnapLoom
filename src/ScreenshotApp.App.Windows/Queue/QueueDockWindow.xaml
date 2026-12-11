@@ -200,7 +200,7 @@
   </Window.Resources>
 
   <Border x:Name="DockRootBorder"
-          Width="396"
+          Width="408"
           Background="#F214181F"
           BorderBrush="#40FFFFFF"
           BorderThickness="1"
@@ -287,12 +287,14 @@
         </ScrollViewer>
       </Border>
 
-      <!-- 3 种一键交付按钮 -->
+      <!-- 3 种一键交付按钮 + 拼图美化预览 -->
       <Grid Margin="0,0,0,7">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="6" />
           <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="4" />
+          <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="6" />
           <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
@@ -301,6 +303,7 @@
                 Grid.Column="0"
                 ToolTip="以文件列表 (CF_HDROP) 写入剪贴板，微信 / Codex / 网页一次 Ctrl+V 粘贴全部原图"
                 Style="{StaticResource DockPrimaryButtonStyle}"
+                Padding="8,6"
                 Click="OnDeliverMultiCopyClick">
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
             <Viewbox Width="14" Height="14" Stretch="Uniform" IsHitTestVisible="False">
@@ -314,6 +317,7 @@
                 Grid.Column="2"
                 ToolTip="将队列合成为一张高清拼图并写入剪贴板"
                 Style="{StaticResource DockTealButtonStyle}"
+                Padding="8,6"
                 Click="OnDeliverCollageClick">
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
             <Viewbox Width="14" Height="14" Stretch="Uniform" IsHitTestVisible="False">
@@ -323,11 +327,23 @@
           </StackPanel>
         </Button>
 
-        <Button x:Name="DeliverPathsButton"
+        <Button x:Name="OpenCollageBeautifyButton"
                 Grid.Column="4"
+                Width="32"
+                Padding="0"
+                ToolTip="拼图并进入美化预览"
+                Style="{StaticResource DockTealButtonStyle}"
+                Click="OnOpenCollageBeautifyClick">
+          <Viewbox Width="14" Height="14" Stretch="Uniform" IsHitTestVisible="False">
+            <Path Data="{StaticResource IconBeautifyGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+          </Viewbox>
+        </Button>
+
+        <Button x:Name="DeliverPathsButton"
+                Grid.Column="6"
                 ToolTip="复制本地图片绝对路径，直接粘贴给 Coding Agent / CLI"
                 Style="{StaticResource DockSubtleButtonStyle}"
-                Padding="10,6"
+                Padding="8,6"
                 FontSize="12"
                 Click="OnDeliverPathsClick">
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -394,13 +410,25 @@
           <Button x:Name="ToggleBadgesButton"
                   ToolTip="拼图叠加 ① ② ③ 步骤角标"
                   Style="{StaticResource DockChipActiveButtonStyle}"
-                  Margin="0,0,4,0"
+                  Margin="0,0,3,0"
                   Click="OnToggleBadgesClick">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
               <Viewbox Width="13" Height="13" Stretch="Uniform" IsHitTestVisible="False">
                 <Path Data="{StaticResource IconStepBadgeGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
               </Viewbox>
               <TextBlock Text="角标" Margin="3,0,0,0" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="ToggleCollageBeautifyButton"
+                  ToolTip="智能拼图默认套用美化外壳（当前：关闭）"
+                  Style="{StaticResource DockChipButtonStyle}"
+                  Margin="0,0,3,0"
+                  Click="OnToggleCollageBeautifyClick">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Viewbox Width="13" Height="13" Stretch="Uniform" IsHitTestVisible="False">
+                <Path Data="{StaticResource IconBeautifyGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+              </Viewbox>
+              <TextBlock x:Name="CollageBeautifyLabelText" Text="美化: 关" Margin="3,0,0,0" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
           <Button x:Name="TogglePathFormatButton"

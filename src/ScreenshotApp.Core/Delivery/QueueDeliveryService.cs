@@ -1,3 +1,4 @@
+using ScreenshotApp.Core.Beautify;
 using ScreenshotApp.Core.Collage;
 using ScreenshotApp.Core.Imaging;
 using ScreenshotApp.Core.Queue;
@@ -22,13 +23,31 @@ public sealed record QueueDeliveryResult(
     string? FailureReason = null,
     IReadOnlyList<string>? DeliveredFilePaths = null,
     string? FormattedText = null,
-    CollageRenderResult? CollageResult = null)
+    CollageRenderResult? CollageResult = null,
+    bool IsBeautified = false)
 {
     public IReadOnlyList<string> EffectiveFilePaths => DeliveredFilePaths ?? [];
 
     public static QueueDeliveryResult Fail(QueueDeliveryKind kind, string reason)
     {
         return new QueueDeliveryResult(false, kind, 0, reason);
+    }
+}
+
+/// <summary>
+/// 原始高清智能拼图预览构建结果（不写剪贴板、不清空队列、不提前套美化外壳，供实时美化预览使用）。
+/// </summary>
+public sealed record SmartCollagePreviewBuildResult(
+    bool Succeeded,
+    CollageRenderResult? CollageResult = null,
+    IReadOnlyList<Guid>? DeliveredItemIds = null,
+    string? FailureReason = null)
+{
+    public IReadOnlyList<Guid> EffectiveItemIds => DeliveredItemIds ?? [];
+
+    public static SmartCollagePreviewBuildResult Fail(string reason)
+    {
+        return new SmartCollagePreviewBuildResult(false, FailureReason: reason);
     }
 }
 
@@ -100,12 +119,12 @@ public sealed class QueueDeliveryService
             DeliveredFilePaths: paths);
     }
 
-    public QueueDeliveryResult DeliverSmartCollage(CollageOptions? options = null, bool clearQueueOnSuccess = false)
+    public SmartCollagePreviewBuildResult BuildSmartCollageForPreview(CollageOptions? options = null)
     {
         IReadOnlyList<StagingQueueItem> items = _queue.GetItemsSnapshot();
         if (items.Count == 0)
         {
-            return QueueDeliveryResult.Fail(QueueDeliveryKind.SmartCollage, "Staging queue is empty.");
+            return SmartCollagePreviewBuildResult.Fail("Staging queue is empty.");
         }
 
         CapturedImage[] images = new CapturedImage[items.Count];
@@ -116,16 +135,14 @@ public sealed class QueueDeliveryService
             byte[]? pngBytes = _imageStore.TryReadPngBytes(filePath);
             if (pngBytes is null || pngBytes.Length == 0)
             {
-                return QueueDeliveryResult.Fail(
-                    QueueDeliveryKind.SmartCollage,
+                return SmartCollagePreviewBuildResult.Fail(
                     $"Failed to read cached PNG file for queue item {i + 1}: {filePath}");
             }
 
             CapturedImage? decoded = ImageCodec.DecodePng(pngBytes);
             if (decoded is null)
             {
-                return QueueDeliveryResult.Fail(
-                    QueueDeliveryKind.SmartCollage,
+                return SmartCollagePreviewBuildResult.Fail(
                     $"Failed to decode cached PNG file for queue item {i + 1}: {filePath}");
             }
 
@@ -134,14 +151,47 @@ public sealed class QueueDeliveryService
         }
 
         CollageRenderResult collageResult = SmartCollageRenderer.Render(images, options);
-        CapturedImage collageImage = collageResult.Image;
+        return new SmartCollagePreviewBuildResult(
+            Succeeded: true,
+            CollageResult: collageResult,
+            DeliveredItemIds: deliveredIds);
+    }
 
+    public int RemoveDeliveredItems(IReadOnlyList<Guid> itemIds)
+    {
+        ArgumentNullException.ThrowIfNull(itemIds);
+        return _queue.RemoveByIds(itemIds);
+    }
+
+    public QueueDeliveryResult DeliverSmartCollage(
+        CollageOptions? options = null,
+        bool clearQueueOnSuccess = false,
+        BeautifyOptions? beautifyOptions = null)
+    {
+        SmartCollagePreviewBuildResult preview = BuildSmartCollageForPreview(options);
+        if (!preview.Succeeded || preview.CollageResult is null)
+        {
+            return QueueDeliveryResult.Fail(
+                QueueDeliveryKind.SmartCollage,
+                preview.FailureReason ?? "Failed to build smart collage.");
+        }
+
+        CollageRenderResult finalCollage = preview.CollageResult;
+        bool isBeautified = beautifyOptions is not null;
+        if (beautifyOptions is not null)
+        {
+            CapturedImage beautifiedImage = ImageBeautifier.Render(finalCollage.Image, beautifyOptions);
+            byte[] beautifiedPng = ImageCodec.EncodePng(beautifiedImage);
+            finalCollage = new CollageRenderResult(beautifiedImage, beautifiedPng, finalCollage.LayoutPlan);
+        }
+
+        CapturedImage deliveryImage = finalCollage.Image;
         bool copied = _clipboardService.SetImage(
-            collageImage.GetPixelBytes(),
-            collageImage.Width,
-            collageImage.Height,
-            collageImage.Stride,
-            collageResult.PngBytes);
+            deliveryImage.GetPixelBytes(),
+            deliveryImage.Width,
+            deliveryImage.Height,
+            deliveryImage.Stride,
+            finalCollage.PngBytes);
 
         if (!copied)
         {
@@ -150,14 +200,15 @@ public sealed class QueueDeliveryService
 
         if (clearQueueOnSuccess)
         {
-            _queue.RemoveByIds(deliveredIds);
+            _queue.RemoveByIds(preview.EffectiveItemIds);
         }
 
         return new QueueDeliveryResult(
             Succeeded: true,
             Kind: QueueDeliveryKind.SmartCollage,
-            DeliveredItemCount: items.Count,
-            CollageResult: collageResult);
+            DeliveredItemCount: preview.EffectiveItemIds.Count,
+            CollageResult: finalCollage,
+            IsBeautified: isBeautified);
     }
 
     public QueueDeliveryResult DeliverFormattedPaths(AiPathFormatOptions? options = null, bool clearQueueOnSuccess = false)

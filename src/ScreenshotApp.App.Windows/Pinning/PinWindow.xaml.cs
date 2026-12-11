@@ -31,6 +31,8 @@ public sealed class PinWindowCallbacks
 
     public Action<CapturedImage, Window?>? SaveImage { get; init; }
 
+    public Func<CapturedImage, Window?, bool>? SaveImageWithResult { get; init; }
+
     public Func<CapturedImage, bool>? PushToQueue { get; init; }
 
     public Func<PixelRect, MonitorInfo?>? ResolveMonitorForBounds { get; init; }
@@ -75,7 +77,7 @@ public sealed class PinWindowCallbacks
 
     public Action<PinWindow, string>? ActiveTextExtracted { get; init; }
 
-    public Action<string, string, HistoryPinBinding?, CapturedImage, HistoryDeliveryKind>? BeautifyDelivered { get; init; }
+    public Action<string, string, HistoryPinBinding?, CapturedImage, HistoryDeliveryKind, int>? BeautifyDelivered { get; init; }
 
     public Action<PinWindow>? PinActivated { get; init; }
 

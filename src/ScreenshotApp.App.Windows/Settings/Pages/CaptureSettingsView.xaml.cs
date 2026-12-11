@@ -35,6 +35,7 @@ public partial class CaptureSettingsView : UserControl
             LayoutGridRadio.IsChecked = queue.CollageLayout == CollageLayout.GridTwoColumn;
 
             StepBadgesToggle.IsChecked = queue.ShowCollageStepBadges;
+            ApplyBeautifyToCollageToggle.IsChecked = queue.ApplyBeautifyToCollage;
 
             PathNewLineRadio.IsChecked = queue.PathFormatMode == AiPathFormatMode.NewLineList;
             PathAtMentionRadio.IsChecked = queue.PathFormatMode == AiPathFormatMode.AtMention;
@@ -78,7 +79,8 @@ public partial class CaptureSettingsView : UserControl
             CollageLayout = layout,
             ShowCollageStepBadges = StepBadgesToggle.IsChecked == true,
             PathFormatMode = pathMode,
-            ClearQueueAfterDelivery = AutoClearQueueToggle.IsChecked == true
+            ClearQueueAfterDelivery = AutoClearQueueToggle.IsChecked == true,
+            ApplyBeautifyToCollage = ApplyBeautifyToCollageToggle.IsChecked == true
         };
 
         _bridge.UpdateQueuePreferences(next.Normalize());

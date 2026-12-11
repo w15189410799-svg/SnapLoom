@@ -90,11 +90,13 @@ public sealed partial class QueueDockWindow : Window
         ClearQueueButton,
         DeliverMultiCopyButton,
         DeliverCollageButton,
+        OpenCollageBeautifyButton,
         DeliverPathsButton,
         LayoutVerticalButton,
         LayoutHorizontalButton,
         LayoutGridButton,
         ToggleBadgesButton,
+        ToggleCollageBeautifyButton,
         TogglePathFormatButton,
         ToggleClearAfterDeliveryButton
     ];
@@ -104,6 +106,14 @@ public sealed partial class QueueDockWindow : Window
     internal string PathFormatLabel => PathFormatLabelText.Text;
 
     internal string ClearAfterDeliveryLabel => ClearAfterDeliveryLabelText.Text;
+
+    internal string CollageBeautifyLabel => CollageBeautifyLabelText.Text;
+
+    internal string FeedbackBannerLabel => FeedbackBannerText.Text;
+
+    internal Button ToggleCollageBeautifyButtonControl => ToggleCollageBeautifyButton;
+
+    internal Button OpenCollageBeautifyButtonControl => OpenCollageBeautifyButton;
 
     public void UpdateItems(IReadOnlyList<StagingQueueItem> items)
     {
@@ -143,6 +153,15 @@ public sealed partial class QueueDockWindow : Window
         ToggleBadgesButton.ToolTip = _manager.ShowCollageStepBadges
             ? "拼图叠加 ① ② ③ 步骤角标（当前：开启）"
             : "拼图叠加 ① ② ③ 步骤角标（当前：关闭）";
+
+        CollageBeautifyLabelText.Text = _manager.ApplyBeautifyToCollage ? "美化: 开" : "美化: 关";
+        ToggleCollageBeautifyButton.Style = _manager.ApplyBeautifyToCollage ? chipActive : chipNormal;
+        ToggleCollageBeautifyButton.ToolTip = _manager.ApplyBeautifyToCollage
+            ? "智能拼图默认套用美化外壳（当前：开启）"
+            : "智能拼图默认套用美化外壳（当前：关闭）";
+        DeliverCollageButton.ToolTip = _manager.ApplyBeautifyToCollage
+            ? "将队列合成为一张高清美化拼图并写入剪贴板（已开启美化外壳）"
+            : "将队列合成为一张高清拼图并写入剪贴板";
 
         bool isAtMention = _manager.SelectedPathFormatMode == AiPathFormatMode.AtMention;
         PathFormatLabelText.Text = isAtMention ? "@path" : "换行";
@@ -600,6 +619,8 @@ public sealed partial class QueueDockWindow : Window
 
     private void OnDeliverCollageClick(object sender, RoutedEventArgs e) => _ = _manager.DeliverSmartCollage();
 
+    private void OnOpenCollageBeautifyClick(object sender, RoutedEventArgs e) => _ = _manager.RequestOpenSmartCollageBeautifyPreview();
+
     private void OnDeliverPathsClick(object sender, RoutedEventArgs e) => _ = _manager.DeliverFormattedPaths();
 
     private void OnLayoutVerticalClick(object sender, RoutedEventArgs e) => _manager.SetCollageLayout(CollageLayout.Vertical);
@@ -609,6 +630,8 @@ public sealed partial class QueueDockWindow : Window
     private void OnLayoutGridClick(object sender, RoutedEventArgs e) => _manager.SetCollageLayout(CollageLayout.GridTwoColumn);
 
     private void OnToggleBadgesClick(object sender, RoutedEventArgs e) => _manager.ToggleCollageStepBadges();
+
+    private void OnToggleCollageBeautifyClick(object sender, RoutedEventArgs e) => _manager.ToggleApplyBeautifyToCollage();
 
     private void OnTogglePathFormatClick(object sender, RoutedEventArgs e) => _manager.TogglePathFormatMode();
 

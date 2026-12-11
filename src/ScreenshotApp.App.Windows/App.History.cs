@@ -255,7 +255,8 @@ public partial class App
         string sourceProcessName,
         HistoryPinBinding? sourcePinBinding,
         CapturedImage beautifiedImage,
-        HistoryDeliveryKind deliveryKind)
+        HistoryDeliveryKind deliveryKind,
+        int redactionCount)
     {
         RecordBeautifyDeliveryForHistory(
             sourceWindowTitle,
@@ -263,7 +264,8 @@ public partial class App
             sourcePinBinding,
             beautifiedImage,
             deliveryKind,
-            preEncodedPngBytes: null);
+            preEncodedPngBytes: null,
+            redactionCount: redactionCount);
     }
 
     private void RecordBeautifyDeliveryForHistory(
@@ -273,20 +275,47 @@ public partial class App
         CapturedImage beautifiedImage,
         HistoryDeliveryKind deliveryKind,
         byte[]? preEncodedPngBytes = null,
-        bool bypassHistory = false)
+        bool bypassHistory = false,
+        int redactionCount = 0)
     {
-        if (bypassHistory || _historyCoordinator is null || sourcePinBinding is { IsExcludedFromHistory: true })
-        {
-            return;
-        }
-
-        RecordHistoryCapture(
-            beautifiedImage,
-            deliveryKind,
+        _ = TryRecordBeautifyDeliveryCore(
+            _historyCoordinator,
             sourceWindowTitle,
             sourceProcessName,
-            preEncodedPngBytes: preEncodedPngBytes,
-            bypassHistory: bypassHistory);
+            sourcePinBinding,
+            beautifiedImage,
+            deliveryKind,
+            preEncodedPngBytes,
+            bypassHistory,
+            redactionCount);
+    }
+
+    internal static bool TryRecordBeautifyDeliveryCore(
+        HistoryCoordinator? coordinator,
+        string sourceWindowTitle,
+        string sourceProcessName,
+        HistoryPinBinding? sourcePinBinding,
+        CapturedImage beautifiedImage,
+        HistoryDeliveryKind deliveryKind,
+        byte[]? preEncodedPngBytes = null,
+        bool bypassHistory = false,
+        int redactionCount = 0)
+    {
+        if (bypassHistory || coordinator is null || sourcePinBinding is { IsExcludedFromHistory: true })
+        {
+            return false;
+        }
+
+        return coordinator.TryEnqueueCapture(
+            new HistoryCaptureInput(
+                Image: beautifiedImage,
+                DeliveryKinds: deliveryKind,
+                SourceWindowTitle: sourceWindowTitle,
+                SourceProcessName: sourceProcessName,
+                PreEncodedPngBytes: preEncodedPngBytes,
+                RedactionCount: Math.Max(0, redactionCount),
+                BypassHistory: bypassHistory),
+            bypassHistory);
     }
 
     private void OnFirstHistoryCaptureStored(HistoryEntry _)

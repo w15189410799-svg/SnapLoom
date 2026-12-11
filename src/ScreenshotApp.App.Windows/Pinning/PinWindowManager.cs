@@ -41,7 +41,8 @@ public sealed partial class PinWindowManager : IDisposable
         Action<PinWindow, CustomActionConfig, CapturedImage>? requestRunCustomAction = null,
         Action<PinWindow, CapturedImage, HistoryDeliveryKind, int>? pinDeliveredHandler = null,
         Action<PinWindow, string>? pinActiveTextExtractedHandler = null,
-        Action<string, string, HistoryPinBinding?, CapturedImage, HistoryDeliveryKind>? beautifyDeliveredHandler = null)
+        Action<string, string, HistoryPinBinding?, CapturedImage, HistoryDeliveryKind, int>? beautifyDeliveredHandler = null,
+        Func<CapturedImage, Window?, bool>? saveImageWithResultAction = null)
     {
         ArgumentNullException.ThrowIfNull(monitorService);
         _monitorService = monitorService;
@@ -49,6 +50,7 @@ public sealed partial class PinWindowManager : IDisposable
         {
             CopyImage = copyImageAction,
             SaveImage = saveImageAction,
+            SaveImageWithResult = saveImageWithResultAction,
             PushToQueue = pushToQueueAction,
             ResolveMonitorForBounds = ResolveMonitorForBounds,
             ClickThroughStateChanged = OnPinWindowClickThroughStateChanged,

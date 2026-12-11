@@ -231,7 +231,8 @@ public partial class App
             image!,
             sourceWindowTitle: entry.SourceWindowTitle,
             sourceProcessName: entry.SourceProcessName,
-            sourceHistoryBinding: binding);
+            sourceHistoryBinding: binding,
+            sourceRedactionCount: entry.RedactionCount);
 
         return new HistoryActionOutcome(true, "已打开美化出片预览");
     }

@@ -21,7 +21,8 @@ public enum SelectionOutcomeKind
     SaveAsPng,
     PinToScreen,
     EnqueueToStaging,
-    RunCustomAction
+    RunCustomAction,
+    Beautify
 }
 
 public sealed record SelectionCompletedInfo(
@@ -763,6 +764,17 @@ public sealed partial class OverlayCoordinator : IDisposable
         ApplySelectionAction(action);
     }
 
+    internal void HandleBeautifySelection()
+    {
+        if (_activeSession is null)
+        {
+            return;
+        }
+
+        SelectionAction action = _activeSession.OnBeautifyRequested();
+        ApplySelectionAction(action);
+    }
+
     internal void HandleSelectAnnotationTool(AnnotationTool tool)
     {
         if (_activeSession is null || _activeSession.Phase != SelectionPhase.Selected || _activeSession.Selection.IsEmpty)
@@ -1178,6 +1190,16 @@ public sealed partial class OverlayCoordinator : IDisposable
                     notifyCancelled: false,
                     restorePreviousForeground: true,
                     scrollingCaptureSelection: action.Selection);
+                break;
+
+            case SelectionActionKind.BeautifySelection:
+                // 选区直达美化预览随后将激活美化预览窗，不抢回外部前景窗焦点。
+                EndSessionInternal(
+                    confirmedSelection: action.Selection,
+                    outcome: SelectionOutcomeKind.Beautify,
+                    pickedColor: null,
+                    notifyCancelled: false,
+                    restorePreviousForeground: false);
                 break;
 
             case SelectionActionKind.PickColor:

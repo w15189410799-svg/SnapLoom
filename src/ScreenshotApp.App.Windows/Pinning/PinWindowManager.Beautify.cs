@@ -31,17 +31,21 @@ public sealed partial class PinWindowManager
             composite,
             sourcePin.SourceWindowTitle,
             sourcePin.SourceProcessName,
-            sourcePin.HistoryBinding);
+            sourcePin.HistoryBinding,
+            sourceRedactionCount: sourcePin.CountCurrentRedactions());
     }
 
     /// <summary>
-    /// 直接从已解码图像（如历史画廊复现）懒创建美化出片预览窗并纳入统一生命周期管理，不额外创建中间贴图。
+    /// 直接从已解码图像（如选区直达美化、连拍智能拼图美化或历史画廊复现）懒创建美化出片预览窗并纳入统一生命周期管理，不额外创建中间贴图。
     /// </summary>
     public BeautifyPreviewWindow OpenBeautifyWindowForImage(
         CapturedImage sourceImage,
         string? sourceWindowTitle = null,
         string? sourceProcessName = null,
-        HistoryPinBinding? sourceHistoryBinding = null)
+        HistoryPinBinding? sourceHistoryBinding = null,
+        int sourceRedactionCount = 0,
+        bool allowPushToQueue = true,
+        Action? onDelivered = null)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         ArgumentNullException.ThrowIfNull(sourceImage);
@@ -51,7 +55,10 @@ public sealed partial class PinWindowManager
             _windowCallbacks,
             sourceWindowTitle,
             sourceProcessName,
-            sourceHistoryBinding);
+            sourceHistoryBinding,
+            sourceRedactionCount,
+            allowPushToQueue,
+            onDelivered);
         window.Closed += OnBeautifyWindowClosed;
         _activeBeautifyWindows.Add(window);
         window.Show();

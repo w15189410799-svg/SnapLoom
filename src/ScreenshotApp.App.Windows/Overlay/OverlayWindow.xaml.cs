@@ -85,6 +85,8 @@ public sealed partial class OverlayWindow : Window
 
     internal Button ScrollingCaptureButtonControl => ScrollingCaptureButton;
 
+    internal Button BeautifyButtonControl => BeautifyButton;
+
     internal IReadOnlyList<Button> ColorSwatchButtons => _colorSwatchButtons;
 
     internal IReadOnlyList<Button> PrimaryToolbarButtons =>
@@ -106,6 +108,7 @@ public sealed partial class OverlayWindow : Window
         ExtractTextButton,
         ScrollingCaptureButton,
         PinButton,
+        BeautifyButton,
         SaveButton,
         EnqueueButton,
         CancelButton,
@@ -687,6 +690,11 @@ public sealed partial class OverlayWindow : Window
         ExecuteUiActionSafely(_coordinator.HandlePinSelection);
     }
 
+    private void OnBeautifyButtonClick(object sender, RoutedEventArgs e)
+    {
+        ExecuteUiActionSafely(_coordinator.HandleBeautifySelection);
+    }
+
     private void OnSaveButtonClick(object sender, RoutedEventArgs e)
     {
         ExecuteUiActionSafely(_coordinator.HandleSaveSelection);
@@ -880,6 +888,11 @@ public sealed partial class OverlayWindow : Window
 
             case Key.L when !ctrlPressed && !altPressed:
                 ExecuteUiActionSafely(_coordinator.HandleScrollingCaptureSelection);
+                e.Handled = true;
+                break;
+
+            case Key.B when !ctrlPressed && !altPressed && !shiftPressed:
+                ExecuteUiActionSafely(_coordinator.HandleBeautifySelection);
                 e.Handled = true;
                 break;
 

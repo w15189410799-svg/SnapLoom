@@ -44,6 +44,20 @@
                     Checked="OnQueuePreferenceChanged" Unchecked="OnQueuePreferenceChanged" />
         </Grid>
 
+        <Grid Margin="0,0,0,12">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <StackPanel>
+            <TextBlock Text="智能拼图默认套用美化外壳" Style="{StaticResource SettingsRowLabelStyle}" />
+            <TextBlock Text="开启后点击队列「智能拼图」将自动套用当前圆角、渐变背景与阴影预设。"
+                       Style="{StaticResource SettingsHintTextStyle}" Margin="0,2,12,0" />
+          </StackPanel>
+          <CheckBox x:Name="ApplyBeautifyToCollageToggle" Grid.Column="1" Style="{StaticResource SettingsToggleSwitchStyle}"
+                    Checked="OnQueuePreferenceChanged" Unchecked="OnQueuePreferenceChanged" />
+        </Grid>
+
         <Border Height="1" Background="{StaticResource SettingsDividerBrush}" Margin="0,0,0,12" />
 
         <TextBlock Text="Coding Agent 路径格式" Style="{StaticResource SettingsRowLabelStyle}" Margin="0,0,0,7" />

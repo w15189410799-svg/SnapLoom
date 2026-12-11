@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using ScreenshotApp.Core.Beautify;
 using ScreenshotApp.Core.Collage;
 using ScreenshotApp.Core.Configuration;
 using ScreenshotApp.Core.Delivery;
@@ -14,6 +15,13 @@ using ScreenshotApp.Platform.Abstractions.Services;
 using ScreenshotApp.Platform.Windows.Windows;
 
 namespace ScreenshotApp.App.Windows.Queue;
+
+/// <summary>
+/// 从悬浮队列胶囊发起「拼图并进入美化预览」时携带的原始高清拼图与本次参与拼图的快照 ID。
+/// </summary>
+public sealed record CollageBeautifyPreviewRequest(
+    CollageRenderResult CollageResult,
+    IReadOnlyList<Guid> SourceItemIds);
 
 /// <summary>
 /// 协调连拍暂存队列、三形态交付服务与桌面悬浮队列胶囊（QueueDockWindow）的生命周期：
@@ -63,6 +71,7 @@ public sealed class QueueDockManager : IDisposable
             ShowCollageStepBadges = normalized.ShowCollageStepBadges;
             SelectedPathFormatMode = normalized.PathFormatMode;
             ClearQueueAfterDelivery = normalized.ClearQueueAfterDelivery;
+            ApplyBeautifyToCollage = normalized.ApplyBeautifyToCollage;
         }
 
         _queue.Changed += OnQueueChanged;
@@ -78,6 +87,13 @@ public sealed class QueueDockManager : IDisposable
     public event Action? QueueStateChanged;
 
     public event Action<CustomActionConfig>? CustomActionRequested;
+
+    public event Action<CollageBeautifyPreviewRequest>? OpenSmartCollageBeautifyPreviewRequested;
+
+    /// <summary>
+    /// 当前美化出片预设读取回调；开启「智能拼图默认套用美化外壳」时使用。
+    /// </summary>
+    public Func<BeautifyOptions>? BeautifyPreferencesProvider { get; set; }
 
     /// <summary>
     /// 当前已启用且支持 Queue/Both 作用域的自定义动作提供者；为空或返回空列表时队列胶囊完全隐藏入口。
@@ -107,12 +123,18 @@ public sealed class QueueDockManager : IDisposable
     /// </summary>
     public bool ClearQueueAfterDelivery { get; private set; }
 
+    /// <summary>
+    /// 点击一键「智能拼图」时是否自动套用当前美化外壳预设（默认 false，保证老用户零行为变化）。
+    /// </summary>
+    public bool ApplyBeautifyToCollage { get; private set; }
+
     public QueuePreferences CurrentPreferences => new()
     {
         CollageLayout = SelectedCollageLayout,
         ShowCollageStepBadges = ShowCollageStepBadges,
         PathFormatMode = SelectedPathFormatMode,
-        ClearQueueAfterDelivery = ClearQueueAfterDelivery
+        ClearQueueAfterDelivery = ClearQueueAfterDelivery,
+        ApplyBeautifyToCollage = ApplyBeautifyToCollage
     };
 
     internal QueueDockWindow? DockWindow => _dockWindow;
@@ -240,6 +262,13 @@ public sealed class QueueDockManager : IDisposable
         PreferencesChanged?.Invoke(CurrentPreferences);
     }
 
+    public void ToggleApplyBeautifyToCollage()
+    {
+        ApplyBeautifyToCollage = !ApplyBeautifyToCollage;
+        _dockWindow?.SyncOptionButtons();
+        PreferencesChanged?.Invoke(CurrentPreferences);
+    }
+
     public void ApplyPreferences(QueuePreferences preferences)
     {
         ArgumentNullException.ThrowIfNull(preferences);
@@ -248,6 +277,7 @@ public sealed class QueueDockManager : IDisposable
         ShowCollageStepBadges = normalized.ShowCollageStepBadges;
         SelectedPathFormatMode = normalized.PathFormatMode;
         ClearQueueAfterDelivery = normalized.ClearQueueAfterDelivery;
+        ApplyBeautifyToCollage = normalized.ApplyBeautifyToCollage;
         _dockWindow?.SyncOptionButtons();
     }
 
@@ -369,7 +399,13 @@ public sealed class QueueDockManager : IDisposable
                 Layout = SelectedCollageLayout,
                 ShowStepBadges = ShowCollageStepBadges
             };
-            result = _deliveryService.DeliverSmartCollage(options, clearQueueOnSuccess: ClearQueueAfterDelivery);
+            BeautifyOptions? beautifyOptions = ApplyBeautifyToCollage
+                ? (BeautifyPreferencesProvider?.Invoke() ?? BeautifyOptions.Default).Normalize()
+                : null;
+            result = _deliveryService.DeliverSmartCollage(
+                options,
+                clearQueueOnSuccess: ClearQueueAfterDelivery,
+                beautifyOptions: beautifyOptions);
         }
         catch (Exception ex)
         {
@@ -379,6 +415,53 @@ public sealed class QueueDockManager : IDisposable
 
         HandleDeliveryOutcome(result);
         return result;
+    }
+
+    public SmartCollagePreviewBuildResult RequestOpenSmartCollageBeautifyPreview()
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        SmartCollagePreviewBuildResult buildResult;
+        try
+        {
+            CollageOptions options = new()
+            {
+                Layout = SelectedCollageLayout,
+                ShowStepBadges = ShowCollageStepBadges
+            };
+            buildResult = _deliveryService.BuildSmartCollageForPreview(options);
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[QueueDock] BuildSmartCollageForPreview failed: {ex}");
+            buildResult = SmartCollagePreviewBuildResult.Fail(ex.Message);
+        }
+
+        if (!buildResult.Succeeded || buildResult.CollageResult is null)
+        {
+            if (_dockWindow is { IsVisible: true })
+            {
+                _dockWindow.ShowFeedback(
+                    $"拼图预览失败：{buildResult.FailureReason ?? "队列为空或缓存读取失败"}",
+                    isError: true);
+            }
+
+            return buildResult;
+        }
+
+        OpenSmartCollageBeautifyPreviewRequested?.Invoke(
+            new CollageBeautifyPreviewRequest(buildResult.CollageResult, buildResult.EffectiveItemIds));
+        return buildResult;
+    }
+
+    public int CompleteExternalCollageDeliveryIfAutoClear(IReadOnlyList<Guid> deliveredItemIds)
+    {
+        ArgumentNullException.ThrowIfNull(deliveredItemIds);
+        if (Volatile.Read(ref _disposed) != 0 || !ClearQueueAfterDelivery || deliveredItemIds.Count == 0)
+        {
+            return 0;
+        }
+
+        return _deliveryService.RemoveDeliveredItems(deliveredItemIds);
     }
 
     public QueueDeliveryResult DeliverFormattedPaths()
@@ -626,11 +709,17 @@ public sealed class QueueDockManager : IDisposable
             QueueDeliveryKind.FileDropList => string.Create(
                 CultureInfo.InvariantCulture,
                 $"✓ 已复制 {result.DeliveredItemCount} 张原图，按 Ctrl+V 一次粘贴"),
-            QueueDeliveryKind.SmartCollage => result.CollageResult is { } collage
-                ? string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"✓ 已复制 {result.DeliveredItemCount} 图拼图 ({collage.Image.Width}×{collage.Image.Height})")
-                : string.Create(CultureInfo.InvariantCulture, $"✓ 已复制 {result.DeliveredItemCount} 张智能拼图"),
+            QueueDeliveryKind.SmartCollage => result.IsBeautified
+                ? (result.CollageResult is { } beautifiedCollage
+                    ? string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"✓ 已复制美化拼图 ({result.DeliveredItemCount} 张 · {beautifiedCollage.Image.Width}×{beautifiedCollage.Image.Height})")
+                    : string.Create(CultureInfo.InvariantCulture, $"✓ 已复制美化拼图 ({result.DeliveredItemCount} 张)"))
+                : (result.CollageResult is { } collage
+                    ? string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"✓ 已复制拼图 ({result.DeliveredItemCount} 张 · {collage.Image.Width}×{collage.Image.Height})")
+                    : string.Create(CultureInfo.InvariantCulture, $"✓ 已复制拼图 ({result.DeliveredItemCount} 张)")),
             QueueDeliveryKind.FormattedPaths => string.Create(
                 CultureInfo.InvariantCulture,
                 $"✓ 已复制 {result.DeliveredItemCount} 条本地路径，可直接粘贴给 AI"),

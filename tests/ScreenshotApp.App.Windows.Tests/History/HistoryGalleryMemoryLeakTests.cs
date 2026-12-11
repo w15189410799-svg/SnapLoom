@@ -295,7 +295,7 @@ public sealed class HistoryGalleryMemoryLeakTests
                 using PinWindowManager pinManager = new(
                     new PinWindowLiveAnnotationsTestSupport.FakeMonitorService(Primary100),
                     copyImageAction: _ => true,
-                    beautifyDeliveredHandler: (title, proc, binding, beautified, kind) =>
+                    beautifyDeliveredHandler: (title, proc, binding, beautified, kind, redactionCount) =>
                     {
                         beautifyCallbackInvoked = true;
                         Assert.NotNull(binding);

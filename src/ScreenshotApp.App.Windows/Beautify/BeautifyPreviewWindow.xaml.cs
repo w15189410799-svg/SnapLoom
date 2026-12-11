@@ -20,30 +20,45 @@ public sealed partial class BeautifyPreviewWindow : Window
     private readonly PinWindowCallbacks? _callbacks;
     private readonly DispatcherTimer _statusBadgeTimer;
     private readonly Dictionary<BeautifyBackgroundPreset, RadioButton> _swatchButtons = [];
+    private readonly bool _allowPushToQueue;
+    private readonly Action? _onDelivered;
 
     private BeautifyOptions _options;
     private BeautifyLayoutResult _currentFullLayout;
     private bool _isSyncingControls;
     private bool _isClosed;
+    private int _deliveredNotified;
 
     public BeautifyPreviewWindow(
         CapturedImage sourceImage,
         PinWindowCallbacks? callbacks = null,
         string? sourceWindowTitle = null,
         string? sourceProcessName = null,
-        HistoryPinBinding? sourceHistoryBinding = null)
+        HistoryPinBinding? sourceHistoryBinding = null,
+        int sourceRedactionCount = 0,
+        bool allowPushToQueue = true,
+        Action? onDelivered = null)
     {
         ArgumentNullException.ThrowIfNull(sourceImage);
 
         _sourceImage = sourceImage;
         _callbacks = callbacks;
+        _allowPushToQueue = allowPushToQueue;
+        _onDelivered = onDelivered;
         SourceWindowTitle = sourceWindowTitle ?? string.Empty;
         SourceProcessName = sourceProcessName ?? string.Empty;
         SourceHistoryBinding = sourceHistoryBinding;
+        SourceRedactionCount = Math.Max(0, sourceRedactionCount);
         _options = (callbacks?.GetBeautifyPreferences?.Invoke() ?? BeautifyOptions.Default).Normalize();
         _currentFullLayout = BeautifyLayoutMath.ComputeLayout(_sourceImage.Width, _sourceImage.Height, _options);
 
         InitializeComponent();
+
+        if (!_allowPushToQueue)
+        {
+            EnqueueBeautifiedButton.Visibility = Visibility.Collapsed;
+            SecondaryActionsGrid.Columns = 1;
+        }
 
         _statusBadgeTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
         {
@@ -67,6 +82,12 @@ public sealed partial class BeautifyPreviewWindow : Window
     internal string SourceProcessName { get; }
 
     internal HistoryPinBinding? SourceHistoryBinding { get; }
+
+    internal int SourceRedactionCount { get; }
+
+    internal bool AllowPushToQueue => _allowPushToQueue;
+
+    internal bool IsEnqueueButtonVisible => EnqueueBeautifiedButton.Visibility == Visibility.Visible;
 
     internal bool IsClosed => _isClosed;
 
@@ -144,7 +165,9 @@ public sealed partial class BeautifyPreviewWindow : Window
                 SourceProcessName,
                 SourceHistoryBinding,
                 fullImage,
-                HistoryDeliveryKind.Beautify | HistoryDeliveryKind.Clipboard));
+                HistoryDeliveryKind.Beautify | HistoryDeliveryKind.Clipboard,
+                SourceRedactionCount));
+            NotifyDeliveredOnce();
         }
 
         return copied;
@@ -152,7 +175,7 @@ public sealed partial class BeautifyPreviewWindow : Window
 
     public bool PushBeautifiedImageToQueue()
     {
-        if (_isClosed || _callbacks?.PushToQueue is null)
+        if (_isClosed || !_allowPushToQueue || _callbacks?.PushToQueue is null)
         {
             return false;
         }
@@ -172,21 +195,46 @@ public sealed partial class BeautifyPreviewWindow : Window
                 SourceProcessName,
                 SourceHistoryBinding,
                 fullImage,
-                HistoryDeliveryKind.Beautify | HistoryDeliveryKind.Queue));
+                HistoryDeliveryKind.Beautify | HistoryDeliveryKind.Queue,
+                SourceRedactionCount));
         }
 
         return enqueued;
     }
 
-    public void SaveBeautifiedImage()
+    public bool SaveBeautifiedImage()
     {
-        if (_isClosed || _callbacks?.SaveImage is null)
+        if (_isClosed || (_callbacks?.SaveImageWithResult is null && _callbacks?.SaveImage is null))
         {
-            return;
+            return false;
         }
 
         CapturedImage fullImage = ImageBeautifier.Render(_sourceImage, _options);
-        ExecuteCallbackSafely(() => _callbacks.SaveImage(fullImage, this));
+        bool saved = false;
+        if (_callbacks.SaveImageWithResult is not null)
+        {
+            if (!ExecuteCallbackSafely(() => saved = _callbacks.SaveImageWithResult(fullImage, this)))
+            {
+                return false;
+            }
+        }
+        else if (_callbacks.SaveImage is not null)
+        {
+            if (!ExecuteCallbackSafely(() => _callbacks.SaveImage(fullImage, this)))
+            {
+                return false;
+            }
+
+            saved = true;
+        }
+
+        if (saved)
+        {
+            ShowStatusBadge("已保存 PNG");
+            NotifyDeliveredOnce();
+        }
+
+        return saved;
     }
 
     protected override void OnClosed(EventArgs e)
@@ -233,12 +281,16 @@ public sealed partial class BeautifyPreviewWindow : Window
                 break;
 
             case Key.S when ctrl && !alt:
-                SaveBeautifiedImage();
+                _ = SaveBeautifiedImage();
                 e.Handled = true;
                 break;
 
             case Key.Space when !ctrl && !alt && !shift:
-                _ = PushBeautifiedImageToQueue();
+                if (_allowPushToQueue)
+                {
+                    _ = PushBeautifiedImageToQueue();
+                }
+
                 e.Handled = true;
                 break;
         }
@@ -248,9 +300,22 @@ public sealed partial class BeautifyPreviewWindow : Window
 
     private void OnEnqueueBeautifiedClick(object sender, RoutedEventArgs e) => _ = PushBeautifiedImageToQueue();
 
-    private void OnSaveBeautifiedClick(object sender, RoutedEventArgs e) => SaveBeautifiedImage();
+    private void OnSaveBeautifiedClick(object sender, RoutedEventArgs e) => _ = SaveBeautifiedImage();
 
     private void OnResetDefaultsClick(object sender, RoutedEventArgs e) => ResetToDefaults();
+
+    private void NotifyDeliveredOnce()
+    {
+        if (_onDelivered is null)
+        {
+            return;
+        }
+
+        if (Interlocked.Exchange(ref _deliveredNotified, 1) == 0)
+        {
+            ExecuteCallbackSafely(_onDelivered);
+        }
+    }
 
     private void PersistPreferences()
     {

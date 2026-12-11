@@ -156,6 +156,8 @@ public sealed record QueuePreferences
 
     public bool ClearQueueAfterDelivery { get; init; }
 
+    public bool ApplyBeautifyToCollage { get; init; }
+
     public QueuePreferences Normalize()
     {
         return new QueuePreferences
@@ -163,7 +165,8 @@ public sealed record QueuePreferences
             CollageLayout = Enum.IsDefined(CollageLayout) ? CollageLayout : CollageLayout.Vertical,
             ShowCollageStepBadges = ShowCollageStepBadges,
             PathFormatMode = Enum.IsDefined(PathFormatMode) ? PathFormatMode : AiPathFormatMode.NewLineList,
-            ClearQueueAfterDelivery = ClearQueueAfterDelivery
+            ClearQueueAfterDelivery = ClearQueueAfterDelivery,
+            ApplyBeautifyToCollage = ApplyBeautifyToCollage
         };
     }
 }

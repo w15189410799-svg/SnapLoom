@@ -217,7 +217,7 @@
                     Focusable="False"
                     Style="{StaticResource SettingsPrimaryButtonStyle}"
                     Click="OnCopyBeautifiedClick" />
-            <UniformGrid Columns="2" Margin="-3,8,-3,0">
+            <UniformGrid x:Name="SecondaryActionsGrid" Columns="2" Margin="-3,8,-3,0">
               <Button x:Name="EnqueueBeautifiedButton"
                       Content="加入队列 (Space)"
                       Margin="3,0"

@@ -277,8 +277,8 @@ public sealed class SelectToolOverlayTests
             Assert.True(overlay.IsSizePresetHostVisible);
             Assert.Same(activeStyle, overlay.SizePresetButtons[2].Style); // 回显 Large
             Assert.True(
-                overlay.ActionToolbarPlacement.Width < 680.0,
-                $"Expected Select Shape toolbar width < 680, got {overlay.ActionToolbarPlacement.Width:0.0}");
+                overlay.ActionToolbarPlacement.Width < 720.0,
+                $"Expected Select Shape toolbar width < 720, got {overlay.ActionToolbarPlacement.Width:0.0}");
 
             coordinator.HandleSetShapeFillMode(AnnotationShapeFillMode.Fill);
             coordinator.HandleSetAnnotationColor(AnnotationColor.Green);

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
@@ -94,7 +95,8 @@ public partial class App : Application, IDisposable
             requestRunCustomAction: OnPinCustomActionRequested,
             pinDeliveredHandler: OnPinDeliveredForHistory,
             pinActiveTextExtractedHandler: OnPinActiveTextExtractedForHistory,
-            beautifyDeliveredHandler: OnBeautifyDeliveredForHistory);
+            beautifyDeliveredHandler: OnBeautifyDeliveredForHistory,
+            saveImageWithResultAction: SaveImageAsPngWithResult);
 
         QueueDeliveryService deliveryService = new(stagingQueue, queueStore, _clipboardService);
         _queueDockManager = new QueueDockManager(
@@ -103,8 +105,10 @@ public partial class App : Application, IDisposable
             monitorService,
             Dispatcher,
             initialPreferences: _appConfig.Queue);
+        _queueDockManager.BeautifyPreferencesProvider = () => _appConfig.Beautify;
         _queueDockManager.QueueCustomActionsProvider = GetEnabledQueueCustomActions;
         _queueDockManager.CustomActionRequested += OnQueueCustomActionRequested;
+        _queueDockManager.OpenSmartCollageBeautifyPreviewRequested += OnQueueCollageBeautifyPreviewRequested;
         _queueDockManager.ContinueCaptureRequested += OnTriggerCaptureRequested;
         _queueDockManager.DeliveryCompleted += OnQueueDeliveryCompleted;
         _queueDockManager.PreferencesChanged += OnQueuePreferencesChanged;
@@ -272,8 +276,10 @@ public partial class App : Application, IDisposable
 
         if (_queueDockManager is not null)
         {
+            _queueDockManager.BeautifyPreferencesProvider = null;
             _queueDockManager.QueueCustomActionsProvider = null;
             _queueDockManager.CustomActionRequested -= OnQueueCustomActionRequested;
+            _queueDockManager.OpenSmartCollageBeautifyPreviewRequested -= OnQueueCollageBeautifyPreviewRequested;
             _queueDockManager.ContinueCaptureRequested -= OnTriggerCaptureRequested;
             _queueDockManager.DeliveryCompleted -= OnQueueDeliveryCompleted;
             _queueDockManager.PreferencesChanged -= OnQueuePreferencesChanged;
@@ -746,6 +752,25 @@ public partial class App : Application, IDisposable
                     }
 
                     break;
+
+                case SelectionOutcomeKind.Beautify:
+                    if (mcpRequested)
+                    {
+                        RecordHistoryCapture(
+                            args.Image,
+                            HistoryDeliveryKind.McpInteractive,
+                            args.SourceWindowTitle,
+                            args.SourceProcessName,
+                            redactionCount: args.RedactionCount);
+                    }
+
+                    _ = _pinWindowManager?.OpenBeautifyWindowForImage(
+                        args.Image,
+                        sourceWindowTitle: args.SourceWindowTitle,
+                        sourceProcessName: args.SourceProcessName,
+                        sourceHistoryBinding: null,
+                        sourceRedactionCount: args.RedactionCount);
+                    break;
             }
         }
         catch (Exception ex)
@@ -917,18 +942,58 @@ public partial class App : Application, IDisposable
             return;
         }
 
+        if (result.Kind == QueueDeliveryKind.SmartCollage &&
+            result.IsBeautified &&
+            result.CollageResult is { } beautifiedCollage)
+        {
+            RecordHistoryCapture(
+                beautifiedCollage.Image,
+                HistoryDeliveryKind.Beautify | HistoryDeliveryKind.Clipboard,
+                sourceWindowTitle: string.Create(CultureInfo.InvariantCulture, $"连拍美化拼图 ({result.DeliveredItemCount} 张)"),
+                sourceProcessName: string.Empty,
+                preEncodedPngBytes: beautifiedCollage.PngBytes);
+        }
+
         // 若启用了「交付后清空」，胶囊会立即收起，此时补发一次托盘气泡提示确认已写入剪贴板。
         if (_queueDockManager is { IsDockVisible: false })
         {
             string summary = result.Kind switch
             {
                 QueueDeliveryKind.FileDropList => $"已复制 {result.DeliveredItemCount} 张独立原图，按 Ctrl+V 一次粘贴。",
-                QueueDeliveryKind.SmartCollage => $"已复制 {result.DeliveredItemCount} 张智能拼图，按 Ctrl+V 粘贴。",
+                QueueDeliveryKind.SmartCollage => result.IsBeautified
+                    ? $"已复制美化拼图 ({result.DeliveredItemCount} 张)，按 Ctrl+V 粘贴。"
+                    : $"已复制拼图 ({result.DeliveredItemCount} 张)，按 Ctrl+V 粘贴。",
                 QueueDeliveryKind.FormattedPaths => $"已复制 {result.DeliveredItemCount} 条图片路径，可直接粘贴给 AI。",
                 _ => "已写入剪贴板。"
             };
 
             _trayIcon?.ShowBalloonTip("队列交付完成", summary, TrayBalloonIcon.Info);
+        }
+    }
+
+    private void OnQueueCollageBeautifyPreviewRequested(CollageBeautifyPreviewRequest request)
+    {
+        if (_pinWindowManager is null)
+        {
+            return;
+        }
+
+        try
+        {
+            string sourceTitle = string.Create(CultureInfo.InvariantCulture, $"连拍拼图 ({request.SourceItemIds.Count} 张)");
+            _ = _pinWindowManager.OpenBeautifyWindowForImage(
+                request.CollageResult.Image,
+                sourceWindowTitle: sourceTitle,
+                sourceProcessName: string.Empty,
+                sourceHistoryBinding: null,
+                sourceRedactionCount: 0,
+                allowPushToQueue: false,
+                onDelivered: () => _ = _queueDockManager?.CompleteExternalCollageDeliveryIfAutoClear(request.SourceItemIds));
+        }
+        catch (Exception ex)
+        {
+            HandleBackgroundCallbackError(ex);
+            _trayIcon?.ShowBalloonTip("打开拼图美化预览失败", ex.Message, TrayBalloonIcon.Error);
         }
     }
 
@@ -984,9 +1049,14 @@ public partial class App : Application, IDisposable
 
     private void SaveImageAsPng(CapturedImage image, Window? owner)
     {
+        _ = SaveImageAsPngWithResult(image, owner);
+    }
+
+    private bool SaveImageAsPngWithResult(CapturedImage image, Window? owner)
+    {
         if (!SaveImageAsPng(image, owner, out byte[]? savedPngBytes))
         {
-            return;
+            return false;
         }
 
         if (owner is PinWindow pinWindow)
@@ -1006,8 +1076,11 @@ public partial class App : Application, IDisposable
                 beautifyWindow.SourceHistoryBinding,
                 image,
                 HistoryDeliveryKind.Beautify | HistoryDeliveryKind.FileSave,
-                preEncodedPngBytes: savedPngBytes);
+                preEncodedPngBytes: savedPngBytes,
+                redactionCount: beautifyWindow.SourceRedactionCount);
         }
+
+        return true;
     }
 
     private bool SaveImageAsPng(CapturedImage image, Window? owner, out byte[]? savedPngBytes)

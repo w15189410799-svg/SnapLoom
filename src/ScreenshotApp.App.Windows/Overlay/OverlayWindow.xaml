@@ -391,6 +391,12 @@
                     Click="OnPinButtonClick">
               <Path Data="{StaticResource IconPinGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
             </Button>
+            <Button x:Name="BeautifyButton"
+                    ToolTip="美化出片 (B)"
+                    Style="{StaticResource ToolbarActionButtonStyle}"
+                    Click="OnBeautifyButtonClick">
+              <Path Data="{StaticResource IconBeautifyGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+            </Button>
             <Button x:Name="SaveButton"
                     ToolTip="保存为 PNG (Ctrl+S)"
                     Style="{StaticResource ToolbarActionButtonStyle}"
