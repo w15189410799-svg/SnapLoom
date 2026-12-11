@@ -99,6 +99,7 @@ public sealed partial class OverlayWindow : Window
         EraserToolButton,
         StepCounterToolButton,
         SpotlightToolButton,
+        LoupeToolButton,
         UndoButton,
         RedoButton,
         SmartRedactButton,
@@ -121,7 +122,8 @@ public sealed partial class OverlayWindow : Window
         TextToolButton,
         EraserToolButton,
         StepCounterToolButton,
-        SpotlightToolButton
+        SpotlightToolButton,
+        LoupeToolButton
     ];
 
     internal IReadOnlyList<Button> SizePresetButtons =>
@@ -969,6 +971,11 @@ public sealed partial class OverlayWindow : Window
                 e.Handled = true;
                 break;
 
+            case Key.D0 when !ctrlPressed && !altPressed:
+                _coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Loupe);
+                e.Handled = true;
+                break;
+
             case Key.S when ctrlPressed && !altPressed:
                 ExecuteUiActionSafely(_coordinator.HandleSaveSelection);
                 e.Handled = true;
@@ -1188,7 +1195,7 @@ public sealed partial class OverlayWindow : Window
         return handle switch
         {
             AnnotationEditHandle.Body => Cursors.SizeAll,
-            AnnotationEditHandle.LineStart or AnnotationEditHandle.LineEnd or AnnotationEditHandle.PolylineVertex => Cursors.Hand,
+            AnnotationEditHandle.LineStart or AnnotationEditHandle.LineEnd or AnnotationEditHandle.PolylineVertex or AnnotationEditHandle.LoupeSource => Cursors.Hand,
             AnnotationEditHandle.TopLeft or AnnotationEditHandle.BottomRight => Cursors.SizeNWSE,
             AnnotationEditHandle.TopRight or AnnotationEditHandle.BottomLeft => Cursors.SizeNESW,
             AnnotationEditHandle.Top or AnnotationEditHandle.Bottom => Cursors.SizeNS,

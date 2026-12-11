@@ -51,10 +51,14 @@ public sealed class OverlayToolbarTests
             Assert.True(overlay.IsActionToolbarVisible);
             Assert.False(overlay.ActionToolbarPlacement.IsEmpty);
 
-            // 全部 20 个主工具条按钮（独立选择工具 + 9 大类标注入口 + 撤销/重做 + 智能脱敏/提取文字/长截图/贴图/保存/入队/取消/确认）必须使用 16x16 矢量 Path 图标并配置非空中文 Tooltip
+            // 全部 21 个主工具条按钮（独立选择工具 + 10 大类标注入口 + 撤销/重做 + 智能脱敏/提取文字/长截图/贴图/保存/入队/取消/确认）必须使用 16x16 矢量 Path 图标并配置非空中文 Tooltip
             IReadOnlyList<Button> primaryButtons = overlay.PrimaryToolbarButtons;
-            Assert.Equal(20, primaryButtons.Count);
-            Assert.Equal(9, overlay.AnnotationGroupButtons.Count);
+            Assert.Equal(21, primaryButtons.Count);
+            Assert.Equal(10, overlay.AnnotationGroupButtons.Count);
+            Assert.Equal("放大镜 (0)", overlay.LoupeToolButtonControl.ToolTip as string);
+            Assert.Same(
+                overlay.FindResource("IconLoupeGeometry"),
+                Assert.IsType<Path>(FindIconPath(overlay.LoupeToolButtonControl.Content)).Data);
             Assert.Same(overlay.SelectToolButtonControl, primaryButtons[0]);
             Assert.Equal("选择/编辑标注 (V)", overlay.SelectToolButtonControl.ToolTip as string);
             Assert.Same(

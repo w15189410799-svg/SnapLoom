@@ -17,6 +17,7 @@ public sealed partial class AnnotationSessionState
     private AnnotationSizePreset _eraserSizePreset = AnnotationToolStyle.GetDefaultSizePreset(AnnotationToolGroup.Eraser);
     private AnnotationToolStyle _stepCounterStyle = AnnotationToolStyle.GetDefault(AnnotationToolGroup.StepCounter);
     private AnnotationSizePreset _spotlightSizePreset = AnnotationToolStyle.GetDefaultSizePreset(AnnotationToolGroup.Spotlight);
+    private AnnotationToolStyle _loupeStyle = AnnotationToolStyle.GetDefault(AnnotationToolGroup.Loupe);
 
     // 无工具态（AnnotationTool.None）与选择工具态回退读值及旧版顶层配置兼容槽位。
     private AnnotationColor _fallbackColor = AnnotationColor.Red;
@@ -30,6 +31,7 @@ public sealed partial class AnnotationSessionState
         AnnotationToolGroup.Highlighter => _highlighterStyle.Color,
         AnnotationToolGroup.Text => _textStyle.Color,
         AnnotationToolGroup.StepCounter => _stepCounterStyle.Color,
+        AnnotationToolGroup.Loupe => _loupeStyle.Color,
         _ => _fallbackColor
     };
 
@@ -44,6 +46,7 @@ public sealed partial class AnnotationSessionState
         AnnotationToolGroup.Eraser => _eraserSizePreset,
         AnnotationToolGroup.StepCounter => _stepCounterStyle.SizePreset,
         AnnotationToolGroup.Spotlight => _spotlightSizePreset,
+        AnnotationToolGroup.Loupe => _loupeStyle.SizePreset,
         _ => _fallbackSizePreset
     };
 
@@ -61,6 +64,7 @@ public sealed partial class AnnotationSessionState
             AnnotationToolGroup.Highlighter => _highlighterStyle.Color,
             AnnotationToolGroup.Text => _textStyle.Color,
             AnnotationToolGroup.StepCounter => _stepCounterStyle.Color,
+            AnnotationToolGroup.Loupe => _loupeStyle.Color,
             _ => AnnotationToolStyle.GetDefaultColor(group)
         };
     }
@@ -78,6 +82,7 @@ public sealed partial class AnnotationSessionState
             AnnotationToolGroup.Eraser => _eraserSizePreset,
             AnnotationToolGroup.StepCounter => _stepCounterStyle.SizePreset,
             AnnotationToolGroup.Spotlight => _spotlightSizePreset,
+            AnnotationToolGroup.Loupe => _loupeStyle.SizePreset,
             _ => AnnotationToolStyle.GetDefaultSizePreset(group)
         };
     }
@@ -99,7 +104,8 @@ public sealed partial class AnnotationSessionState
             Text = _textStyle,
             EraserSizePreset = _eraserSizePreset,
             StepCounter = _stepCounterStyle,
-            SpotlightSizePreset = _spotlightSizePreset
+            SpotlightSizePreset = _spotlightSizePreset,
+            Loupe = _loupeStyle
         };
     }
 
@@ -159,6 +165,15 @@ public sealed partial class AnnotationSessionState
                 }
 
                 _stepCounterStyle = _stepCounterStyle with { Color = color };
+                return true;
+
+            case AnnotationToolGroup.Loupe:
+                if (_loupeStyle.Color == color)
+                {
+                    return false;
+                }
+
+                _loupeStyle = _loupeStyle with { Color = color };
                 return true;
 
             default:
@@ -256,6 +271,15 @@ public sealed partial class AnnotationSessionState
                 _spotlightSizePreset = preset;
                 return true;
 
+            case AnnotationToolGroup.Loupe:
+                if (_loupeStyle.SizePreset == preset)
+                {
+                    return false;
+                }
+
+                _loupeStyle = _loupeStyle with { SizePreset = preset };
+                return true;
+
             default:
                 return false;
         }
@@ -289,6 +313,7 @@ public sealed partial class AnnotationSessionState
         _eraserSizePreset = SanitizeSizePreset(AnnotationToolGroup.Eraser, styles.EraserSizePreset);
         _stepCounterStyle = SanitizeToolStyle(AnnotationToolGroup.StepCounter, styles.StepCounter);
         _spotlightSizePreset = SanitizeSizePreset(AnnotationToolGroup.Spotlight, styles.SpotlightSizePreset);
+        _loupeStyle = SanitizeToolStyle(AnnotationToolGroup.Loupe, styles.Loupe);
 
         _fallbackColor = fallbackColor ?? _shapeStyle.Color;
         _fallbackSizePreset = fallbackSizePreset is { } fbSize && Enum.IsDefined(fbSize)

@@ -61,6 +61,7 @@ public static partial class AnnotationEraserMath
             PolylineAnnotation polyline => IsPolylineTouchedByEraser(polyline, eraser),
             TextAnnotation text => IsTextTouchedByEraser(text, eraser),
             StepAnnotation step => IsStepTouchedByEraser(step, eraser),
+            LoupeAnnotation loupe => IsLoupeTouchedByEraser(loupe, eraser),
             _ => false
         };
     }

@@ -68,6 +68,10 @@ public sealed partial class PinAnnotationCanvasElement
             case StepAnnotation step:
                 DrawStepAnnotation(dc, step);
                 break;
+
+            case LoupeAnnotation loupe:
+                DrawLoupeAnnotation(dc, loupe, imageBounds);
+                break;
         }
     }
 

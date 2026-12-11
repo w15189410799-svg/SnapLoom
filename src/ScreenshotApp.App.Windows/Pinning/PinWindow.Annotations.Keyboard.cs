@@ -168,6 +168,11 @@ public sealed partial class PinWindow
                 e.Handled = true;
                 return true;
 
+            case Key.D0 when !ctrl && !alt && !shift:
+                HandleToolbarSelectToolGroup(AnnotationToolGroup.Loupe);
+                e.Handled = true;
+                return true;
+
             case Key.M when !ctrl && !alt && !shift:
                 StartSmartRedaction();
                 e.Handled = true;

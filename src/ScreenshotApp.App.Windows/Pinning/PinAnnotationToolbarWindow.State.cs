@@ -32,6 +32,7 @@ public sealed partial class PinAnnotationToolbarWindow
         EraserToolButton.Style = activeGroup == AnnotationToolGroup.Eraser ? activeStyle : normalStyle;
         StepCounterToolButton.Style = activeGroup == AnnotationToolGroup.StepCounter ? activeStyle : normalStyle;
         SpotlightToolButton.Style = activeGroup == AnnotationToolGroup.Spotlight ? activeStyle : normalStyle;
+        LoupeToolButton.Style = activeGroup == AnnotationToolGroup.Loupe ? activeStyle : normalStyle;
 
         SyncDynamicIcons(session, strokeIconStyle, fillIconStyle);
 
@@ -58,8 +59,10 @@ public sealed partial class PinAnnotationToolbarWindow
         bool hasSubMode = SyncDrawingSubModeHost(session, normalStyle, activeStyle);
         bool showSize = ShouldShowSizePresets(session);
         bool showSpotlightDim = session.ActiveTool == AnnotationTool.Spotlight;
+        bool showLoupeZoom = session.ActiveTool == AnnotationTool.Loupe;
         SizePresetHost.Visibility = showSize ? Visibility.Visible : Visibility.Collapsed;
         SpotlightDimHost.Visibility = showSpotlightDim ? Visibility.Visible : Visibility.Collapsed;
+        LoupeZoomHost.Visibility = showLoupeZoom ? Visibility.Visible : Visibility.Collapsed;
         if (showSize)
         {
             SyncSizeButtons(session.SizePreset, session.ActiveTool, normalStyle, activeStyle);
@@ -68,11 +71,15 @@ public sealed partial class PinAnnotationToolbarWindow
         {
             SyncSpotlightDimButtons(session.SizePreset, normalStyle, activeStyle);
         }
+        else if (showLoupeZoom)
+        {
+            SyncLoupeZoomButtons(session.LoupeZoomFactor, normalStyle, activeStyle);
+        }
 
         bool showColors = AnnotationToolStyle.SupportsColor(activeGroup);
         ColorPaletteHost.Visibility = showColors ? Visibility.Visible : Visibility.Collapsed;
-        ColorPaletteDivider.Visibility = (showSize || showSpotlightDim) && showColors ? Visibility.Visible : Visibility.Collapsed;
-        SubModeDivider.Visibility = hasSubMode && (showSize || showSpotlightDim || showColors) ? Visibility.Visible : Visibility.Collapsed;
+        ColorPaletteDivider.Visibility = (showSize || showSpotlightDim || showLoupeZoom) && showColors ? Visibility.Visible : Visibility.Collapsed;
+        SubModeDivider.Visibility = hasSubMode && (showSize || showSpotlightDim || showLoupeZoom || showColors) ? Visibility.Visible : Visibility.Collapsed;
         if (showColors)
         {
             SyncColorSwatches(session.Color);
@@ -91,6 +98,7 @@ public sealed partial class PinAnnotationToolbarWindow
         StepCounterSubModeHost.Visibility = Visibility.Collapsed;
         SpotlightSubModeHost.Visibility = Visibility.Collapsed;
         SpotlightDimHost.Visibility = Visibility.Collapsed;
+        LoupeZoomHost.Visibility = Visibility.Collapsed;
 
         if (session.IsEditingText && session.ActiveTextDraft is { } draft)
         {
@@ -185,6 +193,19 @@ public sealed partial class PinAnnotationToolbarWindow
                 AnnotationHintText.Text = "拖拽缩放亮区 · Delete 删除";
                 return;
 
+            case LoupeAnnotation loupe:
+                ShapeSubModeHost.Visibility = Visibility.Collapsed;
+                LineSubModeHost.Visibility = Visibility.Collapsed;
+                SubModeDivider.Visibility = Visibility.Collapsed;
+                SizePresetHost.Visibility = Visibility.Collapsed;
+                LoupeZoomHost.Visibility = Visibility.Visible;
+                SyncLoupeZoomButtons(loupe.ZoomFactor, normalStyle, activeStyle);
+                ColorPaletteHost.Visibility = Visibility.Visible;
+                ColorPaletteDivider.Visibility = Visibility.Visible;
+                SyncColorSwatches(loupe.BorderColor);
+                AnnotationHintText.Text = "拖源点拉引导线 · 拖镜缘缩放 · Delete 删除";
+                return;
+
             default:
                 ShapeSubModeHost.Visibility = Visibility.Collapsed;
                 LineSubModeHost.Visibility = Visibility.Collapsed;
@@ -276,6 +297,14 @@ public sealed partial class PinAnnotationToolbarWindow
         SpotlightDimDarkButton.Style = preset == AnnotationSizePreset.Large ? activeStyle : normalStyle;
     }
 
+    private void SyncLoupeZoomButtons(float zoomFactor, Style normalStyle, Style activeStyle)
+    {
+        float preset = AnnotationLoupeMath.NormalizeZoomPreset(zoomFactor);
+        LoupeZoom15Button.Style = MathF.Abs(preset - 1.5f) < 0.01f ? activeStyle : normalStyle;
+        LoupeZoom20Button.Style = MathF.Abs(preset - 2.0f) < 0.01f ? activeStyle : normalStyle;
+        LoupeZoom30Button.Style = MathF.Abs(preset - 3.0f) < 0.01f ? activeStyle : normalStyle;
+    }
+
     private void SyncShapeSubButtons(
         AnnotationShapeKind kind,
         AnnotationShapeFillMode fillMode,
@@ -357,6 +386,7 @@ public sealed partial class PinAnnotationToolbarWindow
         AnnotationTool.Highlighter => session.HighlighterDrawMode == AnnotationRegionDrawMode.Brush,
         AnnotationTool.Eraser => session.EraserMode == AnnotationEraserMode.Brush,
         AnnotationTool.Spotlight => false,
+        AnnotationTool.Loupe => false,
         _ => true
     };
 
@@ -380,6 +410,7 @@ public sealed partial class PinAnnotationToolbarWindow
             },
             AnnotationTool.StepCounter => "单击打编号 · 拖拽拉尖尾 · E/Esc 完成",
             AnnotationTool.Spotlight => "拖拽框选高亮区 · 可画多处 · E/Esc 完成",
+            AnnotationTool.Loupe => "轻点默认 / 拖拽调半径 · 拖圆心拉引导线",
             _ => "滚轮缩放 · E/Esc 完成"
         };
     }

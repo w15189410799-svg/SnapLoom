@@ -58,7 +58,62 @@ public sealed partial class OverlayCanvasElement
             case SpotlightAnnotation spotlight:
                 DrawActiveSpotlightHandles(dc, monitor, spotlight, scaleX, scaleY);
                 break;
+
+            case LoupeAnnotation loupe:
+                DrawActiveLoupeHandles(dc, monitor, loupe, scaleX, scaleY);
+                break;
         }
+    }
+
+    private static void DrawActiveLoupeHandles(
+        DrawingContext dc,
+        MonitorInfo monitor,
+        LoupeAnnotation loupe,
+        double scaleX,
+        double scaleY)
+    {
+        (AnnotationEditHandle Handle, PixelPoint Position)[] resizeHandles = AnnotationLoupeMath.GetResizeHandlePoints(loupe);
+        for (int i = 0; i < resizeHandles.Length; i++)
+        {
+            DrawCircularHandle(dc, monitor, resizeHandles[i].Position, radiusLogical: 4.0, scaleX, scaleY);
+        }
+
+        DrawLoupeSourceReticleHandle(dc, monitor, loupe.SourceCenter, scaleX, scaleY);
+    }
+
+    private static void DrawLoupeSourceReticleHandle(
+        DrawingContext dc,
+        MonitorInfo monitor,
+        PixelPoint sourceCenter,
+        double scaleX,
+        double scaleY)
+    {
+        PixelRect monBounds = monitor.PhysicalBounds;
+        if (sourceCenter.X < monBounds.Left - 16 || sourceCenter.X > monBounds.Right + 16 ||
+            sourceCenter.Y < monBounds.Top - 16 || sourceCenter.Y > monBounds.Bottom + 16)
+        {
+            return;
+        }
+
+        Point center = ToLocalPoint(sourceCenter.X, sourceCenter.Y, monitor, scaleX, scaleY);
+        double ringRx = 6.5;
+        double ringRy = 6.5 * (scaleX / scaleY);
+        double armX = 9.5;
+        double armY = 9.5 * (scaleX / scaleY);
+
+        Pen haloPen = new(ActiveHandleOuterHaloBrush, 3.0 / scaleX);
+        haloPen.Freeze();
+        Pen accentPen = new(ActiveHandleAccentBrush, 1.5 / scaleX);
+        accentPen.Freeze();
+
+        dc.DrawLine(haloPen, new Point(center.X - armX, center.Y), new Point(center.X + armX, center.Y));
+        dc.DrawLine(haloPen, new Point(center.X, center.Y - armY), new Point(center.X, center.Y + armY));
+        dc.DrawEllipse(null, haloPen, center, ringRx, ringRy);
+
+        dc.DrawLine(accentPen, new Point(center.X - armX, center.Y), new Point(center.X + armX, center.Y));
+        dc.DrawLine(accentPen, new Point(center.X, center.Y - armY), new Point(center.X, center.Y + armY));
+        dc.DrawEllipse(null, accentPen, center, ringRx, ringRy);
+        dc.DrawEllipse(ActiveHandleFillBrush, accentPen, center, 2.4, 2.4 * (scaleX / scaleY));
     }
 
     private static void DrawActiveStepOverlay(

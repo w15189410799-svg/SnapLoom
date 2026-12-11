@@ -93,7 +93,38 @@ public sealed partial class PinAnnotationCanvasElement
                 }
 
                 break;
+
+            case LoupeAnnotation loupe:
+                (AnnotationEditHandle Handle, PixelPoint Position)[] loupeHandles = AnnotationLoupeMath.GetResizeHandlePoints(loupe);
+                for (int i = 0; i < loupeHandles.Length; i++)
+                {
+                    DrawCircularHandle(dc, loupeHandles[i].Position, radiusLogical: 4.0);
+                }
+
+                DrawLoupeSourceReticleHandle(dc, loupe.SourceCenter);
+                break;
         }
+    }
+
+    private void DrawLoupeSourceReticleHandle(DrawingContext dc, PixelPoint sourceCenter)
+    {
+        Point center = ToCanvasPoint(sourceCenter.X, sourceCenter.Y);
+        const double ringR = 6.5;
+        const double arm = 9.5;
+
+        Pen haloPen = new(ActiveHandleOuterHaloBrush, 2.6);
+        haloPen.Freeze();
+        Pen accentPen = new(ActiveHandleAccentBrush, 1.4);
+        accentPen.Freeze();
+
+        dc.DrawLine(haloPen, new Point(center.X - arm, center.Y), new Point(center.X + arm, center.Y));
+        dc.DrawLine(haloPen, new Point(center.X, center.Y - arm), new Point(center.X, center.Y + arm));
+        dc.DrawEllipse(null, haloPen, center, ringR, ringR);
+
+        dc.DrawLine(accentPen, new Point(center.X - arm, center.Y), new Point(center.X + arm, center.Y));
+        dc.DrawLine(accentPen, new Point(center.X, center.Y - arm), new Point(center.X, center.Y + arm));
+        dc.DrawEllipse(null, accentPen, center, ringR, ringR);
+        dc.DrawEllipse(ActiveHandleFillBrush, accentPen, center, 2.4, 2.4);
     }
 
     private void DrawEraserCursorPreview(DrawingContext dc, AnnotationSessionState session, PixelPoint cursorImagePoint)

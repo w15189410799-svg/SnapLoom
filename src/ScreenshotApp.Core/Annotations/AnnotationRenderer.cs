@@ -100,6 +100,13 @@ public static partial class AnnotationRenderer
         }
         else
         {
+            bool needsLoupeSafeSnapshot = AnnotationLoupeMath.HasAnyLoupe(annotations) &&
+                                          HasAnyVisibleMosaic(annotations);
+            using SKImage? loupeSafeSnapshot = needsLoupeSafeSnapshot
+                ? BuildLoupeSafeSampleImage(sourceImage, baseImage, annotations, originBounds, width, height)
+                : null;
+            SKImage loupeSampleImage = loupeSafeSnapshot ?? baseImage;
+
             foreach (AnnotationItem item in annotations)
             {
                 switch (item)
@@ -121,7 +128,7 @@ public static partial class AnnotationRenderer
                         break;
 
                     default:
-                        DrawSingleForegroundItem(canvas, item, originX, originY);
+                        DrawSingleForegroundItem(canvas, item, loupeSampleImage, originX, originY, width, height);
                         break;
                 }
             }

@@ -29,6 +29,7 @@ public static partial class AnnotationEraserMath
             TextAnnotation text => IsTextFullyErased(text, erasersAbove),
             StepAnnotation step => IsStepFullyErased(step, erasersAbove),
             SpotlightAnnotation => false,
+            LoupeAnnotation loupe => IsLoupeFullyErased(loupe, erasersAbove),
             _ => false
         };
     }

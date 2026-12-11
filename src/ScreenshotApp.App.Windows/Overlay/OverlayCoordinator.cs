@@ -143,6 +143,7 @@ public sealed partial class OverlayCoordinator : IDisposable
         EraserDrawMode = _activeAnnotations.EraserDrawMode,
         EraserMode = _activeAnnotations.EraserMode,
         SpotlightShape = _activeAnnotations.SpotlightShape,
+        LoupeZoomFactor = _activeAnnotations.LoupeZoomFactor,
         ToolStyles = AnnotationToolStylesPreferences.FromToolStyleSet(_activeAnnotations.GetToolStylesSnapshot())
     };
 
@@ -164,6 +165,7 @@ public sealed partial class OverlayCoordinator : IDisposable
         _ = _activeAnnotations.SetRegionDrawMode(AnnotationTool.Eraser, normalized.EraserDrawMode);
         _ = _activeAnnotations.SetEraserMode(normalized.GetEffectiveEraserMode());
         _ = _activeAnnotations.SetSpotlightShape(normalized.SpotlightShape);
+        _ = _activeAnnotations.SetLoupeZoomFactor(normalized.LoupeZoomFactor);
         _preferredColorFormat = normalized.PickerColorFormat;
 
         if (_activeSession is not null)

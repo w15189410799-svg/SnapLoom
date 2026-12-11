@@ -180,6 +180,9 @@ public static partial class PinAnnotationPayloadCodec
             case KindSpotlight:
                 return TryReadSpotlight(element, out item);
 
+            case KindLoupe:
+                return TryReadLoupe(element, out item);
+
             default:
                 return false;
         }
@@ -335,6 +338,29 @@ public static partial class PinAnnotationPayloadCodec
         }
 
         item = new SpotlightAnnotation(bounds, shape, (byte)rawDimAlpha);
+        return true;
+    }
+
+    private static bool TryReadLoupe(JsonElement element, out AnnotationItem? item)
+    {
+        item = null;
+        if (!TryReadPoint(element, "lensCenter", out PixelPoint lensCenter) ||
+            !TryReadPoint(element, "sourceCenter", out PixelPoint sourceCenter) ||
+            !TryReadPositiveFloat(element, "radius", out float radius) ||
+            radius < LoupeAnnotation.MinRadius ||
+            radius > LoupeAnnotation.MaxRadius ||
+            !TryReadPositiveFloat(element, "zoomFactor", out float zoomFactor) ||
+            zoomFactor < LoupeAnnotation.MinZoomFactor ||
+            zoomFactor > LoupeAnnotation.MaxZoomFactor ||
+            !TryReadColor(element, "borderColor", out AnnotationColor borderColor) ||
+            !TryReadPositiveFloat(element, "borderWidth", out float borderWidth) ||
+            borderWidth < LoupeAnnotation.MinBorderWidth ||
+            borderWidth > LoupeAnnotation.MaxBorderWidth)
+        {
+            return false;
+        }
+
+        item = new LoupeAnnotation(lensCenter, sourceCenter, radius, zoomFactor, borderColor, borderWidth);
         return true;
     }
 }

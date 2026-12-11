@@ -19,7 +19,8 @@ public enum AnnotationEditHandle
     BottomRight,
     Bottom,
     BottomLeft,
-    Left
+    Left,
+    LoupeSource
 }
 
 /// <summary>
@@ -32,7 +33,7 @@ public static partial class AnnotationEditMath
 
     public static bool SupportsActiveEdit(AnnotationItem? item)
     {
-        return item is ShapeAnnotation or PolylineAnnotation or TextAnnotation or StepAnnotation or SpotlightAnnotation;
+        return item is ShapeAnnotation or PolylineAnnotation or TextAnnotation or StepAnnotation or SpotlightAnnotation or LoupeAnnotation;
     }
 
     public static float GetHandleHitRadius(double dpiScale = 1.0)
@@ -116,6 +117,7 @@ public static partial class AnnotationEditMath
             TextAnnotation text => new AnnotationEditHit(HitTestText(text, physicalX, physicalY, bodyTolerance)),
             StepAnnotation step => new AnnotationEditHit(HitTestStep(step, physicalX, physicalY, handleRadius, bodyTolerance)),
             SpotlightAnnotation spotlight => new AnnotationEditHit(HitTestSpotlight(spotlight, physicalX, physicalY, handleRadius, bodyTolerance)),
+            LoupeAnnotation loupe => new AnnotationEditHit(HitTestLoupe(loupe, physicalX, physicalY, handleRadius, bodyTolerance)),
             _ => AnnotationEditHit.None
         };
     }
@@ -149,6 +151,7 @@ public static partial class AnnotationEditMath
             TextAnnotation text => HitTestText(text, physicalX, physicalY, bodyTolerance) == AnnotationEditHandle.Body,
             StepAnnotation step => HitTestStepBody(step, physicalX, physicalY, bodyTolerance),
             SpotlightAnnotation spotlight => HitTestSpotlightBody(spotlight, physicalX, physicalY, bodyTolerance),
+            LoupeAnnotation loupe => HitTestLoupeBody(loupe, physicalX, physicalY, bodyTolerance),
             _ => false
         };
     }

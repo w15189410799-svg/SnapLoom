@@ -130,6 +130,22 @@ public sealed partial class OverlayCoordinator
         }
     }
 
+    internal void HandleSetLoupeZoomFactor(float zoomFactor)
+    {
+        if (_activeSession is null)
+        {
+            return;
+        }
+
+        float previousPreference = _activeAnnotations.LoupeZoomFactor;
+        _ = _activeAnnotations.SetLoupeZoomFactor(zoomFactor);
+        RefreshAllOverlays();
+        if (MathF.Abs(_activeAnnotations.LoupeZoomFactor - previousPreference) > 0.001f)
+        {
+            PreferencesChanged?.Invoke(CurrentAnnotationPreferences);
+        }
+    }
+
     internal void HandleStepNumberAdjust(int delta)
     {
         if (_activeSession is null)

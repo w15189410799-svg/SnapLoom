@@ -18,7 +18,8 @@ public readonly record struct AnnotationToolStyle(
             or AnnotationToolGroup.Text
             or AnnotationToolGroup.Eraser
             or AnnotationToolGroup.StepCounter
-            or AnnotationToolGroup.Spotlight;
+            or AnnotationToolGroup.Spotlight
+            or AnnotationToolGroup.Loupe;
     }
 
     public static bool SupportsColor(AnnotationToolGroup group)
@@ -28,7 +29,8 @@ public readonly record struct AnnotationToolStyle(
             or AnnotationToolGroup.Pen
             or AnnotationToolGroup.Highlighter
             or AnnotationToolGroup.Text
-            or AnnotationToolGroup.StepCounter;
+            or AnnotationToolGroup.StepCounter
+            or AnnotationToolGroup.Loupe;
     }
 
     public static bool SupportsSizePreset(AnnotationToolGroup group)
@@ -38,9 +40,12 @@ public readonly record struct AnnotationToolStyle(
 
     public static AnnotationColor GetDefaultColor(AnnotationToolGroup group)
     {
-        return group == AnnotationToolGroup.Highlighter
-            ? AnnotationColor.Amber
-            : AnnotationColor.Red;
+        return group switch
+        {
+            AnnotationToolGroup.Highlighter => AnnotationColor.Amber,
+            AnnotationToolGroup.Loupe => AnnotationColor.Blue,
+            _ => AnnotationColor.Red
+        };
     }
 
     public static AnnotationSizePreset GetDefaultSizePreset(AnnotationToolGroup group)
@@ -83,6 +88,8 @@ public sealed record AnnotationToolStyleSet
 
     public AnnotationSizePreset SpotlightSizePreset { get; init; } = AnnotationToolStyle.GetDefaultSizePreset(AnnotationToolGroup.Spotlight);
 
+    public AnnotationToolStyle Loupe { get; init; } = AnnotationToolStyle.GetDefault(AnnotationToolGroup.Loupe);
+
     public AnnotationColor GetColor(AnnotationToolGroup group)
     {
         return group switch
@@ -93,6 +100,7 @@ public sealed record AnnotationToolStyleSet
             AnnotationToolGroup.Highlighter => Highlighter.Color,
             AnnotationToolGroup.Text => Text.Color,
             AnnotationToolGroup.StepCounter => StepCounter.Color,
+            AnnotationToolGroup.Loupe => Loupe.Color,
             _ => AnnotationToolStyle.GetDefaultColor(group)
         };
     }
@@ -110,6 +118,7 @@ public sealed record AnnotationToolStyleSet
             AnnotationToolGroup.Eraser => EraserSizePreset,
             AnnotationToolGroup.StepCounter => StepCounter.SizePreset,
             AnnotationToolGroup.Spotlight => SpotlightSizePreset,
+            AnnotationToolGroup.Loupe => Loupe.SizePreset,
             _ => AnnotationToolStyle.GetDefaultSizePreset(group)
         };
     }

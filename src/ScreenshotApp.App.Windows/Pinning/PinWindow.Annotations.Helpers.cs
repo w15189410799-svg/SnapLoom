@@ -219,6 +219,26 @@ public sealed partial class PinWindow
             return;
         }
 
+        if (_editSession.IsDraggingActiveHandle)
+        {
+            Cursor = MapEditHandleCursor(_editSession.ActiveEditHandle);
+            return;
+        }
+
+        if (_editSession.ActiveTool != AnnotationTool.Select &&
+            !_editSession.IsDrawing &&
+            !_editSession.IsEditingText &&
+            _editSession.HasActiveAnnotation &&
+            _pinAnnotationCursorImagePoint is { } activePt)
+        {
+            AnnotationEditHandle activeHit = _editSession.HitTestActiveAnnotation(activePt.X, activePt.Y, SelectHitDpiScale);
+            if (activeHit != AnnotationEditHandle.None)
+            {
+                Cursor = MapEditHandleCursor(activeHit);
+                return;
+            }
+        }
+
         Cursor = _editSession.ActiveTool switch
         {
             AnnotationTool.None => Cursors.SizeAll,
@@ -255,15 +275,23 @@ public sealed partial class PinWindow
         }
 
         AnnotationSelectionHit hit = _editSession.HitTestForSelectTool(pt.X, pt.Y, ImageLocalBounds, SelectHitDpiScale);
-        return hit.Handle switch
+        return hit.Handle == AnnotationEditHandle.None
+            ? Cursors.Arrow
+            : MapEditHandleCursor(hit.Handle);
+    }
+
+    private static Cursor MapEditHandleCursor(AnnotationEditHandle handle)
+    {
+        return handle switch
         {
             AnnotationEditHandle.TopLeft or AnnotationEditHandle.BottomRight => Cursors.SizeNWSE,
             AnnotationEditHandle.TopRight or AnnotationEditHandle.BottomLeft => Cursors.SizeNESW,
             AnnotationEditHandle.Top or AnnotationEditHandle.Bottom => Cursors.SizeNS,
             AnnotationEditHandle.Left or AnnotationEditHandle.Right => Cursors.SizeWE,
             AnnotationEditHandle.Body => Cursors.SizeAll,
+            AnnotationEditHandle.LoupeSource => Cursors.Hand,
             AnnotationEditHandle.LineStart or AnnotationEditHandle.LineEnd or AnnotationEditHandle.PolylineVertex => Cursors.Cross,
-            _ => Cursors.Arrow
+            _ => Cursors.Cross
         };
     }
 

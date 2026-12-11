@@ -380,6 +380,13 @@ public sealed partial class AnnotationSessionState
                 break;
 
             default:
+                if (TryApplyLoupeHandleEdit(_editInitialItem, rawCursor, dx, dy, selectionBounds, out AnnotationItem? loupeUpdated) &&
+                    loupeUpdated is not null)
+                {
+                    updated = loupeUpdated;
+                    break;
+                }
+
                 if (!TryApplyExplainerHandleEdit(_editInitialItem, rawCursor, dx, dy, selectionBounds, lockConstraint, out AnnotationItem? explainerUpdated) ||
                     explainerUpdated is null)
                 {
@@ -464,6 +471,7 @@ public sealed partial class AnnotationSessionState
             PolylineAnnotation polyline => polyline with { Color = color },
             TextAnnotation text => text with { Color = color },
             StepAnnotation step => step with { Color = color },
+            LoupeAnnotation loupe => loupe with { BorderColor = color },
             _ => null
         });
     }
@@ -598,6 +606,14 @@ public sealed partial class AnnotationSessionState
                 return spotlight.Bounds.Width >= MinRectangleDimensionPixels &&
                        spotlight.Bounds.Height >= MinRectangleDimensionPixels;
 
+            case LoupeAnnotation loupe:
+                return float.IsFinite(loupe.Radius) &&
+                       loupe.Radius >= LoupeAnnotation.MinRadius &&
+                       loupe.Radius <= LoupeAnnotation.MaxRadius &&
+                       float.IsFinite(loupe.ZoomFactor) &&
+                       loupe.ZoomFactor >= LoupeAnnotation.MinZoomFactor &&
+                       loupe.ZoomFactor <= LoupeAnnotation.MaxZoomFactor;
+
             default:
                 return true;
         }
@@ -613,6 +629,7 @@ public sealed partial class AnnotationSessionState
             TextAnnotation => ActiveTool == AnnotationTool.Text,
             StepAnnotation => ActiveTool == AnnotationTool.StepCounter,
             SpotlightAnnotation spotlight => ActiveTool == AnnotationTool.Spotlight && SpotlightShape == spotlight.Shape,
+            LoupeAnnotation => ActiveTool == AnnotationTool.Loupe,
             _ => false
         };
     }

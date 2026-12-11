@@ -40,12 +40,14 @@ public sealed partial class OverlayCanvasElement : FrameworkElement
     private readonly byte[] _magnifierBuffer = new byte[MagnifierSampleGrid * MagnifierSampleGrid * 4];
     private readonly Dictionary<(int BlockSize, PixelRect SampleBounds), AnnotationColor> _mosaicColorCache = [];
     private readonly SpotlightEraserBrushCache _spotlightEraserCache = new();
+    private readonly LoupeSafeSampleCache _loupeSampleCache = new();
 
     private MonitorInfo? _monitor;
     private SelectionSessionState? _session;
     private AnnotationSessionState? _annotations;
     private Func<PixelRect, AnnotationColor>? _mosaicColorSampler;
     private ICapturedFrame? _frame;
+    private ImageSource? _backgroundBitmap;
     private ImageBrush? _eraserBackgroundBrush;
     private bool _showSizeBadge;
 
@@ -65,6 +67,10 @@ public sealed partial class OverlayCanvasElement : FrameworkElement
 
     internal int SpotlightEraserSnapshotBuildCount => _spotlightEraserCache.BuildCount;
 
+    internal bool HasCachedLoupeSafeSample => _loupeSampleCache.HasCachedSnapshot;
+
+    internal int LoupeSafeSampleBuildCount => _loupeSampleCache.BuildCount;
+
     public void BindState(
         MonitorInfo monitor,
         SelectionSessionState? session,
@@ -80,10 +86,12 @@ public sealed partial class OverlayCanvasElement : FrameworkElement
         _annotations = annotations;
         _mosaicColorSampler = mosaicColorSampler;
         _frame = frame;
+        _backgroundBitmap = backgroundBitmap;
         _showSizeBadge = showSizeBadge;
         _showEntryShortcutHint = showEntryShortcutHint;
         _mosaicColorCache.Clear();
         _spotlightEraserCache.Clear();
+        _loupeSampleCache.Clear();
 
         if (backgroundBitmap is not null)
         {
@@ -121,6 +129,7 @@ public sealed partial class OverlayCanvasElement : FrameworkElement
         _annotations = null;
         _mosaicColorSampler = null;
         _frame = null;
+        _backgroundBitmap = null;
         _eraserBackgroundBrush = null;
         _showSizeBadge = false;
         _showEntryShortcutHint = false;
@@ -129,6 +138,7 @@ public sealed partial class OverlayCanvasElement : FrameworkElement
         ClearAutoRedactionUxState();
         _mosaicColorCache.Clear();
         _spotlightEraserCache.Clear();
+        _loupeSampleCache.Clear();
         InvalidateVisual();
     }
 
@@ -157,6 +167,7 @@ public sealed partial class OverlayCanvasElement : FrameworkElement
         if (clippedHighlight.IsEmpty)
         {
             _spotlightEraserCache.Clear();
+            _loupeSampleCache.Clear();
             // 进入截屏态且全局无吸附/选区亮框时呈现柔和均匀轻暗幕，避免压抑全黑又确保一眼感知已进入截屏态。
             SolidColorBrush fullMaskBrush = session.Phase == SelectionPhase.HoverDetect && highlight.IsEmpty
                 ? EntryIdleDimMaskBrush
@@ -177,6 +188,7 @@ public sealed partial class OverlayCanvasElement : FrameworkElement
             else
             {
                 _spotlightEraserCache.Clear();
+                _loupeSampleCache.Clear();
             }
 
             DrawSelectionBorderAndHandles(
@@ -584,6 +596,11 @@ public sealed partial class OverlayCanvasElement : FrameworkElement
         dc.PushClip(new RectangleGeometry(new Rect(localClipRect.X, localClipRect.Y, localClipRect.Width, localClipRect.Height)));
         try
         {
+            if (!AnnotationLoupeMath.HasAnyLoupe(annotations.CommittedItems, annotations.InProgressItem))
+            {
+                _loupeSampleCache.Clear();
+            }
+
             if (AnnotationExplainerMath.HasAnySpotlight(annotations.CommittedItems, annotations.InProgressItem))
             {
                 DrawAnnotationsWithSpotlights(dc, monitor, annotations, selectionBounds, localClipRect, scaleX, scaleY);
@@ -672,6 +689,10 @@ public sealed partial class OverlayCanvasElement : FrameworkElement
 
             case StepAnnotation step:
                 DrawStepAnnotation(dc, monitor, step, scaleX, scaleY);
+                break;
+
+            case LoupeAnnotation loupe:
+                DrawLoupeAnnotation(dc, monitor, loupe, selectionBounds, scaleX, scaleY);
                 break;
         }
     }

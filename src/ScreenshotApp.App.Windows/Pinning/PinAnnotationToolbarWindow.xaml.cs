@@ -71,11 +71,22 @@ public sealed partial class PinAnnotationToolbarWindow : Window
 
     internal Button SpotlightToolButtonControl => SpotlightToolButton;
 
+    internal Button LoupeToolButtonControl => LoupeToolButton;
+
     internal bool IsStepCounterSubModeHostVisible => StepCounterSubModeHost.Visibility == Visibility.Visible;
 
     internal bool IsSpotlightSubModeHostVisible => SpotlightSubModeHost.Visibility == Visibility.Visible;
 
     internal bool IsSpotlightDimHostVisible => SpotlightDimHost.Visibility == Visibility.Visible;
+
+    internal bool IsLoupeZoomHostVisible => LoupeZoomHost.Visibility == Visibility.Visible;
+
+    internal IReadOnlyList<Button> LoupeZoomButtons =>
+    [
+        LoupeZoom15Button,
+        LoupeZoom20Button,
+        LoupeZoom30Button
+    ];
 
     internal string StepNumberDisplayText => StepNumberValueText.Text;
 
@@ -253,6 +264,14 @@ public sealed partial class PinAnnotationToolbarWindow : Window
     private void OnStepCounterToolButtonClick(object sender, RoutedEventArgs e) => _ownerPin.HandleToolbarSelectToolGroup(AnnotationToolGroup.StepCounter);
 
     private void OnSpotlightToolButtonClick(object sender, RoutedEventArgs e) => _ownerPin.HandleToolbarSelectToolGroup(AnnotationToolGroup.Spotlight);
+
+    private void OnLoupeToolButtonClick(object sender, RoutedEventArgs e) => _ownerPin.HandleToolbarSelectToolGroup(AnnotationToolGroup.Loupe);
+
+    private void OnLoupeZoom15ButtonClick(object sender, RoutedEventArgs e) => _ownerPin.HandleToolbarSetLoupeZoomFactor(1.5f);
+
+    private void OnLoupeZoom20ButtonClick(object sender, RoutedEventArgs e) => _ownerPin.HandleToolbarSetLoupeZoomFactor(2.0f);
+
+    private void OnLoupeZoom30ButtonClick(object sender, RoutedEventArgs e) => _ownerPin.HandleToolbarSetLoupeZoomFactor(3.0f);
 
     private void OnStepDecrementButtonClick(object sender, RoutedEventArgs e) => _ownerPin.HandleToolbarStepNumberAdjust(-1);
 

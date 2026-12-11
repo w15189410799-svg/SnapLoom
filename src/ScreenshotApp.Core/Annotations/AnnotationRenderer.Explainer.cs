@@ -118,20 +118,25 @@ public static partial class AnnotationRenderer
         int originX = originBounds.Left;
         int originY = originBounds.Top;
 
-        // 1~2. 底层马赛克/擦除 + 聚光灯统一单层联合镂空暗幕与 1px 外缘微亮高光边（与预览底图快照 100% 同源）。
-        RenderSpotlightBackdropToCanvas(
+        // 1. 底层马赛克与对应底图擦除；若存在放大镜且有马赛克，在绘制聚光灯暗幕前拍取一次干净安全快照供所有放大镜共享。
+        DrawBaseMosaicAndEraserLayer(
             canvas,
             sourceImage,
             baseImage,
             annotations,
             inProgressItem: null,
             originBounds,
-            width,
-            height,
-            includeBaseLayerAnnotations: true,
             excludeAutoRedactedMosaic: false,
             mosaicSelectionBounds: null,
             mosaicColorSampler: null);
+
+        bool needsLoupeSafeSnapshot = AnnotationLoupeMath.HasAnyLoupe(annotations) &&
+                                      HasAnyVisibleMosaic(annotations);
+        using SKImage? loupeSafeSnapshot = needsLoupeSafeSnapshot ? surface.Snapshot() : null;
+        SKImage loupeSampleImage = loupeSafeSnapshot ?? baseImage;
+
+        // 2. 聚光灯统一单层联合镂空暗幕与 1px 外缘微亮高光边（与预览底图快照 100% 同源）。
+        DrawSpotlightLayer(canvas, annotations, inProgressItem: null, width, height, originX, originY);
 
         // 3. 按 Z-order 绘制全部前景矢量标注；若前景之后仍存在局部橡皮擦，则基于含暗幕底图快照精准还原。
         bool hasForegroundEraser = AnnotationExplainerMath.HasEraserAfterAnyForeground(annotations);
@@ -166,7 +171,7 @@ public static partial class AnnotationRenderer
 
                 default:
                     seenForeground = true;
-                    DrawSingleForegroundItem(canvas, item, originX, originY);
+                    DrawSingleForegroundItem(canvas, item, loupeSampleImage, originX, originY, width, height);
                     break;
             }
         }
@@ -188,34 +193,57 @@ public static partial class AnnotationRenderer
     {
         if (includeBaseLayerAnnotations)
         {
-            for (int i = 0; i < annotations.Count; i++)
-            {
-                DrawSingleSpotlightBaseLayerItem(
-                    canvas,
-                    sourceImage,
-                    baseImage,
-                    annotations[i],
-                    originBounds,
-                    excludeAutoRedactedMosaic,
-                    mosaicSelectionBounds,
-                    mosaicColorSampler);
-            }
-
-            if (inProgressItem is not null)
-            {
-                DrawSingleSpotlightBaseLayerItem(
-                    canvas,
-                    sourceImage,
-                    baseImage,
-                    inProgressItem,
-                    originBounds,
-                    excludeAutoRedactedMosaic,
-                    mosaicSelectionBounds,
-                    mosaicColorSampler);
-            }
+            DrawBaseMosaicAndEraserLayer(
+                canvas,
+                sourceImage,
+                baseImage,
+                annotations,
+                inProgressItem,
+                originBounds,
+                excludeAutoRedactedMosaic,
+                mosaicSelectionBounds,
+                mosaicColorSampler);
         }
 
         DrawSpotlightLayer(canvas, annotations, inProgressItem, width, height, originBounds.Left, originBounds.Top);
+    }
+
+    private static void DrawBaseMosaicAndEraserLayer(
+        SKCanvas canvas,
+        CapturedImage sourceImage,
+        SKImage baseImage,
+        IReadOnlyList<AnnotationItem> annotations,
+        AnnotationItem? inProgressItem,
+        PixelRect originBounds,
+        bool excludeAutoRedactedMosaic,
+        PixelRect? mosaicSelectionBounds,
+        Func<PixelRect, AnnotationColor>? mosaicColorSampler)
+    {
+        for (int i = 0; i < annotations.Count; i++)
+        {
+            DrawSingleSpotlightBaseLayerItem(
+                canvas,
+                sourceImage,
+                baseImage,
+                annotations[i],
+                originBounds,
+                excludeAutoRedactedMosaic,
+                mosaicSelectionBounds,
+                mosaicColorSampler);
+        }
+
+        if (inProgressItem is not null)
+        {
+            DrawSingleSpotlightBaseLayerItem(
+                canvas,
+                sourceImage,
+                baseImage,
+                inProgressItem,
+                originBounds,
+                excludeAutoRedactedMosaic,
+                mosaicSelectionBounds,
+                mosaicColorSampler);
+        }
     }
 
     private static void DrawSingleSpotlightBaseLayerItem(
@@ -252,7 +280,14 @@ public static partial class AnnotationRenderer
         }
     }
 
-    private static void DrawSingleForegroundItem(SKCanvas canvas, AnnotationItem item, int originX, int originY)
+    private static void DrawSingleForegroundItem(
+        SKCanvas canvas,
+        AnnotationItem item,
+        SKImage loupeSampleImage,
+        int originX,
+        int originY,
+        int imageWidth,
+        int imageHeight)
     {
         switch (item)
         {
@@ -264,6 +299,7 @@ public static partial class AnnotationRenderer
             case HighlighterAnnotation highlighter: DrawHighlighter(canvas, highlighter, originX, originY); break;
             case HighlighterRectAnnotation highlighterRect: DrawHighlighterRect(canvas, highlighterRect, originX, originY); break;
             case StepAnnotation step: DrawStep(canvas, step, originX, originY); break;
+            case LoupeAnnotation loupe: DrawLoupe(canvas, loupeSampleImage, loupe, originX, originY, imageWidth, imageHeight); break;
         }
     }
 

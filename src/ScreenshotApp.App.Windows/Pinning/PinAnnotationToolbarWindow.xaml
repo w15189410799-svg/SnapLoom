@@ -157,6 +157,9 @@
         <Button x:Name="SpotlightToolButton" ToolTip="聚光灯 · 圆角高亮 (9)" Style="{StaticResource PinToolButtonStyle}" Click="OnSpotlightToolButtonClick">
           <Path Data="{StaticResource IconSpotlightGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
         </Button>
+        <Button x:Name="LoupeToolButton" ToolTip="放大镜 (0)" Style="{StaticResource PinToolButtonStyle}" Click="OnLoupeToolButtonClick">
+          <Path Data="{StaticResource IconLoupeGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </Button>
         <Border Width="1" Height="16" Margin="4,0" Background="#33FFFFFF" />
         <Button x:Name="SmartRedactButton" ToolTip="一键智能脱敏 (M · 采样原始底图)" Style="{StaticResource PinToolButtonStyle}" Click="OnSmartRedactButtonClick">
           <Path Data="{StaticResource IconSmartRedactGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
@@ -252,6 +255,12 @@
             <Button x:Name="SpotlightDimLightButton" Content="轻" ToolTip="轻度暗幕" Style="{StaticResource PinToolButtonStyle}" Width="24" Height="24" FontSize="11" Click="OnSizeSmallButtonClick" />
             <Button x:Name="SpotlightDimMediumButton" Content="中" ToolTip="标准暗幕" Style="{StaticResource PinToolActiveButtonStyle}" Width="24" Height="24" FontSize="11" Click="OnSizeMediumButtonClick" />
             <Button x:Name="SpotlightDimDarkButton" Content="深" ToolTip="深度暗幕" Style="{StaticResource PinToolButtonStyle}" Width="24" Height="24" FontSize="11" Click="OnSizeLargeButtonClick" />
+          </StackPanel>
+
+          <StackPanel x:Name="LoupeZoomHost" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+            <Button x:Name="LoupeZoom15Button" Content="1.5×" ToolTip="1.5 倍放大" Style="{StaticResource PinToolButtonStyle}" Width="32" Height="24" FontSize="10.5" Click="OnLoupeZoom15ButtonClick" />
+            <Button x:Name="LoupeZoom20Button" Content="2×" ToolTip="2 倍放大" Style="{StaticResource PinToolActiveButtonStyle}" Width="26" Height="24" FontSize="10.5" Click="OnLoupeZoom20ButtonClick" />
+            <Button x:Name="LoupeZoom30Button" Content="3×" ToolTip="3 倍放大" Style="{StaticResource PinToolButtonStyle}" Width="26" Height="24" FontSize="10.5" Click="OnLoupeZoom30ButtonClick" />
           </StackPanel>
 
           <StackPanel x:Name="ColorPaletteHost" Orientation="Horizontal" VerticalAlignment="Center">

@@ -120,6 +120,8 @@ public sealed record AnnotationToolStylesPreferences
 
     public SizedToolStylePreference Spotlight { get; init; } = SizedToolStylePreference.CreateDefault(AnnotationToolGroup.Spotlight);
 
+    public ColoredToolStylePreference Loupe { get; init; } = ColoredToolStylePreference.CreateDefault(AnnotationToolGroup.Loupe);
+
     public static AnnotationToolStylesPreferences CreateDefault() => new();
 
     /// <summary>
@@ -147,7 +149,8 @@ public sealed record AnnotationToolStylesPreferences
             Text = legacyColored,
             Eraser = legacySized,
             StepCounter = ColoredToolStylePreference.CreateDefault(AnnotationToolGroup.StepCounter),
-            Spotlight = SizedToolStylePreference.CreateDefault(AnnotationToolGroup.Spotlight)
+            Spotlight = SizedToolStylePreference.CreateDefault(AnnotationToolGroup.Spotlight),
+            Loupe = ColoredToolStylePreference.CreateDefault(AnnotationToolGroup.Loupe)
         };
     }
 
@@ -165,7 +168,8 @@ public sealed record AnnotationToolStylesPreferences
             Text = ColoredToolStylePreference.FromToolStyle(styles.Text).Normalize(AnnotationToolGroup.Text),
             Eraser = SizedToolStylePreference.Create(styles.EraserSizePreset).Normalize(AnnotationToolGroup.Eraser),
             StepCounter = ColoredToolStylePreference.FromToolStyle(styles.StepCounter).Normalize(AnnotationToolGroup.StepCounter),
-            Spotlight = SizedToolStylePreference.Create(styles.SpotlightSizePreset).Normalize(AnnotationToolGroup.Spotlight)
+            Spotlight = SizedToolStylePreference.Create(styles.SpotlightSizePreset).Normalize(AnnotationToolGroup.Spotlight),
+            Loupe = ColoredToolStylePreference.FromToolStyle(styles.Loupe).Normalize(AnnotationToolGroup.Loupe)
         };
     }
 
@@ -181,7 +185,8 @@ public sealed record AnnotationToolStylesPreferences
             Text = (Text ?? ColoredToolStylePreference.CreateDefault(AnnotationToolGroup.Text)).Normalize(AnnotationToolGroup.Text),
             Eraser = (Eraser ?? SizedToolStylePreference.CreateDefault(AnnotationToolGroup.Eraser)).Normalize(AnnotationToolGroup.Eraser),
             StepCounter = (StepCounter ?? ColoredToolStylePreference.CreateDefault(AnnotationToolGroup.StepCounter)).Normalize(AnnotationToolGroup.StepCounter),
-            Spotlight = (Spotlight ?? SizedToolStylePreference.CreateDefault(AnnotationToolGroup.Spotlight)).Normalize(AnnotationToolGroup.Spotlight)
+            Spotlight = (Spotlight ?? SizedToolStylePreference.CreateDefault(AnnotationToolGroup.Spotlight)).Normalize(AnnotationToolGroup.Spotlight),
+            Loupe = (Loupe ?? ColoredToolStylePreference.CreateDefault(AnnotationToolGroup.Loupe)).Normalize(AnnotationToolGroup.Loupe)
         };
     }
 
@@ -198,7 +203,8 @@ public sealed record AnnotationToolStylesPreferences
             Text = normalized.Text.ToToolStyle(AnnotationToolGroup.Text),
             EraserSizePreset = normalized.Eraser.GetSizePreset(AnnotationToolGroup.Eraser),
             StepCounter = normalized.StepCounter.ToToolStyle(AnnotationToolGroup.StepCounter),
-            SpotlightSizePreset = normalized.Spotlight.GetSizePreset(AnnotationToolGroup.Spotlight)
+            SpotlightSizePreset = normalized.Spotlight.GetSizePreset(AnnotationToolGroup.Spotlight),
+            Loupe = normalized.Loupe.ToToolStyle(AnnotationToolGroup.Loupe)
         };
     }
 
@@ -212,6 +218,7 @@ public sealed record AnnotationToolStylesPreferences
             AnnotationToolGroup.Highlighter => (Highlighter ?? ColoredToolStylePreference.CreateDefault(group)).GetColor(group),
             AnnotationToolGroup.Text => (Text ?? ColoredToolStylePreference.CreateDefault(group)).GetColor(group),
             AnnotationToolGroup.StepCounter => (StepCounter ?? ColoredToolStylePreference.CreateDefault(group)).GetColor(group),
+            AnnotationToolGroup.Loupe => (Loupe ?? ColoredToolStylePreference.CreateDefault(group)).GetColor(group),
             _ => AnnotationToolStyle.GetDefaultColor(group)
         };
     }
@@ -229,6 +236,7 @@ public sealed record AnnotationToolStylesPreferences
             AnnotationToolGroup.Eraser => (Eraser ?? SizedToolStylePreference.CreateDefault(group)).GetSizePreset(group),
             AnnotationToolGroup.StepCounter => (StepCounter ?? ColoredToolStylePreference.CreateDefault(group)).GetSizePreset(group),
             AnnotationToolGroup.Spotlight => (Spotlight ?? SizedToolStylePreference.CreateDefault(group)).GetSizePreset(group),
+            AnnotationToolGroup.Loupe => (Loupe ?? ColoredToolStylePreference.CreateDefault(group)).GetSizePreset(group),
             _ => AnnotationToolStyle.GetDefaultSizePreset(group)
         };
     }

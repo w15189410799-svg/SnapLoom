@@ -89,7 +89,7 @@ public sealed partial class AnnotationSessionState
             ActiveTool is not (AnnotationTool.Rectangle or AnnotationTool.RoundedRectangle or AnnotationTool.Ellipse
                 or AnnotationTool.Arrow or AnnotationTool.Mosaic
                 or AnnotationTool.Line or AnnotationTool.Pen or AnnotationTool.Highlighter or AnnotationTool.Eraser
-                or AnnotationTool.StepCounter or AnnotationTool.Spotlight))
+                or AnnotationTool.StepCounter or AnnotationTool.Spotlight or AnnotationTool.Loupe))
         {
             return false;
         }
@@ -210,6 +210,9 @@ public sealed partial class AnnotationSessionState
 
             case AnnotationTool.Spotlight:
                 return BeginSpotlightStroke(clamped);
+
+            case AnnotationTool.Loupe:
+                return BeginLoupeStroke(clamped, selectionBounds, dpiScale);
 
             default:
                 return false;
@@ -354,6 +357,9 @@ public sealed partial class AnnotationSessionState
             case SpotlightAnnotation spotlight:
                 return UpdateSpotlightStroke(spotlight, rawCursor, selectionBounds, lockAngle);
 
+            case LoupeAnnotation loupe:
+                return UpdateLoupeStroke(loupe, rawCursor);
+
             default:
                 return false;
         }
@@ -441,6 +447,7 @@ public sealed partial class AnnotationSessionState
         InProgressItem = null;
         _activeStrokePoints.Clear();
         ResetClickPlacingPolylineState();
+        ResetLoupeStrokeState();
         _strokeExceededDragThreshold = false;
 
         if (current is null)
@@ -539,6 +546,7 @@ public sealed partial class AnnotationSessionState
                 break;
 
             case StepAnnotation:
+            case LoupeAnnotation:
                 break;
         }
 
@@ -563,6 +571,7 @@ public sealed partial class AnnotationSessionState
         InProgressItem = null;
         _activeStrokePoints.Clear();
         ResetClickPlacingPolylineState();
+        ResetLoupeStrokeState();
         _strokeExceededDragThreshold = false;
     }
 

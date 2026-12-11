@@ -198,6 +198,17 @@ public sealed partial class PinWindow
         RefreshAnnotationEditUi(repositionToolbar: false);
     }
 
+    internal void HandleToolbarSetLoupeZoomFactor(float zoomFactor)
+    {
+        if (!_isAnnotationEditMode || _editSession is null)
+        {
+            return;
+        }
+
+        _ = _editSession.SetLoupeZoomFactor(zoomFactor);
+        RefreshAnnotationEditUi(repositionToolbar: false);
+    }
+
     internal void HandleToolbarStepNumberAdjust(int delta)
     {
         if (!_isAnnotationEditMode || _editSession is null)

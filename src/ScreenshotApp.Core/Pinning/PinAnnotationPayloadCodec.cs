@@ -33,6 +33,7 @@ public static partial class PinAnnotationPayloadCodec
     private const string KindEraserRect = "eraserRect";
     private const string KindStep = "step";
     private const string KindSpotlight = "spotlight";
+    private const string KindLoupe = "loupe";
 
     public static JsonElement? Serialize(IReadOnlyList<AnnotationItem>? annotations)
     {
@@ -225,6 +226,31 @@ public static partial class PinAnnotationPayloadCodec
                 WriteRect(writer, "bounds", spotlight.Bounds);
                 writer.WriteString("shape", spotlight.Shape.ToString());
                 writer.WriteNumber("dimAlpha", spotlight.DimAlpha);
+                writer.WriteEndObject();
+                return true;
+
+            case LoupeAnnotation loupe:
+                if (!IsPositiveFinite(loupe.Radius) ||
+                    loupe.Radius < LoupeAnnotation.MinRadius ||
+                    loupe.Radius > LoupeAnnotation.MaxRadius ||
+                    !IsPositiveFinite(loupe.ZoomFactor) ||
+                    loupe.ZoomFactor < LoupeAnnotation.MinZoomFactor ||
+                    loupe.ZoomFactor > LoupeAnnotation.MaxZoomFactor ||
+                    !IsPositiveFinite(loupe.BorderWidth) ||
+                    loupe.BorderWidth < LoupeAnnotation.MinBorderWidth ||
+                    loupe.BorderWidth > LoupeAnnotation.MaxBorderWidth)
+                {
+                    return false;
+                }
+
+                writer.WriteStartObject();
+                writer.WriteString("kind", KindLoupe);
+                WritePoint(writer, "lensCenter", loupe.LensCenter);
+                WritePoint(writer, "sourceCenter", loupe.SourceCenter);
+                writer.WriteNumber("radius", loupe.Radius);
+                writer.WriteNumber("zoomFactor", loupe.ZoomFactor);
+                WriteColor(writer, "borderColor", loupe.BorderColor);
+                writer.WriteNumber("borderWidth", loupe.BorderWidth);
                 writer.WriteEndObject();
                 return true;
 

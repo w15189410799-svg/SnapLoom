@@ -197,6 +197,8 @@ public sealed record AnnotationPreferences
 
     public AnnotationSpotlightShape SpotlightShape { get; init; } = AnnotationSpotlightShape.RoundedRectangle;
 
+    public float LoupeZoomFactor { get; init; } = LoupeAnnotation.DefaultZoomFactor;
+
     public AnnotationToolStylesPreferences? ToolStyles { get; init; }
 
     public AnnotationEraserMode GetEffectiveEraserMode()
@@ -269,6 +271,7 @@ public sealed record AnnotationPreferences
             EraserDrawMode = safeEraserDrawMode,
             EraserMode = resolvedEraserMode,
             SpotlightShape = Enum.IsDefined(SpotlightShape) ? SpotlightShape : AnnotationSpotlightShape.RoundedRectangle,
+            LoupeZoomFactor = AnnotationLoupeMath.NormalizeZoomPreset(LoupeZoomFactor),
             ToolStyles = normalizedToolStyles
         };
     }

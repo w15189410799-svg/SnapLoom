@@ -41,6 +41,7 @@ public sealed partial class PinAnnotationCanvasElement : FrameworkElement
 
     private readonly Dictionary<(int BlockSize, PixelRect SampleBounds), AnnotationColor> _mosaicColorCache = [];
     private readonly SpotlightEraserBrushCache _spotlightEraserCache = new();
+    private readonly LoupeSafeSampleCache _loupeSampleCache = new();
 
     private CapturedImage? _baseImage;
     private ImageSource? _baseBitmap;
@@ -85,6 +86,10 @@ public sealed partial class PinAnnotationCanvasElement : FrameworkElement
 
     internal int SpotlightEraserSnapshotBuildCount => _spotlightEraserCache.BuildCount;
 
+    internal bool HasCachedLoupeSafeSample => _loupeSampleCache.HasCachedSnapshot;
+
+    internal int LoupeSafeSampleBuildCount => _loupeSampleCache.BuildCount;
+
     public void BindState(
         CapturedImage baseImage,
         ImageSource baseBitmap,
@@ -99,6 +104,7 @@ public sealed partial class PinAnnotationCanvasElement : FrameworkElement
         _session = session;
         _mosaicColorCache.Clear();
         _spotlightEraserCache.Clear();
+        _loupeSampleCache.Clear();
         UpdateGeometry(contentLogicalWidth, contentLogicalHeight, monitorDpiScaleX, scalingMode);
     }
 
@@ -166,6 +172,7 @@ public sealed partial class PinAnnotationCanvasElement : FrameworkElement
         _isAutoRedactionPeekActive = false;
         _mosaicColorCache.Clear();
         _spotlightEraserCache.Clear();
+        _loupeSampleCache.Clear();
         ResetRenderMetrics();
         InvalidateVisual();
     }
@@ -186,6 +193,7 @@ public sealed partial class PinAnnotationCanvasElement : FrameworkElement
         if (_baseImage is null || _session is null)
         {
             _spotlightEraserCache.Clear();
+            _loupeSampleCache.Clear();
             return;
         }
 
@@ -201,6 +209,11 @@ public sealed partial class PinAnnotationCanvasElement : FrameworkElement
         drawingContext.PushClip(new RectangleGeometry(new Rect(0, 0, renderW, renderH)));
         try
         {
+            if (!AnnotationLoupeMath.HasAnyLoupe(_session.CommittedItems, _session.InProgressItem))
+            {
+                _loupeSampleCache.Clear();
+            }
+
             if (AnnotationExplainerMath.HasAnySpotlight(_session.CommittedItems, _session.InProgressItem))
             {
                 DrawAnnotationsWithSpotlights(drawingContext, _session, imageBounds, renderW, renderH);

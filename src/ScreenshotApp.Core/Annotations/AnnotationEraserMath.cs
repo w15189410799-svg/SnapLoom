@@ -90,7 +90,7 @@ public static partial class AnnotationEraserMath
 
             bool hit = candidate switch
             {
-                ShapeAnnotation or PolylineAnnotation or TextAnnotation or StepAnnotation =>
+                ShapeAnnotation or PolylineAnnotation or TextAnnotation or StepAnnotation or LoupeAnnotation =>
                     AnnotationEditMath.HitTestBody(candidate, physicalX, physicalY, dpiScale),
                 PenAnnotation pen =>
                     HitTestStrokePoints(pen.Points, MathF.Max(bodyTol, (pen.StrokeWidth * 0.5f) + 3f), physicalX, physicalY),
@@ -124,6 +124,7 @@ public static partial class AnnotationEraserMath
             TextAnnotation text => AnnotationTextMetrics.MeasureTextBounds(text),
             StepAnnotation step => AnnotationExplainerMath.ComputeStepAnnotationBounds(step),
             SpotlightAnnotation spotlight => spotlight.Bounds,
+            LoupeAnnotation loupe => AnnotationLoupeMath.ComputeLoupeBounds(loupe),
             PenAnnotation pen => ComputePointsBounds(pen.Points, (int)MathF.Ceiling(pen.StrokeWidth * 0.5f) + 2),
             HighlighterAnnotation hl => ComputePointsBounds(hl.Points, (int)MathF.Ceiling(hl.StrokeWidth * 0.5f) + 2),
             HighlighterRectAnnotation hlRect => hlRect.Bounds,

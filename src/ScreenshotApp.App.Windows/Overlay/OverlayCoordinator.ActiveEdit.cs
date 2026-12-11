@@ -263,6 +263,7 @@ public sealed partial class OverlayCoordinator
                 SpotlightAnnotation spotlight => ResolveDpiScaleAt(
                     spotlight.Bounds.Left + (spotlight.Bounds.Width / 2),
                     spotlight.Bounds.Top + (spotlight.Bounds.Height / 2)),
+                LoupeAnnotation loupe => ResolveDpiScaleAt(loupe.LensCenter.X, loupe.LensCenter.Y),
                 _ => _activeSession is not null
                     ? ResolveDpiScaleAt(_activeSession.CursorX, _activeSession.CursorY)
                     : 1.0

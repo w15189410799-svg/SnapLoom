@@ -65,6 +65,17 @@ public sealed partial class OverlayWindow
         SpotlightDimDarkButton
     ];
 
+    internal Button LoupeToolButtonControl => LoupeToolButton;
+
+    internal bool IsLoupeZoomHostVisible => LoupeZoomHost.Visibility == Visibility.Visible;
+
+    internal IReadOnlyList<Button> LoupeZoomButtons =>
+    [
+        LoupeZoom15Button,
+        LoupeZoom20Button,
+        LoupeZoom30Button
+    ];
+
     private void SyncAnnotationToolbarState(AnnotationSessionState annotations)
     {
         Style normalStyle = (Style)FindResource("ToolbarActionButtonStyle");
@@ -84,6 +95,7 @@ public sealed partial class OverlayWindow
         EraserToolButton.Style = activeGroup == AnnotationToolGroup.Eraser ? activeStyle : normalStyle;
         StepCounterToolButton.Style = activeGroup == AnnotationToolGroup.StepCounter ? activeStyle : normalStyle;
         SpotlightToolButton.Style = activeGroup == AnnotationToolGroup.Spotlight ? activeStyle : normalStyle;
+        LoupeToolButton.Style = activeGroup == AnnotationToolGroup.Loupe ? activeStyle : normalStyle;
 
         SyncDynamicGroupIconsAndTooltips(annotations, strokeIconStyle, fillIconStyle);
 
@@ -126,8 +138,10 @@ public sealed partial class OverlayWindow
 
         bool showSizePresets = ShouldShowSizePresets(annotations);
         bool showSpotlightDim = annotations.ActiveTool == AnnotationTool.Spotlight;
+        bool showLoupeZoom = annotations.ActiveTool == AnnotationTool.Loupe;
         SizePresetHost.Visibility = showSizePresets ? Visibility.Visible : Visibility.Collapsed;
         SpotlightDimHost.Visibility = showSpotlightDim ? Visibility.Visible : Visibility.Collapsed;
+        LoupeZoomHost.Visibility = showLoupeZoom ? Visibility.Visible : Visibility.Collapsed;
         if (showSizePresets)
         {
             (string smallTip, string mediumTip, string largeTip) = GetSizePresetTooltips(annotations.ActiveTool);
@@ -137,11 +151,15 @@ public sealed partial class OverlayWindow
         {
             SyncSpotlightDimButtons(annotations.SizePreset, normalStyle, activeStyle);
         }
+        else if (showLoupeZoom)
+        {
+            SyncLoupeZoomButtons(annotations.LoupeZoomFactor, normalStyle, activeStyle);
+        }
 
         bool showColors = AnnotationToolStyle.SupportsColor(activeGroup);
         ColorPaletteHost.Visibility = showColors ? Visibility.Visible : Visibility.Collapsed;
-        ColorPaletteDivider.Visibility = (showSizePresets || showSpotlightDim) && showColors ? Visibility.Visible : Visibility.Collapsed;
-        SubModeDivider.Visibility = hasSubModeHost && (showSizePresets || showSpotlightDim || showColors) ? Visibility.Visible : Visibility.Collapsed;
+        ColorPaletteDivider.Visibility = (showSizePresets || showSpotlightDim || showLoupeZoom) && showColors ? Visibility.Visible : Visibility.Collapsed;
+        SubModeDivider.Visibility = hasSubModeHost && (showSizePresets || showSpotlightDim || showLoupeZoom || showColors) ? Visibility.Visible : Visibility.Collapsed;
 
         if (showColors)
         {
@@ -160,6 +178,7 @@ public sealed partial class OverlayWindow
         StepCounterSubModeHost.Visibility = Visibility.Collapsed;
         SpotlightSubModeHost.Visibility = Visibility.Collapsed;
         SpotlightDimHost.Visibility = Visibility.Collapsed;
+        LoupeZoomHost.Visibility = Visibility.Collapsed;
 
         double styleDpiScale = _coordinator.ResolveActiveStyleDpiScale();
 
@@ -288,6 +307,22 @@ public sealed partial class OverlayWindow
                 AnnotationHintText.Text = "拖拽缩放亮区 · Delete 删除";
                 return;
 
+            case LoupeAnnotation loupe:
+                ShapeSubModeHost.Visibility = Visibility.Collapsed;
+                LineSubModeHost.Visibility = Visibility.Collapsed;
+                SubModeDivider.Visibility = Visibility.Collapsed;
+                SizePresetHost.Visibility = Visibility.Collapsed;
+                LoupeZoomHost.Visibility = Visibility.Visible;
+                SyncLoupeZoomButtons(loupe.ZoomFactor, normalStyle, activeStyle);
+
+                ColorPaletteHost.Visibility = Visibility.Visible;
+                ColorPaletteDivider.Visibility = Visibility.Visible;
+                SyncColorSwatchSelection(loupe.BorderColor);
+
+                AnnotationHintText.Margin = new Thickness(8, 0, 2, 0);
+                AnnotationHintText.Text = "拖源点拉引导线 · 拖镜缘缩放 · Delete 删除";
+                return;
+
             default:
                 ShapeSubModeHost.Visibility = Visibility.Collapsed;
                 LineSubModeHost.Visibility = Visibility.Collapsed;
@@ -400,6 +435,14 @@ public sealed partial class OverlayWindow
         SpotlightDimDarkButton.Style = preset == AnnotationSizePreset.Large ? activeStyle : normalStyle;
     }
 
+    private void SyncLoupeZoomButtons(float zoomFactor, Style normalStyle, Style activeStyle)
+    {
+        float preset = AnnotationLoupeMath.NormalizeZoomPreset(zoomFactor);
+        LoupeZoom15Button.Style = MathF.Abs(preset - 1.5f) < 0.01f ? activeStyle : normalStyle;
+        LoupeZoom20Button.Style = MathF.Abs(preset - 2.0f) < 0.01f ? activeStyle : normalStyle;
+        LoupeZoom30Button.Style = MathF.Abs(preset - 3.0f) < 0.01f ? activeStyle : normalStyle;
+    }
+
     private bool SyncSecondarySubModeHost(
         AnnotationSessionState annotations,
         Style normalStyle,
@@ -483,6 +526,8 @@ public sealed partial class OverlayWindow
                 annotations.EraserMode == AnnotationEraserMode.Brush,
             AnnotationTool.Spotlight =>
                 false,
+            AnnotationTool.Loupe =>
+                false,
             _ => true
         };
     }
@@ -530,6 +575,7 @@ public sealed partial class OverlayWindow
             },
             AnnotationTool.StepCounter => "单击打编号 · 拖拽拉尖尾 · 右键退回",
             AnnotationTool.Spotlight => "拖拽框选高亮区 · 可画多处 · 右键退回",
+            AnnotationTool.Loupe => "轻点默认 / 拖拽调半径 · 拖圆心拉引导线",
             _ => "右键退回 · Esc 退出"
         };
     }
@@ -657,5 +703,25 @@ public sealed partial class OverlayWindow
     private void OnSpotlightRoundedRectButtonClick(object sender, RoutedEventArgs e)
     {
         _coordinator.HandleSetSpotlightShape(AnnotationSpotlightShape.RoundedRectangle);
+    }
+
+    private void OnLoupeToolButtonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Loupe);
+    }
+
+    private void OnLoupeZoom15ButtonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.HandleSetLoupeZoomFactor(1.5f);
+    }
+
+    private void OnLoupeZoom20ButtonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.HandleSetLoupeZoomFactor(2.0f);
+    }
+
+    private void OnLoupeZoom30ButtonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.HandleSetLoupeZoomFactor(3.0f);
     }
 }

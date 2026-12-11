@@ -36,6 +36,11 @@ public static class AnnotationCoordinateTransform
                 TailTip = step.TailTip is { } tip ? TranslatePoint(tip, deltaX, deltaY) : null
             },
             SpotlightAnnotation spotlight => spotlight with { Bounds = TranslateRect(spotlight.Bounds, deltaX, deltaY) },
+            LoupeAnnotation loupe => loupe with
+            {
+                LensCenter = TranslatePoint(loupe.LensCenter, deltaX, deltaY),
+                SourceCenter = TranslatePoint(loupe.SourceCenter, deltaX, deltaY)
+            },
             EraserAnnotation eraser => eraser with { Points = TranslatePoints(eraser.Points, deltaX, deltaY) },
             EraserRectAnnotation eraserRect => eraserRect with { Bounds = TranslateRect(eraserRect.Bounds, deltaX, deltaY) },
             _ => throw new NotSupportedException($"Unsupported annotation item type '{item.GetType().Name}'.")

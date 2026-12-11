@@ -21,7 +21,8 @@ public enum AnnotationTool
     Eraser,
     Select,
     StepCounter,
-    Spotlight
+    Spotlight,
+    Loupe
 }
 
 /// <summary>
@@ -39,7 +40,8 @@ public enum AnnotationToolGroup
     Eraser,
     Select,
     StepCounter,
-    Spotlight
+    Spotlight,
+    Loupe
 }
 
 /// <summary>
@@ -112,6 +114,7 @@ public static class AnnotationToolMetadata
             AnnotationTool.Select => AnnotationToolGroup.Select,
             AnnotationTool.StepCounter => AnnotationToolGroup.StepCounter,
             AnnotationTool.Spotlight => AnnotationToolGroup.Spotlight,
+            AnnotationTool.Loupe => AnnotationToolGroup.Loupe,
             _ => AnnotationToolGroup.None
         };
     }
@@ -366,6 +369,12 @@ public static class AnnotationStyleMetrics
             GetSpotlightDimAlpha(AnnotationSizePreset.Small),
             GetSpotlightDimAlpha(AnnotationSizePreset.Medium),
             GetSpotlightDimAlpha(AnnotationSizePreset.Large));
+    }
+
+    public static float GetLoupeBorderWidth(double dpiScale = 1.0)
+    {
+        double scale = NormalizeScale(dpiScale);
+        return Math.Clamp((float)Math.Round(2.5 * scale, 1), 2.5f, 4.0f);
     }
 
     private static AnnotationSizePreset InferNearestPreset(float actual, float small, float medium, float large)
