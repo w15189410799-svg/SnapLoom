@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version without leading v (e.g. 1.7.0)'
+        description: 'Release version without leading v (e.g. 1.8.0)'
         required: true
-        default: '1.7.0'
+        default: '1.8.0'
         type: string
 
 permissions:
@@ -57,15 +57,23 @@ jobs:
       - name: Publish win-x64 portable package
         run: pwsh -File ./publish.ps1 -Runtime win-x64 -Version $env:RELEASE_VERSION -SkipChecks
 
-      - name: Verify zero onnxruntime.dll bloat and generate SHA256SUMS.txt
+      - name: Verify zero bloat (onnxruntime/SQLite) and generate SHA256SUMS.txt
         run: |
           $artifactName = "SnapLoom-v$($env:RELEASE_VERSION)-win-x64-fd"
           $publishDir = Join-Path 'publish' $artifactName
           $zipPath = Join-Path 'publish' "$artifactName.zip"
 
-          $onnxFiles = @(Get-ChildItem -Path $publishDir -Recurse -File -Filter 'onnxruntime.dll')
-          if ($onnxFiles.Count -gt 0) {
-            throw "Release bloat check failed: found onnxruntime.dll in $publishDir"
+          $bloatFiles = @(
+            Get-ChildItem -Path $publishDir -Recurse -File | Where-Object {
+              $_.Name -ieq 'onnxruntime.dll' -or
+              $_.Name -ieq 'e_sqlite3.dll' -or
+              $_.Name -ieq 'Microsoft.Data.Sqlite.dll' -or
+              $_.Name -ilike 'SQLitePCLRaw*.dll'
+            }
+          )
+          if ($bloatFiles.Count -gt 0) {
+            $found = ($bloatFiles | ForEach-Object { $_.Name }) -join ', '
+            throw "Release bloat check failed: found forbidden files ($found) in $publishDir"
           }
           if (-not (Test-Path $zipPath)) {
             throw "Expected archive not found: $zipPath"

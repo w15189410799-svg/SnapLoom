@@ -20,7 +20,9 @@ public partial class App
     private HistoryGalleryWindow? _historyWindow;
     private HistoryWindowBridge? _historyBridge;
 
-    private void OpenHistoryGalleryWindow()
+    private void OpenHistoryGalleryWindow() => ShowOrActivateHistoryGallery();
+
+    private void ShowOrActivateHistoryGallery()
     {
         if (_historyWindow is { IsLoaded: true })
         {
@@ -78,6 +80,7 @@ public partial class App
     private void OnHistoryStateChanged()
     {
         _historyBridge?.NotifyStateChanged();
+        _settingsBridge?.NotifyStateChanged();
     }
 
     /// <summary>
@@ -110,8 +113,26 @@ public partial class App
         ReadImageBytes = entry => _historyStore is null ? null : ReadHistoryImageBytesCore(_historyStore, entry),
         PauseHistoryFor15Minutes = () => _historyCoordinator?.PauseFor(HistoryCoordinator.DefaultPauseDuration),
         ResumeHistory = () => _historyCoordinator?.Resume(),
-        SetPinned = (entryId, isPinned) => _historyStore?.SetPinned(entryId, isPinned),
-        DeleteEntry = entryId => _historyStore?.DeleteEntry(entryId) == true,
+        SetPinned = (entryId, isPinned) =>
+        {
+            HistoryEntry? updated = _historyStore?.SetPinned(entryId, isPinned);
+            if (updated is not null)
+            {
+                NotifySettingsWindowStateChanged();
+            }
+
+            return updated;
+        },
+        DeleteEntry = entryId =>
+        {
+            bool deleted = _historyStore?.DeleteEntry(entryId) == true;
+            if (deleted)
+            {
+                NotifySettingsWindowStateChanged();
+            }
+
+            return deleted;
+        },
         ClearAllHistory = () => _historyCoordinator?.ClearHistory(),
         CopyImage = CopyHistoryImageForGallery,
         PinImage = PinHistoryImageForGallery,

@@ -5,6 +5,7 @@ using System.Windows;
 using Microsoft.Win32;
 using ScreenshotApp.App.Windows.Settings;
 using ScreenshotApp.Core.Configuration;
+using ScreenshotApp.Core.History;
 using ScreenshotApp.Core.Lifecycle;
 using ScreenshotApp.Core.Settings;
 using ScreenshotApp.Platform.Abstractions.Services;
@@ -192,7 +193,14 @@ public partial class App
         UpdateMcpPreferences = ApplyMcpPreferences,
         CopyTextToClipboard = CopyTextToClipboard,
         ClearMcpSilence = ClearMcpSilenceFromSettings,
-        ClearMcpAudit = ClearMcpAuditFromSettings
+        ClearMcpAudit = ClearMcpAuditFromSettings,
+        UpdateHistoryPreferences = ApplyHistoryPreferences,
+        TryApplyHistoryHotkey = TryApplyHistoryHotkey,
+        TryRebindHistoryHotkey = TryRebindHistoryHotkey,
+        OpenHistoryGallery = ShowOrActivateHistoryGallery,
+        OpenHistoryDirectory = OpenHistoryDirectoryFromSettings,
+        ResumeHistoryRecording = ResumeHistoryFromSettings,
+        ClearAllHistory = ClearAllHistoryFromSettings
     };
 
     private AppSettingsSnapshot BuildSettingsSnapshot()
@@ -208,6 +216,18 @@ public partial class App
             : 0;
         McpBridgeRuntimeStatus mcpStatus = _mcpBridgeCoordinator?.GetRuntimeStatus(_appConfig.Mcp)
             ?? (_appConfig.Mcp.Enabled ? McpBridgeRuntimeStatus.Faulted : McpBridgeRuntimeStatus.Disabled);
+        HistoryStats historyStats = _historyStore is not null &&
+            (_appConfig.History.Enabled || Directory.Exists(_historyStore.HistoryDirectory))
+            ? _historyStore.GetStats()
+            : new HistoryStats(0, 0, 0L);
+        string historyDir = _historyStore?.HistoryDirectory ?? DiskHistoryStore.GetDefaultHistoryDirectory();
+        HotkeyBinding? effectiveHistoryHotkey = _historyHotkeyController?.CurrentBinding
+            ?? _appConfig.History.OpenHistoryHotkey?.ToHotkeyBinding();
+        HistoryPreferences snapshotHistoryPrefs = effectiveHistoryHotkey is { } historyBinding
+            ? _appConfig.History with { OpenHistoryHotkey = HotkeyConfig.FromHotkeyBinding(historyBinding) }
+            : _appConfig.History with { OpenHistoryHotkey = null };
+        bool isHistoryHotkeyRegistered = _historyHotkeyController?.IsRegistered == true;
+        bool isHistoryHotkeyConflict = effectiveHistoryHotkey is not null && !isHistoryHotkeyRegistered;
 
         return new AppSettingsSnapshot
         {
@@ -234,6 +254,12 @@ public partial class App
             ClickThroughPinCount = _pinWindowManager?.ClickThroughCount ?? 0,
             SavedSnapshotPinCount = _pinWorkspaceSnapshotStore?.GetSnapshotItemCount() ?? 0,
             PrivacyPreferences = _appConfig.Privacy,
+            HistoryPreferences = snapshotHistoryPrefs,
+            HistoryStats = historyStats,
+            HistoryDirectoryPath = historyDir,
+            HistoryRemainingPauseDuration = _historyCoordinator?.GetRemainingPauseDuration() ?? TimeSpan.Zero,
+            IsHistoryHotkeyRegistered = isHistoryHotkeyRegistered,
+            IsHistoryHotkeyConflict = isHistoryHotkeyConflict,
             Ocr = _ocrTrayController?.BuildSettingsSnapshot(_appConfig.Ocr.WorkerIdleTimeoutSeconds)
                 ?? new OcrSettingsSnapshot
                 {
@@ -257,21 +283,31 @@ public partial class App
 
     private (bool Succeeded, string Message) ApplyCaptureHotkeyFromSettings(HotkeyBinding binding)
     {
-        bool ok = TryBindHotkey(binding, showSuccessBalloon: false, persistOnSuccess: true, showFailureBalloon: false);
+        SettingsHotkeyValidationResult validation = SettingsHotkeyValidator.ValidateCaptureHotkey(
+            binding.Modifiers,
+            binding.VirtualKey,
+            _historyHotkeyController?.CurrentBinding);
+        if (!validation.IsValid || validation.Binding is not { } validated)
+        {
+            NotifySettingsWindowStateChanged();
+            return (false, validation.ErrorMessage ?? "无效的截屏热键组合。");
+        }
+
+        bool ok = TryBindHotkey(validated, showSuccessBalloon: false, persistOnSuccess: true, showFailureBalloon: false);
         NotifySettingsWindowStateChanged();
         if (ok)
         {
-            return (true, $"已生效：全局截屏热键已切换为 {binding.DisplayName}。");
+            return (true, $"已生效：全局截屏热键已切换为 {validated.DisplayName}。");
         }
 
-        if (IsCaptureHotkeyRegistered && !IsSameHotkey(_currentHotkey, binding))
+        if (IsCaptureHotkeyRegistered && !IsSameHotkey(_currentHotkey, validated))
         {
-            return (false, $"热键 {binding.DisplayName} 已被其他软件占用，已保留原热键 {_currentHotkey.DisplayName}。");
+            return (false, $"热键 {validated.DisplayName} 已被其他软件占用，已保留原热键 {_currentHotkey.DisplayName}。");
         }
 
         string reason = _captureHotkeyState.IsConflict
-            ? $"热键 {binding.DisplayName} 已被其他软件占用，请换用其他组合键。"
-            : $"热键 {binding.DisplayName} 注册失败（Win32 错误 {_captureHotkeyState.LastNativeErrorCode}）。";
+            ? $"热键 {validated.DisplayName} 已被其他软件占用，请换用其他组合键。"
+            : $"热键 {validated.DisplayName} 注册失败（Win32 错误 {_captureHotkeyState.LastNativeErrorCode}）。";
         return (false, reason);
     }
 
@@ -421,7 +457,7 @@ public partial class App
         }
 
         Version? version = assembly.GetName().Version;
-        return version is not null ? $"{version.Major}.{version.Minor}.{version.Build}" : "1.7.0";
+        return version is not null ? $"{version.Major}.{version.Minor}.{version.Build}" : "1.8.0";
     }
 
     private string? BrowseCustomActionExecutableFileFromSettings()

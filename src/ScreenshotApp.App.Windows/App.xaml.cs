@@ -172,6 +172,7 @@ public partial class App : Application, IDisposable
             showFailureBalloon: false,
             registrationMode: startupHotkeyMode);
         TryBindLivePinHotkeys(startupHotkeyMode);
+        InitializeHistoryHotkeyOnStartup(startupHotkeyMode);
 
         (string Title, string Message, TrayBalloonIcon Icon)? startupNotice = BuildStartupNotification(
             _isRestartHandoff,
@@ -229,6 +230,7 @@ public partial class App : Application, IDisposable
         _pinHotkeyRegistration = null;
 
         DisposeLivePinHotkeys();
+        DisposeHistoryHotkey();
 
         _hotkeyService?.Dispose();
         _hotkeyService = null;

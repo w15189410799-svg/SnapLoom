@@ -63,6 +63,7 @@ public partial class SettingsWindow : Window
         }
 
         _generalView?.CancelHotkeyRecording();
+        _privacyView?.CancelHotkeyRecording();
         _activeSection = section;
 
         _isSynchronizingNav = true;
@@ -100,8 +101,8 @@ public partial class SettingsWindow : Window
                 break;
 
             case SettingsNavigationSection.Privacy:
-                PageTitleText.Text = "智能脱敏与隐私";
-                PageSubtitleText.Text = "按需启用本机离线敏感信息识别类别，全程零云端传输。";
+                PageTitleText.Text = "隐私与历史";
+                PageSubtitleText.Text = "配置本机离线智能脱敏规则、轻量截屏历史库、敏感排除进程与可选历史热键。";
                 _privacyView ??= new PrivacySettingsView(_bridge);
                 _privacyView.ApplySnapshot(_currentSnapshot);
                 PageContentHost.Content = _privacyView;
@@ -165,6 +166,7 @@ public partial class SettingsWindow : Window
     protected override void OnDeactivated(EventArgs e)
     {
         _generalView?.CancelHotkeyRecording();
+        _privacyView?.CancelHotkeyRecording();
         base.OnDeactivated(e);
     }
 
@@ -172,6 +174,7 @@ public partial class SettingsWindow : Window
     {
         _isClosed = true;
         _generalView?.CancelHotkeyRecording();
+        _privacyView?.Cleanup();
         _pipelineView?.Cleanup();
         _bridge.SetCaptureHotkeyRecordingMode?.Invoke(false);
         _bridge.StateChanged -= OnBridgeStateChanged;
@@ -233,6 +236,11 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        if (_privacyView is not null && _privacyView.HandleWindowPreviewKeyDown(e))
+        {
+            return;
+        }
+
         if (e.Key != Key.Escape || Keyboard.Modifiers != ModifierKeys.None)
         {
             return;
@@ -244,7 +252,12 @@ public partial class SettingsWindow : Window
 
     private void OnWindowPreviewKeyUp(object sender, KeyEventArgs e)
     {
-        _ = _generalView?.HandleWindowPreviewKeyUp(e);
+        if (_generalView is not null && _generalView.HandleWindowPreviewKeyUp(e))
+        {
+            return;
+        }
+
+        _ = _privacyView?.HandleWindowPreviewKeyUp(e);
     }
 
     private void OnBridgeStateChanged()
@@ -272,15 +285,19 @@ public partial class SettingsWindow : Window
 
         if (Dispatcher.CheckAccess())
         {
-            _ = _generalView?.ProcessInterceptedGlobalHotkey(binding);
+            if (_generalView?.ProcessInterceptedGlobalHotkey(binding) != true)
+            {
+                _ = _privacyView?.ProcessInterceptedGlobalHotkey(binding);
+            }
+
             return;
         }
 
         _ = Dispatcher.BeginInvoke(() =>
         {
-            if (!_isClosed)
+            if (!_isClosed && _generalView?.ProcessInterceptedGlobalHotkey(binding) != true)
             {
-                _ = _generalView?.ProcessInterceptedGlobalHotkey(binding);
+                _ = _privacyView?.ProcessInterceptedGlobalHotkey(binding);
             }
         });
     }
@@ -291,7 +308,7 @@ public partial class SettingsWindow : Window
         SidebarBrandText.Text = brand;
         Title = $"{brand} 设置";
 
-        string version = string.IsNullOrWhiteSpace(snapshot.AppVersion) ? "1.7.0" : snapshot.AppVersion.Trim();
+        string version = string.IsNullOrWhiteSpace(snapshot.AppVersion) ? "1.8.0" : snapshot.AppVersion.Trim();
         VersionBadgeText.Text = version.StartsWith('v') || version.StartsWith('V') ? version : $"v{version}";
     }
 }

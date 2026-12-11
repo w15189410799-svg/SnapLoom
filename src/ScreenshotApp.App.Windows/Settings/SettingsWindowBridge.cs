@@ -100,6 +100,21 @@ public sealed class SettingsWindowBridge
 
     public Action? ClearMcpAudit { get; init; }
 
+    // 隐私与历史页签本地历史库回调（保持可空以确保既有单测构造零破坏兼容）
+    public Action<HistoryPreferences>? UpdateHistoryPreferences { get; init; }
+
+    public Func<HotkeyBinding?, (bool Succeeded, string Message)>? TryApplyHistoryHotkey { get; init; }
+
+    public Func<(bool Succeeded, string Message)>? TryRebindHistoryHotkey { get; init; }
+
+    public Action? OpenHistoryGallery { get; init; }
+
+    public Action? OpenHistoryDirectory { get; init; }
+
+    public Action? ResumeHistoryRecording { get; init; }
+
+    public Action? ClearAllHistory { get; init; }
+
     internal bool HasStateChangedSubscribers => StateChanged is not null;
 
     internal bool HasRecordedGlobalHotkeySubscribers => RecordedGlobalHotkeyIntercepted is not null;

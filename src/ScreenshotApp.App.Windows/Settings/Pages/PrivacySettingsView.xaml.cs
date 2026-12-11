@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using ScreenshotApp.Core.Configuration;
+using ScreenshotApp.Core.Lifecycle;
 using ScreenshotApp.Core.Settings;
 
 namespace ScreenshotApp.App.Windows.Settings.Pages;
@@ -8,6 +10,7 @@ namespace ScreenshotApp.App.Windows.Settings.Pages;
 public partial class PrivacySettingsView : UserControl
 {
     private readonly SettingsWindowBridge _bridge;
+    private HistorySettingsSection? _historySection;
     private bool _isBinding;
 
     public PrivacySettingsView(SettingsWindowBridge bridge)
@@ -15,7 +18,12 @@ public partial class PrivacySettingsView : UserControl
         ArgumentNullException.ThrowIfNull(bridge);
         _bridge = bridge;
         InitializeComponent();
+
+        _historySection = new HistorySettingsSection(_bridge);
+        HistorySectionHost.Content = _historySection;
     }
+
+    internal HistorySettingsSection? HistorySection => _historySection;
 
     public void ApplySnapshot(AppSettingsSnapshot snapshot)
     {
@@ -36,6 +44,26 @@ public partial class PrivacySettingsView : UserControl
         {
             _isBinding = false;
         }
+
+        _historySection?.ApplySnapshot(snapshot);
+    }
+
+    public void CancelHotkeyRecording() => _historySection?.ResetTransientUiState();
+
+    internal bool HandleWindowPreviewKeyDown(KeyEventArgs e) =>
+        _historySection is not null && _historySection.HandleWindowPreviewKeyDown(e);
+
+    internal bool HandleWindowPreviewKeyUp(KeyEventArgs e) =>
+        _historySection is not null && _historySection.HandleWindowPreviewKeyUp(e);
+
+    internal bool ProcessInterceptedGlobalHotkey(HotkeyBinding binding) =>
+        _historySection is not null && _historySection.ProcessInterceptedGlobalHotkey(binding);
+
+    public void Cleanup()
+    {
+        _historySection?.Cleanup();
+        HistorySectionHost.Content = null;
+        _historySection = null;
     }
 
     private void OnPrivacyToggleChanged(object sender, RoutedEventArgs e)

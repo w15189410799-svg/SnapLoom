@@ -57,24 +57,6 @@ public static class SettingsHotkeyValidator
     private const string BuiltinPinHotkeyConflictMessage =
         "该组合键已被贴图功能占用（F3 / Shift+F3 / Alt+F3），请选择其他组合键。";
 
-    private const string SystemCloseWindowHotkeyMessage =
-        "Alt+F4 为系统关闭窗口快捷键，不能设为截屏热键，请选择其他组合键。";
-
-    private const string SystemAltTabHotkeyMessage =
-        "Alt+Tab 系列为系统切换窗口快捷键，不能设为截屏热键，请选择其他组合键（如 Ctrl+Tab）。";
-
-    private const string SystemWinTabHotkeyMessage =
-        "Win+Tab 系列为系统任务视图快捷键，不能设为截屏热键，请选择其他组合键。";
-
-    private const string SystemWinSpaceHotkeyMessage =
-        "Win+Space 为系统切换输入法快捷键，不能设为截屏热键，请选择其他组合键。";
-
-    private const string SystemAltSpaceHotkeyMessage =
-        "Alt+Space 为系统窗口菜单快捷键，不能设为截屏热键，请选择其他组合键。";
-
-    private const string SystemSecureAttentionHotkeyMessage =
-        "Ctrl+Alt+Delete 为系统安全注意快捷键，不能设为截屏热键，请选择其他组合键。";
-
     /// <summary>
     /// 判断指定虚键码是否属于单独修饰键（Shift / Ctrl / Alt / Win 及其左右变体）。
     /// </summary>
@@ -100,6 +82,48 @@ public static class SettingsHotkeyValidator
     public static SettingsHotkeyValidationResult ValidateCaptureHotkey(
         HotkeyModifiers modifiers,
         int virtualKey)
+    {
+        return ValidateCaptureHotkey(modifiers, virtualKey, currentHistoryHotkey: null);
+    }
+
+    /// <summary>
+    /// 校验自定义截屏热键是否安全合法且不与内置贴图热键或已启用的历史热键冲突。
+    /// </summary>
+    public static SettingsHotkeyValidationResult ValidateCaptureHotkey(
+        HotkeyModifiers modifiers,
+        int virtualKey,
+        HotkeyBinding? currentHistoryHotkey)
+    {
+        return ValidateHotkeyCore(
+            modifiers,
+            virtualKey,
+            targetRoleName: "截屏热键",
+            conflictingBinding: currentHistoryHotkey,
+            conflictingRoleLabel: "本地历史热键");
+    }
+
+    /// <summary>
+    /// 校验可选全局历史热键是否安全合法，且不与内置贴图热键或当前全局截屏热键冲突。
+    /// </summary>
+    public static SettingsHotkeyValidationResult ValidateHistoryHotkey(
+        HotkeyModifiers modifiers,
+        int virtualKey,
+        HotkeyBinding? currentCaptureHotkey = null)
+    {
+        return ValidateHotkeyCore(
+            modifiers,
+            virtualKey,
+            targetRoleName: "历史热键",
+            conflictingBinding: currentCaptureHotkey,
+            conflictingRoleLabel: "全局截屏热键");
+    }
+
+    private static SettingsHotkeyValidationResult ValidateHotkeyCore(
+        HotkeyModifiers modifiers,
+        int virtualKey,
+        string targetRoleName,
+        HotkeyBinding? conflictingBinding,
+        string conflictingRoleLabel)
     {
         if ((modifiers & ~ValidModifierMask) != 0)
         {
@@ -133,7 +157,18 @@ public static class SettingsHotkeyValidator
                 ErrorMessage: BuiltinPinHotkeyConflictMessage);
         }
 
-        if (TryGetDangerousSystemHotkeyMessage(modifiers, virtualKey) is { } systemConflictMessage)
+        if (conflictingBinding is { } occupied && IsSameBinding(modifiers, virtualKey, occupied))
+        {
+            string occupiedDisplay = string.IsNullOrWhiteSpace(occupied.DisplayName)
+                ? HotkeyConfig.FromHotkeyBinding(occupied).DisplayName
+                : occupied.DisplayName;
+            return new SettingsHotkeyValidationResult(
+                IsValid: false,
+                Binding: null,
+                ErrorMessage: $"该组合键已被{conflictingRoleLabel}（{occupiedDisplay}）占用，请选择其他组合键。");
+        }
+
+        if (TryGetDangerousSystemHotkeyMessage(modifiers, virtualKey, targetRoleName) is { } systemConflictMessage)
         {
             return new SettingsHotkeyValidationResult(
                 IsValid: false,
@@ -203,18 +238,21 @@ public static class SettingsHotkeyValidator
         return modifiers == target.Modifiers && virtualKey == target.VirtualKey;
     }
 
-    private static string? TryGetDangerousSystemHotkeyMessage(HotkeyModifiers modifiers, int virtualKey)
+    private static string? TryGetDangerousSystemHotkeyMessage(
+        HotkeyModifiers modifiers,
+        int virtualKey,
+        string targetRoleName)
     {
         if (virtualKey == VirtualKeyTab)
         {
             if (modifiers.HasFlag(HotkeyModifiers.Alt))
             {
-                return SystemAltTabHotkeyMessage;
+                return $"Alt+Tab 系列为系统切换窗口快捷键，不能设为{targetRoleName}，请选择其他组合键（如 Ctrl+Tab）。";
             }
 
             if (modifiers.HasFlag(HotkeyModifiers.Win))
             {
-                return SystemWinTabHotkeyMessage;
+                return $"Win+Tab 系列为系统任务视图快捷键，不能设为{targetRoleName}，请选择其他组合键。";
             }
         }
 
@@ -223,19 +261,19 @@ public static class SettingsHotkeyValidator
             !modifiers.HasFlag(HotkeyModifiers.Control) &&
             !modifiers.HasFlag(HotkeyModifiers.Win))
         {
-            return SystemCloseWindowHotkeyMessage;
+            return $"Alt+F4 为系统关闭窗口快捷键，不能设为{targetRoleName}，请选择其他组合键。";
         }
 
         if (virtualKey == VirtualKeySpace)
         {
             if (modifiers.HasFlag(HotkeyModifiers.Win))
             {
-                return SystemWinSpaceHotkeyMessage;
+                return $"Win+Space 为系统切换输入法快捷键，不能设为{targetRoleName}，请选择其他组合键。";
             }
 
             if (modifiers.HasFlag(HotkeyModifiers.Alt) && !modifiers.HasFlag(HotkeyModifiers.Control))
             {
-                return SystemAltSpaceHotkeyMessage;
+                return $"Alt+Space 为系统窗口菜单快捷键，不能设为{targetRoleName}，请选择其他组合键。";
             }
         }
 
@@ -243,7 +281,7 @@ public static class SettingsHotkeyValidator
             modifiers.HasFlag(HotkeyModifiers.Control) &&
             modifiers.HasFlag(HotkeyModifiers.Alt))
         {
-            return SystemSecureAttentionHotkeyMessage;
+            return $"Ctrl+Alt+Delete 为系统安全注意快捷键，不能设为{targetRoleName}，请选择其他组合键。";
         }
 
         return null;

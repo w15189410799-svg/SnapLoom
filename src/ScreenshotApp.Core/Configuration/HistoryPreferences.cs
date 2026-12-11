@@ -1,4 +1,5 @@
 using System.Text;
+using ScreenshotApp.Core.Settings;
 
 namespace ScreenshotApp.Core.Configuration;
 
@@ -30,6 +31,11 @@ public sealed record HistoryPreferences
 
     public bool HasShownFirstCaptureNotice { get; init; }
 
+    /// <summary>
+    /// 可选全局历史窗口唤起热键；默认 null 表示未绑定（零系统抢键风险）。
+    /// </summary>
+    public HotkeyConfig? OpenHistoryHotkey { get; init; }
+
     public long GetMaxTotalBytes()
     {
         int clampedMb = Math.Clamp(MaxTotalMegabytes, MinMaxTotalMegabytes, MaxMaxTotalMegabytes);
@@ -45,7 +51,8 @@ public sealed record HistoryPreferences
             MaxTotalMegabytes = Math.Clamp(MaxTotalMegabytes, MinMaxTotalMegabytes, MaxMaxTotalMegabytes),
             SkipSensitiveWindows = SkipSensitiveWindows,
             ExcludedProcessNames = NormalizeExcludedProcessNames(ExcludedProcessNames),
-            HasShownFirstCaptureNotice = HasShownFirstCaptureNotice
+            HasShownFirstCaptureNotice = HasShownFirstCaptureNotice,
+            OpenHistoryHotkey = NormalizeOptionalOpenHistoryHotkey(OpenHistoryHotkey)
         };
     }
 
@@ -105,6 +112,7 @@ public sealed record HistoryPreferences
             && MaxTotalMegabytes == other.MaxTotalMegabytes
             && SkipSensitiveWindows == other.SkipSensitiveWindows
             && HasShownFirstCaptureNotice == other.HasShownFirstCaptureNotice
+            && EqualityComparer<HotkeyConfig>.Default.Equals(OpenHistoryHotkey, other.OpenHistoryHotkey)
             && SequenceEqualsOrdinalIgnoreCase(ExcludedProcessNames, other.ExcludedProcessNames);
     }
 
@@ -116,6 +124,7 @@ public sealed record HistoryPreferences
         hash.Add(MaxTotalMegabytes);
         hash.Add(SkipSensitiveWindows);
         hash.Add(HasShownFirstCaptureNotice);
+        hash.Add(OpenHistoryHotkey);
         if (ExcludedProcessNames is not null)
         {
             for (int i = 0; i < ExcludedProcessNames.Count; i++)
@@ -125,6 +134,25 @@ public sealed record HistoryPreferences
         }
 
         return hash.ToHashCode();
+    }
+
+    private static HotkeyConfig? NormalizeOptionalOpenHistoryHotkey(HotkeyConfig? raw)
+    {
+        if (raw is null)
+        {
+            return null;
+        }
+
+        SettingsHotkeyValidationResult validation = SettingsHotkeyValidator.ValidateHistoryHotkey(
+            raw.Modifiers,
+            raw.VirtualKey,
+            currentCaptureHotkey: null);
+        if (!validation.IsValid || validation.Binding is not { } validBinding)
+        {
+            return null;
+        }
+
+        return HotkeyConfig.FromHotkeyBinding(validBinding);
     }
 
     private static string[] NormalizeExcludedProcessNames(IReadOnlyList<string>? rawNames)

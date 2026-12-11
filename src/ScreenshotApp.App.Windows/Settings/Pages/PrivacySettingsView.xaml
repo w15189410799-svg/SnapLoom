@@ -150,5 +150,8 @@
         </Grid>
       </StackPanel>
     </Border>
+
+    <!-- V1.8.0 本地截屏历史库、敏感窗口排除与可选历史热键 -->
+    <ContentControl x:Name="HistorySectionHost" Focusable="False" />
   </StackPanel>
 </UserControl>

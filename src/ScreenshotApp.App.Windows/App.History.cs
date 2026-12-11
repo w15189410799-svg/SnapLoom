@@ -3,30 +3,56 @@ using System.IO;
 using ScreenshotApp.App.Windows.History;
 using ScreenshotApp.App.Windows.Pinning;
 using ScreenshotApp.Core.Annotations;
+using ScreenshotApp.Core.Configuration;
 using ScreenshotApp.Core.History;
 using ScreenshotApp.Core.Imaging;
+using ScreenshotApp.Core.Lifecycle;
+using ScreenshotApp.Platform.Windows.Hotkeys;
 using ScreenshotApp.Platform.Windows.Tray;
 
 namespace ScreenshotApp.App.Windows;
 
 /// <summary>
-/// V1.8.0 Phase 1 本地截屏历史子系统装配、全路径入库委托、首次温和提示、退出 1.5s 有界 Flush 与托盘快捷控制。
+/// V1.8.0 本地截屏历史子系统装配、可选全局历史热键、实时限额剪枝、退出 1.5s 有界 Flush 与托盘快捷控制。
 /// </summary>
 public partial class App
 {
     private DiskHistoryStore? _historyStore;
     private HistoryCoordinator? _historyCoordinator;
+    private HistoryHotkeyController? _historyHotkeyController;
     private int _historyFlushedForShutdown;
 
     private void InitializeHistorySubsystem()
     {
-        _historyStore = new DiskHistoryStore();
+        _historyStore = new DiskHistoryStore(
+            defaultLimits: HistoryRetentionLimits.FromPreferences(_appConfig.History));
         _historyCoordinator = new HistoryCoordinator(
             _historyStore,
             preferencesProvider: () => _appConfig.History,
             onFirstCaptureStored: OnFirstHistoryCaptureStored,
             errorHandler: HandleBackgroundCallbackError,
             stateChanged: OnHistoryStateChanged);
+        _historyHotkeyController = new HistoryHotkeyController(
+            hotkeyServiceProvider: () => _hotkeyService,
+            captureHotkeyProvider: () => _currentHotkey,
+            tryForwardRecordedHotkey: TryForwardRecordedGlobalHotkey,
+            isCaptureOrScrollingActive: IsActiveCaptureOrScrollingSession,
+            openHistoryGallery: ShowOrActivateHistoryGallery,
+            persistHistoryHotkey: PersistHistoryHotkeyChange,
+            notifyStateChanged: NotifySettingsWindowStateChanged);
+    }
+
+    private void InitializeHistoryHotkeyOnStartup(HotkeyRegistrationMode registrationMode)
+    {
+        _historyHotkeyController?.InitializeFromConfig(
+            _appConfig.History.OpenHistoryHotkey,
+            startupRegistrar: (modifiers, virtualKey, displayName, callback) =>
+                RegisterHotkeyWithMode(modifiers, virtualKey, displayName, callback, registrationMode));
+    }
+
+    private void DisposeHistoryHotkey()
+    {
+        _historyHotkeyController?.Dispose();
     }
 
     private void FlushHistoryBeforeShutdownOnce()
@@ -60,10 +86,92 @@ public partial class App
 
     private void DisposeHistorySubsystem()
     {
+        DisposeHistoryHotkey();
+        _historyHotkeyController = null;
         FlushHistoryBeforeShutdownOnce();
         _historyCoordinator?.Dispose();
         _historyCoordinator = null;
         _historyStore = null;
+    }
+
+    private void PersistHistoryHotkeyChange(HotkeyConfig? hotkey)
+    {
+        PersistConfigMutation(config => config with
+        {
+            History = (config.History with { OpenHistoryHotkey = hotkey }).Normalize()
+        });
+    }
+
+    private void ApplyHistoryPreferences(HistoryPreferences preferences)
+    {
+        ArgumentNullException.ThrowIfNull(preferences);
+
+        HistoryPreferences previous = _appConfig.History;
+        PersistConfigMutation(config => config with
+        {
+            History = (preferences with
+            {
+                HasShownFirstCaptureNotice = config.History.HasShownFirstCaptureNotice,
+                OpenHistoryHotkey = config.History.OpenHistoryHotkey
+            }).Normalize()
+        });
+
+        HistoryPreferences current = _appConfig.History;
+        bool limitsLowered = current.MaxItems < previous.MaxItems ||
+            current.MaxTotalMegabytes < previous.MaxTotalMegabytes;
+        _ = _historyCoordinator?.ApplyRetentionLimits(current, pruneImmediately: limitsLowered);
+        OnHistoryStateChanged();
+    }
+
+    private (bool Succeeded, string Message) TryApplyHistoryHotkey(HotkeyBinding? binding)
+    {
+        return _historyHotkeyController?.TryApply(binding)
+            ?? (false, "历史热键服务尚未初始化。");
+    }
+
+    private (bool Succeeded, string Message) TryRebindHistoryHotkey()
+    {
+        return _historyHotkeyController?.TryRebind()
+            ?? (false, "历史热键服务尚未初始化。");
+    }
+
+    private void OpenHistoryDirectoryFromSettings()
+    {
+        try
+        {
+            string directory = _historyStore?.HistoryDirectory ?? DiskHistoryStore.GetDefaultHistoryDirectory();
+            Directory.CreateDirectory(directory);
+            _ = Process.Start(new ProcessStartInfo
+            {
+                FileName = directory,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            HandleBackgroundCallbackError(ex);
+            ShowTrayBalloonSafe("打开历史目录失败", ex.Message, TrayBalloonIcon.Warning);
+        }
+    }
+
+    private void ResumeHistoryFromSettings()
+    {
+        _historyCoordinator?.Resume();
+        NotifySettingsWindowStateChanged();
+    }
+
+    private void ClearAllHistoryFromSettings()
+    {
+        try
+        {
+            _historyCoordinator?.ClearHistory();
+            NotifySettingsWindowStateChanged();
+        }
+        catch (Exception ex)
+        {
+            HandleBackgroundCallbackError(ex);
+            ShowTrayBalloonSafe("清空截屏历史失败", ex.Message, TrayBalloonIcon.Warning);
+        }
     }
 
     internal void RecordHistoryCapture(

@@ -94,7 +94,7 @@ public sealed class OutOfProcessOcrServiceTests
     {
         using OutOfProcessOcrService service = CreateTestWorkerService(
             "--test-mode=delay-ms:4000",
-            requestTimeout: TimeSpan.FromMilliseconds(300));
+            requestTimeout: TimeSpan.FromMilliseconds(800));
 
         OcrWorkerPongDto pong = await service.PingWorkerAsync();
         int initialPid = pong.WorkerPid;

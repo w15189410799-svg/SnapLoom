@@ -2,6 +2,55 @@ namespace ScreenshotApp.Core.History;
 
 public sealed partial class DiskHistoryStore
 {
+    /// <summary>
+    /// 同步最新默认保留上限；当 pruneImmediately 为 true 且历史库已存在条目时，
+    /// 立即执行一次带收藏保护（IsPinned 豁免）的 LRU 剪枝并原子写回索引。
+    /// 若历史目录尚未创建则绝不预建目录。
+    /// </summary>
+    public int UpdateRetentionLimits(HistoryRetentionLimits limits, bool pruneImmediately = true)
+    {
+        lock (_syncRoot)
+        {
+            _defaultLimits = limits;
+            if (!pruneImmediately)
+            {
+                return 0;
+            }
+
+            if (!_isLoaded && !Directory.Exists(_historyDirectory))
+            {
+                return 0;
+            }
+
+            if (!EnsureLoadedLocked() || _entries.Count == 0)
+            {
+                return 0;
+            }
+
+            List<HistoryEntry> backupSnapshot = [.. _entries];
+            List<string> evictedFiles = [];
+            try
+            {
+                int evictedCount = ApplyRetentionLimitsLocked(limits, protectedEntryId: null, evictedFiles);
+                if (evictedCount <= 0)
+                {
+                    return 0;
+                }
+
+                PersistIndexLocked();
+                DeleteFilesQuietly(evictedFiles);
+                CleanupOrphanFilesLocked();
+                return evictedCount;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _entries.Clear();
+                _entries.AddRange(backupSnapshot);
+                return 0;
+            }
+        }
+    }
+
     private int ApplyRetentionLimitsLocked(
         HistoryRetentionLimits limits,
         string? protectedEntryId,

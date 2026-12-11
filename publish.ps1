@@ -7,7 +7,7 @@ param(
     [ValidateSet('Release', 'Debug')]
     [string]$Configuration = 'Release',
 
-    [string]$Version = '1.7.0',
+    [string]$Version = '1.8.0',
 
     [switch]$SelfContained,
 
@@ -157,7 +157,7 @@ try {
 
     $files = @(Get-ChildItem -Path $publishDir -Recurse -File)
 
-    # 发版零主包膨胀与物理隔离硬门禁：严禁发布包混入 onnxruntime 原生库、Linux .so、任何 .onnx 模型，
+    # 发版零主包膨胀与物理隔离硬门禁：严禁发布包混入 onnxruntime 原生库、Linux .so、任何 .onnx 模型、SQLite 原生/托管库，
     # 且 OcrWorker / SnapLoom.Mcp 依赖不得泄漏到主程序根目录。
     $forbiddenBloat = @(
         $files | Where-Object {
@@ -166,12 +166,17 @@ try {
             $_.Name -ilike 'libonnxruntime*' -or
             $_.Extension -ieq '.onnx' -or
             $_.Extension -ieq '.so' -or
-            $_.Name -ilike '*.so.*'
+            $_.Name -ilike '*.so.*' -or
+            $_.Name -ieq 'e_sqlite3.dll' -or
+            $_.Name -ieq 'Microsoft.Data.Sqlite.dll' -or
+            $_.Name -ilike 'SQLitePCLRaw*.dll' -or
+            $_.Name -ilike 'System.Data.SQLite*.dll' -or
+            $_.Name -ilike 'libe_sqlite3*'
         }
     )
     if ($forbiddenBloat.Count -gt 0) {
         $bloatList = ($forbiddenBloat | ForEach-Object { $_.FullName }) -join '; '
-        throw "Publish bloat gate violated! Forbidden native/model files found: $bloatList"
+        throw "Publish bloat gate violated! Forbidden native/model/SQLite files found: $bloatList"
     }
 
     $mcpFiles = @(Get-ChildItem -Path $mcpPublishDir -Recurse -File)
@@ -216,7 +221,7 @@ try {
     $totalMb = [Math]::Round($totalBytes / 1MB, 2)
     $mcpKb = [Math]::Round($mcpTotalBytes / 1KB, 2)
 
-    Write-Host "    Published $($files.Count) file(s), total $totalMb MB (0 onnxruntime.dll / 0 .onnx / 0 .so verified)." -ForegroundColor Green
+    Write-Host "    Published $($files.Count) file(s), total $totalMb MB (0 onnxruntime.dll / 0 .onnx / 0 .so / 0 SQLite verified)." -ForegroundColor Green
     Write-Host "    MCP bridge: $($mcpFiles.Count) file(s), $mcpKb KB (<= 1024 KB verified)." -ForegroundColor Green
     Write-Host "    Executable: $entryExe" -ForegroundColor Green
     Write-Host "    OcrWorker:  $workerEntryExe" -ForegroundColor Green

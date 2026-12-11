@@ -11,6 +11,7 @@ public readonly record struct HotkeyBinding(HotkeyModifiers Modifiers, int Virtu
     public const int VirtualKeyF1 = 0x70;
     public const int VirtualKeyF3 = 0x72;
     public const int VirtualKeyA = 0x41;
+    public const int VirtualKeyH = 0x48;
     public const int VirtualKeyPrintScreen = 0x2C;
 
     public static HotkeyBinding DefaultF1 => new(HotkeyModifiers.None, VirtualKeyF1, "F1");
@@ -24,6 +25,8 @@ public readonly record struct HotkeyBinding(HotkeyModifiers Modifiers, int Virtu
     public static HotkeyBinding AltA => new(HotkeyModifiers.Alt, VirtualKeyA, "Alt+A");
 
     public static HotkeyBinding CtrlShiftA => new(HotkeyModifiers.Control | HotkeyModifiers.Shift, VirtualKeyA, "Ctrl+Shift+A");
+
+    public static HotkeyBinding CtrlShiftH => new(HotkeyModifiers.Control | HotkeyModifiers.Shift, VirtualKeyH, "Ctrl+Shift+H");
 
     public static HotkeyBinding PrintScreen => new(HotkeyModifiers.None, VirtualKeyPrintScreen, "PrintScreen");
 }

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO.Pipes;
 using ScreenshotApp.Core.Mcp;
 using ScreenshotApp.Mcp;
@@ -300,7 +301,7 @@ public sealed class Win32McpPipeServerConcurrencyTests
     public async Task ClientHoldingPipeOpenAfterReadingResponse_ReleasesSlotAfterBoundedDrainTimeout()
     {
         string pipeName = $"SnapLoom.Mcp.Test.DrainTimeout.{Guid.NewGuid():N}";
-        List<Exception> reportedErrors = [];
+        ConcurrentBag<Exception> reportedErrors = [];
 
         using Win32McpPipeServer server = new(
             pipeName,

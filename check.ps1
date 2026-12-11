@@ -21,8 +21,16 @@ try {
     $mcpProject = 'src/ScreenshotApp.Mcp/ScreenshotApp.Mcp.csproj'
     $mcpContent = Get-Content -Raw $mcpProject
     $mcpCheckContent = [regex]::Replace($mcpContent, '<InternalsVisibleTo\s+Include="[^"]*\.Tests"\s*/>', '')
-    if ($mcpCheckContent -match 'net8\.0-windows|UseWPF|UseWindowsForms|ScreenshotApp\.Core|ScreenshotApp\.Platform\.Windows|SkiaSharp|RapidOcr|OnnxRuntime|ModelContextProtocol') {
-        throw "Architecture boundary violated in $mcpProject : SnapLoom.Mcp must stay pure net8.0 with zero Windows/WPF/Core/SkiaSharp/OCR/MCP-SDK dependencies."
+    if ($mcpCheckContent -match 'net8\.0-windows|UseWPF|UseWindowsForms|ScreenshotApp\.Core|ScreenshotApp\.Platform\.Windows|SkiaSharp|RapidOcr|OnnxRuntime|ModelContextProtocol|Sqlite|SQLitePCLRaw') {
+        throw "Architecture boundary violated in $mcpProject : SnapLoom.Mcp must stay pure net8.0 with zero Windows/WPF/Core/History/SkiaSharp/OCR/SQLite/MCP-SDK dependencies."
+    }
+
+    $srcProjects = Get-ChildItem -Path 'src' -Recurse -Filter '*.csproj'
+    foreach ($srcProj in $srcProjects) {
+        $srcContent = Get-Content -Raw $srcProj.FullName
+        if ($srcContent -match 'Microsoft\.Data\.Sqlite|SQLitePCLRaw|System\.Data\.SQLite|e_sqlite3') {
+            throw "Zero-SQLite architecture guard violated in $($srcProj.FullName) : SnapLoom must stay zero-SQLite."
+        }
     }
     Write-Host "    Architecture isolation OK." -ForegroundColor Green
 

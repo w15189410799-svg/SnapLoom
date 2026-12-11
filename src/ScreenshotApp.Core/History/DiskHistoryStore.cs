@@ -22,7 +22,7 @@ public sealed partial class DiskHistoryStore
     private readonly string _indexFilePath;
     private readonly string _indexBackupPath;
     private readonly TimeProvider _timeProvider;
-    private readonly HistoryRetentionLimits _defaultLimits;
+    private HistoryRetentionLimits _defaultLimits;
     private readonly object _syncRoot = new();
     private readonly List<HistoryEntry> _entries = [];
     private bool _isLoaded;

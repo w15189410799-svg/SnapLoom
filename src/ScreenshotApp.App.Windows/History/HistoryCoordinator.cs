@@ -261,6 +261,25 @@ public sealed partial class HistoryCoordinator : IDisposable
         _stateChanged?.Invoke();
     }
 
+    public int ApplyRetentionLimits(HistoryPreferences preferences, bool pruneImmediately = true)
+    {
+        ArgumentNullException.ThrowIfNull(preferences);
+        HistoryRetentionLimits limits = HistoryRetentionLimits.FromPreferences(preferences);
+        int evictedCount;
+
+        lock (_clearStoreGate)
+        {
+            evictedCount = _store.UpdateRetentionLimits(limits, pruneImmediately);
+        }
+
+        if (evictedCount > 0)
+        {
+            _stateChanged?.Invoke();
+        }
+
+        return evictedCount;
+    }
+
     public bool FlushAndStop(TimeSpan? timeout = null)
     {
         _ = Interlocked.Exchange(ref _stopRequested, 1);

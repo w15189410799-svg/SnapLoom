@@ -1,11 +1,12 @@
 using ScreenshotApp.Core.Configuration;
+using ScreenshotApp.Core.History;
 using ScreenshotApp.Core.Lifecycle;
 using ScreenshotApp.Core.Mcp;
 
 namespace ScreenshotApp.Core.Settings;
 
 /// <summary>
-/// 设置中心左侧导航分区枚举（完整覆盖 V1.7.0 七大核心页签）。
+/// 设置中心左侧导航分区枚举（完整覆盖 V1.8.0 七大核心页签）。
 /// </summary>
 public enum SettingsNavigationSection
 {
@@ -34,7 +35,7 @@ public enum McpBridgeRuntimeStatus
 public sealed record AppSettingsSnapshot
 {
     // 应用与开源品牌元信息
-    public string AppVersion { get; init; } = "1.7.0";
+    public string AppVersion { get; init; } = "1.8.0";
 
     public string BrandName { get; init; } = "SnapLoom";
 
@@ -88,8 +89,20 @@ public sealed record AppSettingsSnapshot
 
     public int SavedSnapshotPinCount { get; init; }
 
-    // 智能脱敏与隐私
+    // 智能脱敏与隐私 + 本地截屏历史
     public PrivacyPreferences PrivacyPreferences { get; init; } = new();
+
+    public HistoryPreferences HistoryPreferences { get; init; } = new();
+
+    public HistoryStats HistoryStats { get; init; } = new(0, 0, 0L);
+
+    public string HistoryDirectoryPath { get; init; } = string.Empty;
+
+    public TimeSpan HistoryRemainingPauseDuration { get; init; } = TimeSpan.Zero;
+
+    public bool IsHistoryHotkeyRegistered { get; init; }
+
+    public bool IsHistoryHotkeyConflict { get; init; }
 
     // 离线 OCR 引擎与多语包管理
     public OcrSettingsSnapshot Ocr { get; init; } = new();
