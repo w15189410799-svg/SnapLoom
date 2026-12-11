@@ -29,7 +29,8 @@ public sealed record McpInteractiveCaptureOutcome(
     McpInteractiveCaptureStatus Status,
     CapturedImage? Image = null,
     string SourceWindowTitle = "",
-    int RedactionCount = 0);
+    int RedactionCount = 0,
+    string SourceProcessName = "");
 
 public sealed record McpStagedCaptureExtraMetadata(
     string SourceWindow,

@@ -211,6 +211,12 @@ public partial class App
         }
 
         _mcpBridgeCoordinator?.RecordStagedCaptureMetadata(item.Id, entry.SourceWindowTitle, entry.RedactionCount);
+        RecordQueueItemHistoryMetadata(
+            item.Id,
+            entry.SourceWindowTitle,
+            entry.SourceProcessName,
+            entry.RedactionCount,
+            bypassHistory: bypassHistory);
         if (!bypassHistory)
         {
             RecordHistoryCapture(image!, HistoryDeliveryKind.Queue, entry.SourceWindowTitle, entry.SourceProcessName, pngBytes);

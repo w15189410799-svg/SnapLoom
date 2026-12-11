@@ -22,6 +22,16 @@ using ScreenshotApp.Platform.Windows.Windows;
 namespace ScreenshotApp.App.Windows.Pinning;
 
 /// <summary>
+/// 贴图 / 美化窗 / 对比窗向连拍队列推送图像时附带的历史来源上下文（用于拼图美化隐私同构与脱敏计数保真）。
+/// </summary>
+public sealed record PinQueueEnqueueContext(
+    string SourceWindowTitle,
+    string SourceProcessName,
+    HistoryPinBinding? HistoryBinding,
+    int RedactionCount,
+    IReadOnlyList<QueueHistorySourceAttribution>? AdditionalSources = null);
+
+/// <summary>
 /// 贴图窗对外操作回调（复制图像、保存 PNG、离线提取文字、加入连拍队列、显示器解析、穿透状态变更与关闭全部贴图），
 /// 保持 PinWindow 本身不直接耦合剪贴板、OCR 引擎、文件对话框或窗口集合管理。
 /// </summary>
@@ -34,6 +44,8 @@ public sealed class PinWindowCallbacks
     public Func<CapturedImage, Window?, bool>? SaveImageWithResult { get; init; }
 
     public Func<CapturedImage, bool>? PushToQueue { get; init; }
+
+    public Func<CapturedImage, PinQueueEnqueueContext?, bool>? PushToQueueWithContext { get; init; }
 
     public Func<PixelRect, MonitorInfo?>? ResolveMonitorForBounds { get; init; }
 

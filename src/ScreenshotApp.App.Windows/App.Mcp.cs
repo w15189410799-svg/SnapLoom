@@ -45,6 +45,7 @@ public partial class App
             promptPresenter: PresentMcpCapturePromptAsync,
             interactiveCaptureRunner: RunMcpInteractiveCaptureAsync,
             ocrService: _ocrService);
+        _mcpBridgeCoordinator.CaptureEnqueuedToStaging += OnMcpCaptureEnqueuedToStaging;
 
         try
         {
@@ -60,9 +61,23 @@ public partial class App
     private void DisposeMcpSubsystem()
     {
         CompletePendingMcpCaptureIfAny(new McpInteractiveCaptureOutcome(McpInteractiveCaptureStatus.Cancelled));
-        _mcpBridgeCoordinator?.Dispose();
-        _mcpBridgeCoordinator = null;
+        if (_mcpBridgeCoordinator is not null)
+        {
+            _mcpBridgeCoordinator.CaptureEnqueuedToStaging -= OnMcpCaptureEnqueuedToStaging;
+            _mcpBridgeCoordinator.Dispose();
+            _mcpBridgeCoordinator = null;
+        }
+
         _mcpMonitorService = null;
+    }
+
+    private void OnMcpCaptureEnqueuedToStaging(
+        Guid itemId,
+        string sourceWindowTitle,
+        string sourceProcessName,
+        int redactionCount)
+    {
+        RecordQueueItemHistoryMetadata(itemId, sourceWindowTitle, sourceProcessName, redactionCount);
     }
 
     internal void ApplyMcpPreferences(McpPreferences preferences)
@@ -119,7 +134,8 @@ public partial class App
             Status: McpInteractiveCaptureStatus.Captured,
             Image: deliveryImage,
             SourceWindowTitle: args.SourceWindowTitle,
-            RedactionCount: args.RedactionCount));
+            RedactionCount: args.RedactionCount,
+            SourceProcessName: args.SourceProcessName));
 
         consumedByMcp = args.Outcome is SelectionOutcomeKind.CopyToClipboard or SelectionOutcomeKind.EnqueueToStaging;
         return true;

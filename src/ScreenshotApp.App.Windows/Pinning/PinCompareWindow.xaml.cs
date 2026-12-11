@@ -23,6 +23,7 @@ public sealed partial class PinCompareWindow : Window
     private CapturedImage _imageA;
     private CapturedImage _imageB;
     private readonly PinWindowCallbacks? _callbacks;
+    private readonly PinQueueEnqueueContext? _queueSourceContext;
     private readonly DispatcherTimer _statusBadgeTimer;
 
     private nint _hwnd;
@@ -40,7 +41,8 @@ public sealed partial class PinCompareWindow : Window
         MonitorInfo targetMonitor,
         int anchorPhysicalX,
         int anchorPhysicalY,
-        PinWindowCallbacks? callbacks = null)
+        PinWindowCallbacks? callbacks = null,
+        PinQueueEnqueueContext? queueSourceContext = null)
     {
         ArgumentNullException.ThrowIfNull(imageA);
         ArgumentNullException.ThrowIfNull(imageB);
@@ -49,6 +51,7 @@ public sealed partial class PinCompareWindow : Window
         _imageA = imageA;
         _imageB = imageB;
         _callbacks = callbacks;
+        _queueSourceContext = queueSourceContext;
         _dpiScaleX = targetMonitor.ScaleX > 0 ? targetMonitor.ScaleX : 1.0;
         _dpiScaleY = targetMonitor.ScaleY > 0 ? targetMonitor.ScaleY : 1.0;
 
@@ -156,14 +159,17 @@ public sealed partial class PinCompareWindow : Window
 
     public bool PushCurrentViewToQueue()
     {
-        if (_isClosed || _callbacks?.PushToQueue is null)
+        if (_isClosed || (_callbacks?.PushToQueueWithContext is null && _callbacks?.PushToQueue is null))
         {
             return false;
         }
 
         CapturedImage rendered = RenderCurrentHighResImage();
         bool enqueued = false;
-        if (!ExecuteCallbackSafely(() => enqueued = _callbacks.PushToQueue(rendered)))
+        bool callbackSucceeded = _callbacks.PushToQueueWithContext is not null
+            ? ExecuteCallbackSafely(() => enqueued = _callbacks.PushToQueueWithContext(rendered, _queueSourceContext))
+            : ExecuteCallbackSafely(() => enqueued = _callbacks.PushToQueue!(rendered));
+        if (!callbackSucceeded)
         {
             return false;
         }

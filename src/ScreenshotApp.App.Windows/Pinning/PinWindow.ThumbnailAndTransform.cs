@@ -170,14 +170,19 @@ public sealed partial class PinWindow
 
     public bool PushToQueue()
     {
-        if (_isClosed || _callbacks?.PushToQueue is null)
+        if (_isClosed || (_callbacks?.PushToQueueWithContext is null && _callbacks?.PushToQueue is null))
         {
             return false;
         }
 
         CapturedImage output = GetCompositeImageForOutput();
+        int redactionCount = CountCurrentRedactions();
         bool enqueued = false;
-        bool succeeded = ExecuteCallbackSafely(() => enqueued = _callbacks.PushToQueue(output));
+        bool succeeded = _callbacks.PushToQueueWithContext is not null
+            ? ExecuteCallbackSafely(() => enqueued = _callbacks.PushToQueueWithContext(
+                output,
+                new PinQueueEnqueueContext(SourceWindowTitle, SourceProcessName, HistoryBinding, redactionCount)))
+            : ExecuteCallbackSafely(() => enqueued = _callbacks.PushToQueue!(output));
         if (!succeeded)
         {
             return false;
@@ -187,7 +192,7 @@ public sealed partial class PinWindow
         if (enqueued)
         {
             ExecuteCallbackSafely(() =>
-                _callbacks.PinDelivered?.Invoke(this, output, HistoryDeliveryKind.Queue, CountCurrentRedactions()));
+                _callbacks.PinDelivered?.Invoke(this, output, HistoryDeliveryKind.Queue, redactionCount));
         }
 
         return enqueued;
@@ -214,7 +219,7 @@ public sealed partial class PinWindow
 
     private void SyncThumbnailAndQueueMenuState()
     {
-        PushToQueueMenuItem.IsEnabled = _callbacks?.PushToQueue is not null;
+        PushToQueueMenuItem.IsEnabled = _callbacks?.PushToQueueWithContext is not null || _callbacks?.PushToQueue is not null;
         ToggleThumbnailMenuItem.Header = _isThumbnailCollapsed ? "展开贴图" : "折叠为缩略图";
         ToggleThumbnailMenuItem.IsEnabled = !IsDocked && !_isAnnotationEditMode;
         Rotate90MenuItem.IsEnabled = !IsDocked && !_isAnnotationEditMode;

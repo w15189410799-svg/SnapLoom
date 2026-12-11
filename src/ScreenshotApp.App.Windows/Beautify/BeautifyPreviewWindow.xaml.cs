@@ -175,14 +175,19 @@ public sealed partial class BeautifyPreviewWindow : Window
 
     public bool PushBeautifiedImageToQueue()
     {
-        if (_isClosed || !_allowPushToQueue || _callbacks?.PushToQueue is null)
+        if (_isClosed || !_allowPushToQueue || (_callbacks?.PushToQueueWithContext is null && _callbacks?.PushToQueue is null))
         {
             return false;
         }
 
         CapturedImage fullImage = ImageBeautifier.Render(_sourceImage, _options);
         bool enqueued = false;
-        if (!ExecuteCallbackSafely(() => enqueued = _callbacks.PushToQueue(fullImage)))
+        bool callbackSucceeded = _callbacks.PushToQueueWithContext is not null
+            ? ExecuteCallbackSafely(() => enqueued = _callbacks.PushToQueueWithContext(
+                fullImage,
+                new PinQueueEnqueueContext(SourceWindowTitle, SourceProcessName, SourceHistoryBinding, SourceRedactionCount)))
+            : ExecuteCallbackSafely(() => enqueued = _callbacks.PushToQueue!(fullImage));
+        if (!callbackSucceeded)
         {
             return false;
         }

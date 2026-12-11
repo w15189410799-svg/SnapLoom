@@ -47,6 +47,8 @@ public sealed partial class McpBridgeCoordinator : IDisposable
 
     public event Action? StateChanged;
 
+    public event Action<Guid, string, string, int>? CaptureEnqueuedToStaging;
+
     internal bool HasStateChangedSubscribers => StateChanged is not null;
 
     public McpBridgeCoordinator(

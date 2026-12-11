@@ -5,6 +5,13 @@ using ScreenshotApp.Platform.Abstractions.Primitives;
 namespace ScreenshotApp.App.Windows.Pinning;
 
 /// <summary>
+/// 贴图批量导出入队快照条目（携带原始来源窗口/进程、历史排除绑定与已脱敏计数）。
+/// </summary>
+public sealed record PinQueueSnapshotItem(
+    CapturedImage Image,
+    PinQueueEnqueueContext Context);
+
+/// <summary>
 /// 贴图管理器批量编排能力：全局显隐、一键解除全部穿透、实时穿透计数与批量打包导出入队（partial class）。
 /// </summary>
 public sealed partial class PinWindowManager
@@ -132,6 +139,34 @@ public sealed partial class PinWindowManager
         for (int i = 0; i < _activeWindows.Count; i++)
         {
             snapshots.Add(_activeWindows[i].CurrentImage);
+        }
+
+        return snapshots;
+    }
+
+    /// <summary>
+    /// 按当前存活顺序导出所有贴图的最新图像快照及历史来源元信息供一键打包入队。
+    /// </summary>
+    public IReadOnlyList<PinQueueSnapshotItem> GetSnapshotItemsForQueue()
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+
+        if (_activeWindows.Count == 0)
+        {
+            return [];
+        }
+
+        List<PinQueueSnapshotItem> snapshots = new(_activeWindows.Count);
+        for (int i = 0; i < _activeWindows.Count; i++)
+        {
+            PinWindow pin = _activeWindows[i];
+            snapshots.Add(new PinQueueSnapshotItem(
+                pin.CurrentImage,
+                new PinQueueEnqueueContext(
+                    pin.SourceWindowTitle,
+                    pin.SourceProcessName,
+                    pin.HistoryBinding,
+                    pin.CountCurrentRedactions())));
         }
 
         return snapshots;

@@ -1,4 +1,5 @@
 using System.Globalization;
+using ScreenshotApp.App.Windows.History;
 using ScreenshotApp.Core.Imaging;
 using ScreenshotApp.Core.Pinning;
 using ScreenshotApp.Platform.Abstractions.Models;
@@ -49,7 +50,22 @@ public sealed partial class PinWindowManager
         IReadOnlyList<MonitorInfo> monitors = GetEffectiveMonitors();
         MonitorInfo targetMonitor = PinEdgeDockingMath.ResolveTargetMonitor(anchorA, monitors);
 
-        PinCompareWindow compareWindow = new(imageA, imageB, targetMonitor, anchorX, anchorY, _windowCallbacks);
+        HistoryPinBinding? compareBinding = null;
+        if (pinA.HistoryBinding is { IsExcludedFromHistory: true } ||
+            pinB.HistoryBinding is { IsExcludedFromHistory: true })
+        {
+            compareBinding = new HistoryPinBinding();
+            compareBinding.MarkExcludedFromHistory();
+        }
+
+        PinQueueEnqueueContext compareContext = new(
+            SourceWindowTitle: pinA.SourceWindowTitle,
+            SourceProcessName: pinA.SourceProcessName,
+            HistoryBinding: compareBinding,
+            RedactionCount: pinA.CountCurrentRedactions() + pinB.CountCurrentRedactions(),
+            AdditionalSources: [new QueueHistorySourceAttribution(pinB.SourceWindowTitle, pinB.SourceProcessName)]);
+
+        PinCompareWindow compareWindow = new(imageA, imageB, targetMonitor, anchorX, anchorY, _windowCallbacks, compareContext);
         compareWindow.Closed += OnCompareWindowClosed;
         _activeCompareWindows.Add(compareWindow);
         compareWindow.Present(activate: true);

@@ -131,8 +131,8 @@ public sealed class QueueCollageBeautifyTests : IDisposable
         FakeClipboardService clipboard = new();
         QueueDeliveryService service = new(queue, store, clipboard);
 
-        _ = queue.Enqueue(CreateSolidImage(100, 60, b: 30, g: 40, r: 220));
-        _ = queue.Enqueue(CreateSolidImage(100, 60, b: 220, g: 50, r: 30));
+        StagingQueueItem first = queue.Enqueue(CreateSolidImage(100, 60, b: 30, g: 40, r: 220));
+        StagingQueueItem second = queue.Enqueue(CreateSolidImage(100, 60, b: 220, g: 50, r: 30));
 
         CollageOptions collageOptions = new()
         {
@@ -146,6 +146,7 @@ public sealed class QueueCollageBeautifyTests : IDisposable
         Assert.True(rawResult.Succeeded);
         Assert.False(rawResult.IsBeautified);
         Assert.NotNull(rawResult.CollageResult);
+        Assert.Equal([first.Id, second.Id], rawResult.EffectiveItemIds);
 
         BeautifyOptions beautifyOptions = new()
         {
@@ -159,11 +160,13 @@ public sealed class QueueCollageBeautifyTests : IDisposable
 
         QueueDeliveryResult beautifiedResult = service.DeliverSmartCollage(
             collageOptions,
-            clearQueueOnSuccess: false,
+            clearQueueOnSuccess: true,
             beautifyOptions: beautifyOptions);
 
         Assert.True(beautifiedResult.Succeeded);
         Assert.True(beautifiedResult.IsBeautified);
+        Assert.Equal([first.Id, second.Id], beautifiedResult.EffectiveItemIds);
+        Assert.Empty(queue.GetItemsSnapshot());
         Assert.NotNull(beautifiedResult.CollageResult);
         Assert.True(beautifiedResult.CollageResult.Image.Width > rawResult.CollageResult.Image.Width);
         Assert.True(beautifiedResult.CollageResult.Image.Height > rawResult.CollageResult.Image.Height);

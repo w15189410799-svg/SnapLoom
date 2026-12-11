@@ -171,6 +171,7 @@ public sealed partial class McpBridgeCoordinator
             McpStagedCaptureMetadata metadata = PersistExplicitlyConfirmedCapture(
                 outcome.Image,
                 outcome.SourceWindowTitle,
+                outcome.SourceProcessName,
                 outcome.RedactionCount);
             _stagingQueue.MarkFilesDelivered([metadata.FilePath]);
 
@@ -296,6 +297,7 @@ public sealed partial class McpBridgeCoordinator
     private McpStagedCaptureMetadata PersistExplicitlyConfirmedCapture(
         CapturedImage image,
         string sourceWindowTitle,
+        string sourceProcessName,
         int redactionCount)
     {
         string sanitizedWindow = McpCaptureGuard.SanitizeSingleLine(sourceWindowTitle, 160);
@@ -304,6 +306,7 @@ public sealed partial class McpBridgeCoordinator
         if (_stagingQueue.TryEnqueue(image, out StagingQueueItem? stagedItem) && stagedItem is not null)
         {
             RecordStagedCaptureMetadata(stagedItem.Id, sanitizedWindow, safeRedactionCount);
+            CaptureEnqueuedToStaging?.Invoke(stagedItem.Id, sourceWindowTitle, sourceProcessName, safeRedactionCount);
             return BuildMetadataForQueueItem(stagedItem);
         }
 

@@ -24,9 +24,12 @@ public sealed record QueueDeliveryResult(
     IReadOnlyList<string>? DeliveredFilePaths = null,
     string? FormattedText = null,
     CollageRenderResult? CollageResult = null,
-    bool IsBeautified = false)
+    bool IsBeautified = false,
+    IReadOnlyList<Guid>? DeliveredItemIds = null)
 {
     public IReadOnlyList<string> EffectiveFilePaths => DeliveredFilePaths ?? [];
+
+    public IReadOnlyList<Guid> EffectiveItemIds => DeliveredItemIds ?? [];
 
     public static QueueDeliveryResult Fail(QueueDeliveryKind kind, string reason)
     {
@@ -116,7 +119,8 @@ public sealed class QueueDeliveryService
             Succeeded: true,
             Kind: QueueDeliveryKind.FileDropList,
             DeliveredItemCount: paths.Length,
-            DeliveredFilePaths: paths);
+            DeliveredFilePaths: paths,
+            DeliveredItemIds: deliveredIds);
     }
 
     public SmartCollagePreviewBuildResult BuildSmartCollageForPreview(CollageOptions? options = null)
@@ -208,7 +212,8 @@ public sealed class QueueDeliveryService
             Kind: QueueDeliveryKind.SmartCollage,
             DeliveredItemCount: preview.EffectiveItemIds.Count,
             CollageResult: finalCollage,
-            IsBeautified: isBeautified);
+            IsBeautified: isBeautified,
+            DeliveredItemIds: preview.EffectiveItemIds);
     }
 
     public QueueDeliveryResult DeliverFormattedPaths(AiPathFormatOptions? options = null, bool clearQueueOnSuccess = false)
@@ -252,6 +257,7 @@ public sealed class QueueDeliveryService
             Kind: QueueDeliveryKind.FormattedPaths,
             DeliveredItemCount: paths.Length,
             DeliveredFilePaths: paths,
-            FormattedText: formattedText);
+            FormattedText: formattedText,
+            DeliveredItemIds: deliveredIds);
     }
 }

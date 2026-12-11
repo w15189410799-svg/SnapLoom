@@ -7,6 +7,7 @@ using ScreenshotApp.Core.Configuration;
 using ScreenshotApp.Core.History;
 using ScreenshotApp.Core.Imaging;
 using ScreenshotApp.Core.Lifecycle;
+using ScreenshotApp.Core.Queue;
 using ScreenshotApp.Platform.Windows.Hotkeys;
 using ScreenshotApp.Platform.Windows.Tray;
 
@@ -20,6 +21,7 @@ public partial class App
     private DiskHistoryStore? _historyStore;
     private HistoryCoordinator? _historyCoordinator;
     private HistoryHotkeyController? _historyHotkeyController;
+    private QueueHistoryMetadataTracker? _queueHistoryMetadata;
     private int _historyFlushedForShutdown;
 
     private void InitializeHistorySubsystem()
@@ -84,8 +86,17 @@ public partial class App
         return true;
     }
 
+    private void InitializeQueueHistoryMetadataTracking(StagingQueueController stagingQueue)
+    {
+        ArgumentNullException.ThrowIfNull(stagingQueue);
+        _queueHistoryMetadata?.Dispose();
+        _queueHistoryMetadata = new QueueHistoryMetadataTracker(stagingQueue);
+    }
+
     private void DisposeHistorySubsystem()
     {
+        _queueHistoryMetadata?.Dispose();
+        _queueHistoryMetadata = null;
         DisposeHistoryHotkey();
         _historyHotkeyController = null;
         FlushHistoryBeforeShutdownOnce();
@@ -316,6 +327,100 @@ public partial class App
                 RedactionCount: Math.Max(0, redactionCount),
                 BypassHistory: bypassHistory),
             bypassHistory);
+    }
+
+    internal static HistoryPinBinding? CreateSelectionBeautifyHistoryBindingCore(
+        HistoryCoordinator? coordinator,
+        HistoryPreferences? preferences,
+        string? sourceWindowTitle,
+        string? sourceProcessName)
+    {
+        return QueueHistoryMetadataTracker.CreateCaptureMomentHistoryBinding(
+            coordinator,
+            preferences,
+            sourceWindowTitle,
+            sourceProcessName);
+    }
+
+    private HistoryPinBinding? CreateSelectionBeautifyHistoryBinding(
+        string? sourceWindowTitle,
+        string? sourceProcessName)
+    {
+        return CreateSelectionBeautifyHistoryBindingCore(
+            _historyCoordinator,
+            _appConfig.History,
+            sourceWindowTitle,
+            sourceProcessName);
+    }
+
+    private void RecordQueueItemHistoryMetadata(
+        Guid itemId,
+        string? sourceWindowTitle,
+        string? sourceProcessName,
+        int redactionCount = 0,
+        HistoryPinBinding? sourceBinding = null,
+        bool bypassHistory = false,
+        IReadOnlyList<QueueHistorySourceAttribution>? additionalSources = null)
+    {
+        if (_queueHistoryMetadata is null || itemId == Guid.Empty)
+        {
+            return;
+        }
+
+        QueueItemHistoryMetadata metadata = QueueHistoryMetadataTracker.CreateItemMetadata(
+            _historyCoordinator,
+            _appConfig.History,
+            sourceWindowTitle,
+            sourceProcessName,
+            redactionCount,
+            sourceBinding,
+            bypassHistory,
+            additionalSources);
+        _queueHistoryMetadata.RecordItem(itemId, metadata);
+    }
+
+    private CollageHistoryEvaluation EvaluateCollageHistoryForDelivery(IReadOnlyList<Guid> itemIds)
+    {
+        return EvaluateCollageHistoryCore(
+            _queueHistoryMetadata,
+            itemIds,
+            _historyCoordinator,
+            _appConfig.History,
+            freezePreviewBinding: false);
+    }
+
+    private CollageHistoryEvaluation EvaluateCollageHistoryForPreview(IReadOnlyList<Guid> itemIds)
+    {
+        return EvaluateCollageHistoryCore(
+            _queueHistoryMetadata,
+            itemIds,
+            _historyCoordinator,
+            _appConfig.History,
+            freezePreviewBinding: true);
+    }
+
+    internal static CollageHistoryEvaluation EvaluateCollageHistoryCore(
+        QueueHistoryMetadataTracker? tracker,
+        IReadOnlyList<Guid> itemIds,
+        HistoryCoordinator? coordinator,
+        HistoryPreferences? currentPreferences,
+        bool freezePreviewBinding)
+    {
+        if (tracker is not null)
+        {
+            return tracker.EvaluateCollageHistory(itemIds, coordinator, currentPreferences, freezePreviewBinding);
+        }
+
+        HistoryPreferences normalized = (currentPreferences ?? new HistoryPreferences()).Normalize();
+        bool shouldSkip = !normalized.Enabled || coordinator is null || !coordinator.IsEnabled || coordinator.IsPaused;
+        HistoryPinBinding? binding = null;
+        if (freezePreviewBinding && shouldSkip)
+        {
+            binding = new HistoryPinBinding();
+            binding.MarkExcludedFromHistory();
+        }
+
+        return new CollageHistoryEvaluation(shouldSkip, 0, binding);
     }
 
     private void OnFirstHistoryCaptureStored(HistoryEntry _)

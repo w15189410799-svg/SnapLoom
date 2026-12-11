@@ -1,6 +1,8 @@
 using System.Diagnostics;
+using ScreenshotApp.App.Windows.Pinning;
 using ScreenshotApp.Core.Imaging;
 using ScreenshotApp.Core.Lifecycle;
+using ScreenshotApp.Core.Queue;
 using ScreenshotApp.Platform.Windows.Hotkeys;
 using ScreenshotApp.Platform.Windows.Tray;
 
@@ -209,13 +211,25 @@ public partial class App
 
     private bool TryEnqueuePinImage(CapturedImage image)
     {
+        return TryEnqueuePinImageWithContext(image, context: null);
+    }
+
+    private bool TryEnqueuePinImageWithContext(CapturedImage image, PinQueueEnqueueContext? context)
+    {
         if (_queueDockManager is null)
         {
             return false;
         }
 
-        if (_queueDockManager.TryEnqueue(image, out _))
+        if (_queueDockManager.TryEnqueue(image, out StagingQueueItem? item) && item is not null)
         {
+            RecordQueueItemHistoryMetadata(
+                item.Id,
+                context?.SourceWindowTitle,
+                context?.SourceProcessName,
+                context?.RedactionCount ?? 0,
+                context?.HistoryBinding,
+                additionalSources: context?.AdditionalSources);
             return true;
         }
 
@@ -235,7 +249,7 @@ public partial class App
 
         try
         {
-            IReadOnlyList<CapturedImage> snapshots = _pinWindowManager.GetSnapshotImagesForQueue();
+            IReadOnlyList<PinQueueSnapshotItem> snapshots = _pinWindowManager.GetSnapshotItemsForQueue();
             if (snapshots.Count == 0)
             {
                 return;
@@ -244,8 +258,16 @@ public partial class App
             int enqueued = 0;
             for (int i = 0; i < snapshots.Count; i++)
             {
-                if (_queueDockManager.TryEnqueue(snapshots[i], out _))
+                PinQueueSnapshotItem snapshot = snapshots[i];
+                if (_queueDockManager.TryEnqueue(snapshot.Image, out StagingQueueItem? item) && item is not null)
                 {
+                    RecordQueueItemHistoryMetadata(
+                        item.Id,
+                        snapshot.Context.SourceWindowTitle,
+                        snapshot.Context.SourceProcessName,
+                        snapshot.Context.RedactionCount,
+                        snapshot.Context.HistoryBinding,
+                        additionalSources: snapshot.Context.AdditionalSources);
                     enqueued++;
                 }
                 else

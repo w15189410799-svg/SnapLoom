@@ -80,6 +80,10 @@ public sealed class QueueDockManager : IDisposable
 
     public event Action? ContinueCaptureRequested;
 
+    public event Action? DeliveryStarting;
+
+    public event Action? DeliveryFinished;
+
     public event Action<QueueDeliveryResult>? DeliveryCompleted;
 
     public event Action<QueuePreferences>? PreferencesChanged;
@@ -373,48 +377,64 @@ public sealed class QueueDockManager : IDisposable
     public QueueDeliveryResult DeliverFileDropList()
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-        QueueDeliveryResult result;
+        DeliveryStarting?.Invoke();
         try
         {
-            result = _deliveryService.DeliverFileDropList(clearQueueOnSuccess: ClearQueueAfterDelivery);
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"[QueueDock] DeliverFileDropList failed: {ex}");
-            result = QueueDeliveryResult.Fail(QueueDeliveryKind.FileDropList, ex.Message);
-        }
+            QueueDeliveryResult result;
+            try
+            {
+                result = _deliveryService.DeliverFileDropList(clearQueueOnSuccess: ClearQueueAfterDelivery);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[QueueDock] DeliverFileDropList failed: {ex}");
+                result = QueueDeliveryResult.Fail(QueueDeliveryKind.FileDropList, ex.Message);
+            }
 
-        HandleDeliveryOutcome(result);
-        return result;
+            HandleDeliveryOutcome(result);
+            return result;
+        }
+        finally
+        {
+            DeliveryFinished?.Invoke();
+        }
     }
 
     public QueueDeliveryResult DeliverSmartCollage()
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-        QueueDeliveryResult result;
+        DeliveryStarting?.Invoke();
         try
         {
-            CollageOptions options = new()
+            QueueDeliveryResult result;
+            try
             {
-                Layout = SelectedCollageLayout,
-                ShowStepBadges = ShowCollageStepBadges
-            };
-            BeautifyOptions? beautifyOptions = ApplyBeautifyToCollage
-                ? (BeautifyPreferencesProvider?.Invoke() ?? BeautifyOptions.Default).Normalize()
-                : null;
-            result = _deliveryService.DeliverSmartCollage(
-                options,
-                clearQueueOnSuccess: ClearQueueAfterDelivery,
-                beautifyOptions: beautifyOptions);
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"[QueueDock] DeliverSmartCollage failed: {ex}");
-            result = QueueDeliveryResult.Fail(QueueDeliveryKind.SmartCollage, ex.Message);
-        }
+                CollageOptions options = new()
+                {
+                    Layout = SelectedCollageLayout,
+                    ShowStepBadges = ShowCollageStepBadges
+                };
+                BeautifyOptions? beautifyOptions = ApplyBeautifyToCollage
+                    ? (BeautifyPreferencesProvider?.Invoke() ?? BeautifyOptions.Default).Normalize()
+                    : null;
+                result = _deliveryService.DeliverSmartCollage(
+                    options,
+                    clearQueueOnSuccess: ClearQueueAfterDelivery,
+                    beautifyOptions: beautifyOptions);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[QueueDock] DeliverSmartCollage failed: {ex}");
+                result = QueueDeliveryResult.Fail(QueueDeliveryKind.SmartCollage, ex.Message);
+            }
 
-        HandleDeliveryOutcome(result);
-        return result;
+            HandleDeliveryOutcome(result);
+            return result;
+        }
+        finally
+        {
+            DeliveryFinished?.Invoke();
+        }
     }
 
     public SmartCollagePreviewBuildResult RequestOpenSmartCollageBeautifyPreview()
@@ -467,23 +487,31 @@ public sealed class QueueDockManager : IDisposable
     public QueueDeliveryResult DeliverFormattedPaths()
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-        QueueDeliveryResult result;
+        DeliveryStarting?.Invoke();
         try
         {
-            AiPathFormatOptions options = new()
+            QueueDeliveryResult result;
+            try
             {
-                Mode = SelectedPathFormatMode
-            };
-            result = _deliveryService.DeliverFormattedPaths(options, clearQueueOnSuccess: ClearQueueAfterDelivery);
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"[QueueDock] DeliverFormattedPaths failed: {ex}");
-            result = QueueDeliveryResult.Fail(QueueDeliveryKind.FormattedPaths, ex.Message);
-        }
+                AiPathFormatOptions options = new()
+                {
+                    Mode = SelectedPathFormatMode
+                };
+                result = _deliveryService.DeliverFormattedPaths(options, clearQueueOnSuccess: ClearQueueAfterDelivery);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[QueueDock] DeliverFormattedPaths failed: {ex}");
+                result = QueueDeliveryResult.Fail(QueueDeliveryKind.FormattedPaths, ex.Message);
+            }
 
-        HandleDeliveryOutcome(result);
-        return result;
+            HandleDeliveryOutcome(result);
+            return result;
+        }
+        finally
+        {
+            DeliveryFinished?.Invoke();
+        }
     }
 
     public void PruneCacheSafe()

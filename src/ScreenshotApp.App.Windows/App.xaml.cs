@@ -77,6 +77,7 @@ public partial class App : Application, IDisposable
 
         DiskQueueImageStore queueStore = new(DiskQueueImageStore.GetDefaultCacheDirectory());
         StagingQueueController stagingQueue = new(queueStore);
+        InitializeQueueHistoryMetadataTracking(stagingQueue);
         InitializePipelineSubsystem(queueStore, stagingQueue);
 
         _pinWindowManager = new PinWindowManager(
@@ -96,7 +97,8 @@ public partial class App : Application, IDisposable
             pinDeliveredHandler: OnPinDeliveredForHistory,
             pinActiveTextExtractedHandler: OnPinActiveTextExtractedForHistory,
             beautifyDeliveredHandler: OnBeautifyDeliveredForHistory,
-            saveImageWithResultAction: SaveImageAsPngWithResult);
+            saveImageWithResultAction: SaveImageAsPngWithResult,
+            pushToQueueWithContextAction: TryEnqueuePinImageWithContext);
 
         QueueDeliveryService deliveryService = new(stagingQueue, queueStore, _clipboardService);
         _queueDockManager = new QueueDockManager(
@@ -110,6 +112,8 @@ public partial class App : Application, IDisposable
         _queueDockManager.CustomActionRequested += OnQueueCustomActionRequested;
         _queueDockManager.OpenSmartCollageBeautifyPreviewRequested += OnQueueCollageBeautifyPreviewRequested;
         _queueDockManager.ContinueCaptureRequested += OnTriggerCaptureRequested;
+        _queueDockManager.DeliveryStarting += OnQueueDeliveryStarting;
+        _queueDockManager.DeliveryFinished += OnQueueDeliveryFinished;
         _queueDockManager.DeliveryCompleted += OnQueueDeliveryCompleted;
         _queueDockManager.PreferencesChanged += OnQueuePreferencesChanged;
         _queueDockManager.PruneCacheSafe();
@@ -281,6 +285,8 @@ public partial class App : Application, IDisposable
             _queueDockManager.CustomActionRequested -= OnQueueCustomActionRequested;
             _queueDockManager.OpenSmartCollageBeautifyPreviewRequested -= OnQueueCollageBeautifyPreviewRequested;
             _queueDockManager.ContinueCaptureRequested -= OnTriggerCaptureRequested;
+            _queueDockManager.DeliveryStarting -= OnQueueDeliveryStarting;
+            _queueDockManager.DeliveryFinished -= OnQueueDeliveryFinished;
             _queueDockManager.DeliveryCompleted -= OnQueueDeliveryCompleted;
             _queueDockManager.PreferencesChanged -= OnQueuePreferencesChanged;
             _queueDockManager.Dispose();
@@ -727,7 +733,7 @@ public partial class App : Application, IDisposable
 
                 case SelectionOutcomeKind.EnqueueToStaging:
                     _lastQueueSourceWindowTitle = args.SourceWindowTitle;
-                    if (EnqueueCapturedImage(args.Image, args.SourceWindowTitle, args.RedactionCount))
+                    if (EnqueueCapturedImage(args.Image, args.SourceWindowTitle, args.SourceProcessName, args.RedactionCount))
                     {
                         RecordHistoryCapture(
                             args.Image,
@@ -764,11 +770,14 @@ public partial class App : Application, IDisposable
                             redactionCount: args.RedactionCount);
                     }
 
+                    HistoryPinBinding? beautifyHistoryBinding = CreateSelectionBeautifyHistoryBinding(
+                        args.SourceWindowTitle,
+                        args.SourceProcessName);
                     _ = _pinWindowManager?.OpenBeautifyWindowForImage(
                         args.Image,
                         sourceWindowTitle: args.SourceWindowTitle,
                         sourceProcessName: args.SourceProcessName,
-                        sourceHistoryBinding: null,
+                        sourceHistoryBinding: beautifyHistoryBinding,
                         sourceRedactionCount: args.RedactionCount);
                     break;
             }
@@ -886,7 +895,7 @@ public partial class App : Application, IDisposable
                     break;
 
                 case ScrollingCaptureExportKind.EnqueueToStaging:
-                    if (EnqueueCapturedImage(image, args.SourceWindowTitle))
+                    if (EnqueueCapturedImage(image, args.SourceWindowTitle, args.SourceProcessName))
                     {
                         RecordHistoryCapture(
                             image,
@@ -911,7 +920,11 @@ public partial class App : Application, IDisposable
         _trayIcon?.ShowBalloonTip("长截图采集异常", ex.Message, TrayBalloonIcon.Warning);
     }
 
-    private bool EnqueueCapturedImage(CapturedImage image, string? sourceWindowTitle = null, int redactionCount = 0)
+    private bool EnqueueCapturedImage(
+        CapturedImage image,
+        string? sourceWindowTitle = null,
+        string? sourceProcessName = null,
+        int redactionCount = 0)
     {
         if (_queueDockManager is null)
         {
@@ -921,6 +934,7 @@ public partial class App : Application, IDisposable
         if (_queueDockManager.TryEnqueue(image, out StagingQueueItem? item) && item is not null)
         {
             _mcpBridgeCoordinator?.RecordStagedCaptureMetadata(item.Id, sourceWindowTitle, redactionCount);
+            RecordQueueItemHistoryMetadata(item.Id, sourceWindowTitle, sourceProcessName, redactionCount);
             return true;
         }
 
@@ -929,6 +943,16 @@ public partial class App : Application, IDisposable
             $"当前队列已达上限（{_queueDockManager.MaxItems} 张），请先在悬浮队列胶囊中交付或清空后再继续入队。",
             TrayBalloonIcon.Warning);
         return false;
+    }
+
+    private void OnQueueDeliveryStarting()
+    {
+        _queueHistoryMetadata?.BeginDeliveryScope();
+    }
+
+    private void OnQueueDeliveryFinished()
+    {
+        _queueHistoryMetadata?.EndDeliveryScope();
     }
 
     private void OnQueueDeliveryCompleted(QueueDeliveryResult result)
@@ -946,12 +970,17 @@ public partial class App : Application, IDisposable
             result.IsBeautified &&
             result.CollageResult is { } beautifiedCollage)
         {
-            RecordHistoryCapture(
-                beautifiedCollage.Image,
-                HistoryDeliveryKind.Beautify | HistoryDeliveryKind.Clipboard,
-                sourceWindowTitle: string.Create(CultureInfo.InvariantCulture, $"连拍美化拼图 ({result.DeliveredItemCount} 张)"),
-                sourceProcessName: string.Empty,
-                preEncodedPngBytes: beautifiedCollage.PngBytes);
+            CollageHistoryEvaluation evaluation = EvaluateCollageHistoryForDelivery(result.EffectiveItemIds);
+            if (!evaluation.ShouldSkipHistory)
+            {
+                RecordHistoryCapture(
+                    beautifiedCollage.Image,
+                    HistoryDeliveryKind.Beautify | HistoryDeliveryKind.Clipboard,
+                    sourceWindowTitle: string.Create(CultureInfo.InvariantCulture, $"连拍美化拼图 ({result.DeliveredItemCount} 张)"),
+                    sourceProcessName: string.Empty,
+                    preEncodedPngBytes: beautifiedCollage.PngBytes,
+                    redactionCount: evaluation.TotalRedactionCount);
+            }
         }
 
         // 若启用了「交付后清空」，胶囊会立即收起，此时补发一次托盘气泡提示确认已写入剪贴板。
@@ -980,13 +1009,14 @@ public partial class App : Application, IDisposable
 
         try
         {
+            CollageHistoryEvaluation evaluation = EvaluateCollageHistoryForPreview(request.SourceItemIds);
             string sourceTitle = string.Create(CultureInfo.InvariantCulture, $"连拍拼图 ({request.SourceItemIds.Count} 张)");
             _ = _pinWindowManager.OpenBeautifyWindowForImage(
                 request.CollageResult.Image,
                 sourceWindowTitle: sourceTitle,
                 sourceProcessName: string.Empty,
-                sourceHistoryBinding: null,
-                sourceRedactionCount: 0,
+                sourceHistoryBinding: evaluation.PreviewHistoryBinding,
+                sourceRedactionCount: evaluation.TotalRedactionCount,
                 allowPushToQueue: false,
                 onDelivered: () => _ = _queueDockManager?.CompleteExternalCollageDeliveryIfAutoClear(request.SourceItemIds));
         }
