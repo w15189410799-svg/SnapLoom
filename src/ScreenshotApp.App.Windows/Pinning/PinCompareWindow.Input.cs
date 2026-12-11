@@ -144,7 +144,12 @@ public sealed partial class PinCompareWindow
                 e.Handled = true;
                 break;
 
-            case Key.S when ctrl && !alt:
+            case Key.S when ctrl && shift && !alt:
+                _ = QuickSaveCurrentView();
+                e.Handled = true;
+                break;
+
+            case Key.S when ctrl && !shift && !alt:
                 SaveCurrentView();
                 e.Handled = true;
                 break;
@@ -179,6 +184,8 @@ public sealed partial class PinCompareWindow
     private void OnEnqueueClick(object sender, RoutedEventArgs e) => _ = PushCurrentViewToQueue();
 
     private void OnSaveClick(object sender, RoutedEventArgs e) => SaveCurrentView();
+
+    private void OnQuickSaveClick(object sender, RoutedEventArgs e) => _ = QuickSaveCurrentView();
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
 

@@ -135,6 +135,8 @@ public partial class App
         },
         ClearAllHistory = () => _historyCoordinator?.ClearHistory(),
         CopyImage = CopyHistoryImageForGallery,
+        SaveImage = SaveHistoryImageForGallery,
+        QuickSaveImage = QuickSaveHistoryImageForGallery,
         PinImage = PinHistoryImageForGallery,
         EnqueueImage = EnqueueHistoryImageForGallery,
         BeautifyImage = BeautifyHistoryImageForGallery,
@@ -169,10 +171,68 @@ public partial class App
 
         if (!bypassHistory)
         {
+            TryAutoSaveOnCopyIfEnabled(image, entry.SourceWindowTitle, reusablePngBytes: pngBytes, bypassHistory: false);
             RecordHistoryCapture(image, HistoryDeliveryKind.Clipboard, entry.SourceWindowTitle, entry.SourceProcessName, pngBytes);
         }
 
         return new HistoryActionOutcome(true, "已复制到剪贴板");
+    }
+
+    private HistoryActionOutcome SaveHistoryImageForGallery(HistoryEntry entry, bool bypassHistory)
+    {
+        if (!TryLoadHistoryImage(entry, out _, out CapturedImage? image))
+        {
+            return new HistoryActionOutcome(false, "原图不存在或无法读取");
+        }
+
+        try
+        {
+            if (!SaveImageWithDialog(image!, owner: _historyWindow, entry.SourceWindowTitle, out byte[]? savedPngBytes))
+            {
+                return new HistoryActionOutcome(false, string.Empty);
+            }
+
+            if (!bypassHistory)
+            {
+                RecordHistoryCapture(image!, HistoryDeliveryKind.FileSave, entry.SourceWindowTitle, entry.SourceProcessName, savedPngBytes);
+            }
+
+            return new HistoryActionOutcome(true, "已保存图像");
+        }
+        catch (Exception ex)
+        {
+            HandleBackgroundCallbackError(ex);
+            return new HistoryActionOutcome(false, $"保存失败：{ex.Message}");
+        }
+    }
+
+    private HistoryActionOutcome QuickSaveHistoryImageForGallery(HistoryEntry entry, bool bypassHistory)
+    {
+        if (!TryLoadHistoryImage(entry, out _, out CapturedImage? image))
+        {
+            return new HistoryActionOutcome(false, "原图不存在或无法读取");
+        }
+
+        if (!QuickSaveImage(
+            image!,
+            entry.SourceWindowTitle,
+            out byte[]? savedPngBytes,
+            out string? savedPath,
+            out string? errorMessage,
+            showTrayBalloon: false))
+        {
+            return new HistoryActionOutcome(false, $"快速保存失败：{errorMessage ?? "未知错误"}");
+        }
+
+        if (!bypassHistory)
+        {
+            RecordHistoryCapture(image!, HistoryDeliveryKind.FileSave, entry.SourceWindowTitle, entry.SourceProcessName, savedPngBytes);
+        }
+
+        string fileName = string.IsNullOrWhiteSpace(savedPath) ? string.Empty : Path.GetFileName(savedPath);
+        return new HistoryActionOutcome(
+            true,
+            string.IsNullOrEmpty(fileName) ? "已快速保存" : $"已快速保存：{fileName}");
     }
 
     private HistoryActionOutcome PinHistoryImageForGallery(HistoryEntry entry, bool bypassHistory)

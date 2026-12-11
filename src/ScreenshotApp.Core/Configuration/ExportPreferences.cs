@@ -1,0 +1,87 @@
+using System.Text;
+
+namespace ScreenshotApp.Core.Configuration;
+
+/// <summary>
+/// 支持的截屏导出图像格式。
+/// </summary>
+public enum ExportImageFormat
+{
+    Png = 0,
+    Jpeg = 1,
+    Webp = 2
+}
+
+/// <summary>
+/// 多格式导出、文件名模板与静默快速保存持久化偏好（纯 net8.0，与旧版 config.json 100% 向后兼容）。
+/// </summary>
+public sealed record ExportPreferences
+{
+    public const ExportImageFormat DefaultFormatValue = ExportImageFormat.Png;
+    public const int DefaultLossyQuality = 90;
+    public const int MinLossyQuality = 50;
+    public const int MaxLossyQuality = 100;
+    public const int MaxWebpLossyQuality = 95;
+    public const string DefaultFileNameTemplate = "SnapLoom_{yyyyMMdd}_{HHmmss}";
+    public const int MaxFileNameTemplateLength = 120;
+
+    public ExportImageFormat DefaultFormat { get; init; } = DefaultFormatValue;
+
+    public int LossyQuality { get; init; } = DefaultLossyQuality;
+
+    public string FileNameTemplate { get; init; } = DefaultFileNameTemplate;
+
+    public string? QuickSaveDirectory { get; init; }
+
+    public bool AutoSaveOnCopy { get; init; }
+
+    public ExportPreferences Normalize()
+    {
+        ExportImageFormat safeFormat = Enum.IsDefined(DefaultFormat)
+            ? DefaultFormat
+            : DefaultFormatValue;
+
+        int clampedQuality = Math.Clamp(LossyQuality, MinLossyQuality, MaxLossyQuality);
+        string normalizedTemplate = NormalizeFileNameTemplate(FileNameTemplate);
+        string? normalizedDir = string.IsNullOrWhiteSpace(QuickSaveDirectory)
+            ? null
+            : QuickSaveDirectory.Trim();
+
+        return new ExportPreferences
+        {
+            DefaultFormat = safeFormat,
+            LossyQuality = clampedQuality,
+            FileNameTemplate = normalizedTemplate,
+            QuickSaveDirectory = normalizedDir,
+            AutoSaveOnCopy = AutoSaveOnCopy
+        };
+    }
+
+    public static string NormalizeFileNameTemplate(string? rawTemplate)
+    {
+        if (string.IsNullOrWhiteSpace(rawTemplate))
+        {
+            return DefaultFileNameTemplate;
+        }
+
+        StringBuilder sb = new(Math.Min(rawTemplate.Length, MaxFileNameTemplateLength + 16));
+        for (int i = 0; i < rawTemplate.Length; i++)
+        {
+            char c = rawTemplate[i];
+            if (char.IsControl(c) || c == '\u200B' || c == '\uFEFF')
+            {
+                continue;
+            }
+
+            sb.Append(c);
+        }
+
+        string cleaned = sb.ToString().Trim();
+        if (string.IsNullOrEmpty(cleaned))
+        {
+            return DefaultFileNameTemplate;
+        }
+
+        return CustomActionConfig.TruncateCodeUnitsSafe(cleaned, MaxFileNameTemplateLength).Trim();
+    }
+}

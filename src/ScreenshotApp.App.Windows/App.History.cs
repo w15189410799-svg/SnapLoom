@@ -222,6 +222,11 @@ public partial class App
         HistoryDeliveryKind deliveryKind,
         int redactionCount)
     {
+        if ((deliveryKind & HistoryDeliveryKind.Clipboard) != 0)
+        {
+            TryAutoSaveOnCopyIfEnabled(bakedComposite, pinWindow.SourceWindowTitle);
+        }
+
         RecordPinSecondaryDeliveryForHistory(pinWindow, bakedComposite, deliveryKind, redactionCount, preEncodedPngBytes: null);
     }
 
@@ -269,6 +274,11 @@ public partial class App
         HistoryDeliveryKind deliveryKind,
         int redactionCount)
     {
+        if ((deliveryKind & HistoryDeliveryKind.Clipboard) != 0)
+        {
+            TryAutoSaveOnCopyIfEnabled(beautifiedImage, sourceWindowTitle);
+        }
+
         RecordBeautifyDeliveryForHistory(
             sourceWindowTitle,
             sourceProcessName,

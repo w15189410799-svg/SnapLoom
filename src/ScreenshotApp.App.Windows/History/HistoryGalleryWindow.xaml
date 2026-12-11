@@ -347,7 +347,7 @@
     <!-- Row 3: 底部快捷键提示条 -->
     <Border Grid.Row="3" Background="{StaticResource SettingsSidebarBgBrush}"
             BorderBrush="{StaticResource SettingsDividerBrush}" BorderThickness="0,1,0,0" Padding="14,6">
-      <TextBlock Text="↑/↓ 切换 · Enter/Ctrl+C 复制 · F3/P 贴图 · Space 入队 · B 美化 · Del 删除 · Ctrl+F 搜索 · Esc 关闭"
+      <TextBlock Text="↑/↓ 切换 · Enter/Ctrl+C 复制 · Ctrl+S 另存 · Ctrl+Shift+S 快存 · F3/P 贴图 · Space 入队 · B 美化 · Del 删除 · Ctrl+F 搜索 · Esc 关闭"
                  FontSize="11" Foreground="{StaticResource SettingsTextMutedBrush}" />
     </Border>
   </Grid>

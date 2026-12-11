@@ -61,6 +61,16 @@ public sealed class HistoryWindowBridge
     public required Func<HistoryEntry, bool, HistoryActionOutcome> CopyImage { get; init; }
 
     /// <summary>
+    /// 另存为选中历史图像（第 2 参数为 bypassHistory，历史画廊恒传 true 防回环）。
+    /// </summary>
+    public Func<HistoryEntry, bool, HistoryActionOutcome>? SaveImage { get; init; }
+
+    /// <summary>
+    /// 静默快速保存选中历史图像（第 2 参数为 bypassHistory，历史画廊恒传 true 防回环）。
+    /// </summary>
+    public Func<HistoryEntry, bool, HistoryActionOutcome>? QuickSaveImage { get; init; }
+
+    /// <summary>
     /// 复现贴图到桌面（第 2 参数为 bypassHistory，历史画廊恒传 true）。
     /// </summary>
     public required Func<HistoryEntry, bool, HistoryActionOutcome> PinImage { get; init; }

@@ -140,5 +140,7 @@
         </Border>
       </StackPanel>
     </Border>
+    <!-- 多格式导出、文件名模板与静默快速保存卡片 -->
+    <ContentControl x:Name="ExportSectionHost" Focusable="False" />
   </StackPanel>
 </UserControl>

@@ -98,6 +98,8 @@ public sealed partial class PinCompareWindow : Window
 
     internal bool IsClosed => _isClosed;
 
+    internal string SourceWindowTitle => _queueSourceContext?.SourceWindowTitle ?? string.Empty;
+
     internal string DiffSummaryLabelText => DiffSummaryText.Text;
 
     internal string StatusBadgeLabelText => StatusBadgeText.Text;
@@ -187,6 +189,24 @@ public sealed partial class PinCompareWindow : Window
 
         CapturedImage rendered = RenderCurrentHighResImage();
         ExecuteCallbackSafely(() => _callbacks.SaveImage(rendered, this));
+    }
+
+    public bool QuickSaveCurrentView()
+    {
+        if (_isClosed || _callbacks?.QuickSaveImage is null)
+        {
+            return false;
+        }
+
+        CapturedImage rendered = RenderCurrentHighResImage();
+        bool saved = false;
+        ExecuteCallbackSafely(() => saved = _callbacks.QuickSaveImage(rendered, this));
+        if (saved)
+        {
+            ShowStatusBadge("已快速保存");
+        }
+
+        return saved;
     }
 
     public void ApplyWheelZoom(int wheelSteps)

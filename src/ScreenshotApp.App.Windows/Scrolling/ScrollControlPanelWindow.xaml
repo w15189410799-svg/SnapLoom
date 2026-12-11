@@ -284,7 +284,7 @@
           <Path Data="{StaticResource IconPinGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
         </Button>
         <Button x:Name="SaveButton"
-                ToolTip="完成并保存为 PNG"
+                ToolTip="完成并保存图像（按住 Shift 点击直接快速保存）"
                 Style="{StaticResource ScrollIconActionButtonStyle}"
                 Click="OnSaveClick">
           <Path Data="{StaticResource IconSaveGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />

@@ -332,7 +332,7 @@ internal sealed partial class McpJsonRpcDispatcher
         Assembly assembly = typeof(McpJsonRpcDispatcher).Assembly;
         Version? version = assembly.GetName().Version;
         return version is null
-            ? "1.8.0"
+            ? "1.9.0"
             : string.Create(CultureInfo.InvariantCulture, $"{version.Major}.{version.Minor}.{Math.Max(0, version.Build)}");
     }
 

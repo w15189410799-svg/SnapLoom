@@ -6,7 +6,7 @@ using ScreenshotApp.Core.Mcp;
 namespace ScreenshotApp.Core.Settings;
 
 /// <summary>
-/// 设置中心左侧导航分区枚举（完整覆盖 V1.8.0 七大核心页签）。
+/// 设置中心左侧导航分区枚举（完整覆盖 V1.9.0 七大核心页签）。
 /// </summary>
 public enum SettingsNavigationSection
 {
@@ -35,7 +35,7 @@ public enum McpBridgeRuntimeStatus
 public sealed record AppSettingsSnapshot
 {
     // 应用与开源品牌元信息
-    public string AppVersion { get; init; } = "1.8.0";
+    public string AppVersion { get; init; } = "1.9.0";
 
     public string BrandName { get; init; } = "SnapLoom";
 
@@ -71,12 +71,16 @@ public sealed record AppSettingsSnapshot
 
     public string ConfigDirectoryPath { get; init; } = string.Empty;
 
-    // 连拍与长截图
+    // 采拍与导出（连拍队列 + 滚动长截图 + 多格式导出与快速保存）
     public QueuePreferences QueuePreferences { get; init; } = new();
 
     public int CurrentQueueCount { get; init; }
 
     public ScrollingPreferences ScrollingPreferences { get; init; } = new();
+
+    public ExportPreferences ExportPreferences { get; init; } = new();
+
+    public string DefaultQuickSaveDirectoryPath { get; init; } = string.Empty;
 
     // 活贴图与工作台
     public PinPreferences PinPreferences { get; init; } = new();

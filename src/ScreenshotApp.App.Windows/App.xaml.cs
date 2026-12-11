@@ -83,7 +83,7 @@ public partial class App : Application, IDisposable
         _pinWindowManager = new PinWindowManager(
             monitorService,
             copyImageAction: CopyImageToClipboard,
-            saveImageAction: SaveImageAsPng,
+            saveImageAction: SaveImageFromWindow,
             operationFailedHandler: OnPinOperationFailed,
             ocrService: _ocrService,
             copyTextAction: CopyTextToClipboard,
@@ -97,8 +97,9 @@ public partial class App : Application, IDisposable
             pinDeliveredHandler: OnPinDeliveredForHistory,
             pinActiveTextExtractedHandler: OnPinActiveTextExtractedForHistory,
             beautifyDeliveredHandler: OnBeautifyDeliveredForHistory,
-            saveImageWithResultAction: SaveImageAsPngWithResult,
-            pushToQueueWithContextAction: TryEnqueuePinImageWithContext);
+            saveImageWithResultAction: SaveImageFromWindowWithResult,
+            pushToQueueWithContextAction: TryEnqueuePinImageWithContext,
+            quickSaveImageAction: QuickSaveImageFromWindow);
 
         QueueDeliveryService deliveryService = new(stagingQueue, queueStore, _clipboardService);
         _queueDockManager = new QueueDockManager(
@@ -688,6 +689,7 @@ public partial class App : Application, IDisposable
                 case SelectionOutcomeKind.CopyToClipboard:
                     if (CopyImageToClipboard(args.Image, out byte[]? copiedPngBytes))
                     {
+                        TryAutoSaveOnCopyIfEnabled(args.Image, args.SourceWindowTitle, reusablePngBytes: copiedPngBytes);
                         RecordHistoryCapture(
                             args.Image,
                             HistoryDeliveryKind.Clipboard | mcpFlag,
@@ -700,7 +702,7 @@ public partial class App : Application, IDisposable
                     break;
 
                 case SelectionOutcomeKind.SaveAsPng:
-                    if (SaveImageAsPng(args.Image, owner: null, out byte[]? savedPngBytes))
+                    if (SaveImageWithDialog(args.Image, owner: null, args.SourceWindowTitle, out byte[]? savedPngBytes))
                     {
                         RecordHistoryCapture(
                             args.Image,
@@ -708,6 +710,20 @@ public partial class App : Application, IDisposable
                             args.SourceWindowTitle,
                             args.SourceProcessName,
                             preEncodedPngBytes: savedPngBytes,
+                            redactionCount: args.RedactionCount);
+                    }
+
+                    break;
+
+                case SelectionOutcomeKind.QuickSave:
+                    if (QuickSaveImage(args.Image, args.SourceWindowTitle, out byte[]? quickSavedPngBytes, out _, out _))
+                    {
+                        RecordHistoryCapture(
+                            args.Image,
+                            HistoryDeliveryKind.FileSave | mcpFlag,
+                            args.SourceWindowTitle,
+                            args.SourceProcessName,
+                            preEncodedPngBytes: quickSavedPngBytes,
                             redactionCount: args.RedactionCount);
                     }
 
@@ -855,6 +871,7 @@ public partial class App : Application, IDisposable
                 case ScrollingCaptureExportKind.CopyToClipboard:
                     if (CopyImageToClipboard(image, out byte[]? copiedPngBytes))
                     {
+                        TryAutoSaveOnCopyIfEnabled(image, args.SourceWindowTitle, reusablePngBytes: copiedPngBytes);
                         RecordHistoryCapture(
                             image,
                             HistoryDeliveryKind.Scrolling | HistoryDeliveryKind.Clipboard,
@@ -866,7 +883,7 @@ public partial class App : Application, IDisposable
                     break;
 
                 case ScrollingCaptureExportKind.SaveAsPng:
-                    if (SaveImageAsPng(image, owner: null, out byte[]? savedPngBytes))
+                    if (SaveImageWithDialog(image, owner: null, args.SourceWindowTitle, out byte[]? savedPngBytes))
                     {
                         RecordHistoryCapture(
                             image,
@@ -874,6 +891,19 @@ public partial class App : Application, IDisposable
                             args.SourceWindowTitle,
                             args.SourceProcessName,
                             preEncodedPngBytes: savedPngBytes);
+                    }
+
+                    break;
+
+                case ScrollingCaptureExportKind.QuickSave:
+                    if (QuickSaveImage(image, args.SourceWindowTitle, out byte[]? quickSavedPngBytes, out _, out _))
+                    {
+                        RecordHistoryCapture(
+                            image,
+                            HistoryDeliveryKind.Scrolling | HistoryDeliveryKind.FileSave,
+                            args.SourceWindowTitle,
+                            args.SourceProcessName,
+                            preEncodedPngBytes: quickSavedPngBytes);
                     }
 
                     break;
@@ -1075,87 +1105,6 @@ public partial class App : Application, IDisposable
             "已提取文字",
             FormatSelectionOcrExtractedTrayMessage(args.CharacterCount),
             TrayBalloonIcon.Info);
-    }
-
-    private void SaveImageAsPng(CapturedImage image, Window? owner)
-    {
-        _ = SaveImageAsPngWithResult(image, owner);
-    }
-
-    private bool SaveImageAsPngWithResult(CapturedImage image, Window? owner)
-    {
-        if (!SaveImageAsPng(image, owner, out byte[]? savedPngBytes))
-        {
-            return false;
-        }
-
-        if (owner is PinWindow pinWindow)
-        {
-            RecordPinSecondaryDeliveryForHistory(
-                pinWindow,
-                image,
-                HistoryDeliveryKind.FileSave,
-                pinWindow.CountCurrentRedactions(),
-                preEncodedPngBytes: savedPngBytes);
-        }
-        else if (owner is BeautifyPreviewWindow beautifyWindow)
-        {
-            RecordBeautifyDeliveryForHistory(
-                beautifyWindow.SourceWindowTitle,
-                beautifyWindow.SourceProcessName,
-                beautifyWindow.SourceHistoryBinding,
-                image,
-                HistoryDeliveryKind.Beautify | HistoryDeliveryKind.FileSave,
-                preEncodedPngBytes: savedPngBytes,
-                redactionCount: beautifyWindow.SourceRedactionCount);
-        }
-
-        return true;
-    }
-
-    private bool SaveImageAsPng(CapturedImage image, Window? owner, out byte[]? savedPngBytes)
-    {
-        savedPngBytes = null;
-        string initialDir = !string.IsNullOrWhiteSpace(_lastSaveDirectory) && Directory.Exists(_lastSaveDirectory)
-            ? _lastSaveDirectory
-            : Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
-
-        SaveFileDialog dialog = new()
-        {
-            Title = "保存截图为 PNG",
-            Filter = "PNG 图像 (*.png)|*.png",
-            DefaultExt = ".png",
-            AddExtension = true,
-            OverwritePrompt = true,
-            FileName = ImageFileNaming.CreateDefaultPngFileName(DateTimeOffset.Now),
-            InitialDirectory = Directory.Exists(initialDir) ? initialDir : string.Empty
-        };
-
-        bool? result = owner is { IsVisible: true }
-            ? dialog.ShowDialog(owner)
-            : dialog.ShowDialog();
-
-        if (result != true || string.IsNullOrWhiteSpace(dialog.FileName))
-        {
-            return false;
-        }
-
-        byte[] pngBytes = ImageCodec.EncodePng(image);
-        File.WriteAllBytes(dialog.FileName, pngBytes);
-        savedPngBytes = pngBytes;
-
-        string? directory = Path.GetDirectoryName(dialog.FileName);
-        if (!string.IsNullOrWhiteSpace(directory))
-        {
-            _lastSaveDirectory = directory;
-            PersistLastSaveDirectory(directory);
-        }
-
-        _trayIcon?.ShowBalloonTip(
-            "截图已保存",
-            Path.GetFileName(dialog.FileName),
-            TrayBalloonIcon.Info);
-        return true;
     }
 
     private void OnPinOperationFailed(Exception ex)

@@ -10,6 +10,7 @@ namespace ScreenshotApp.App.Windows.Settings.Pages;
 public partial class CaptureSettingsView : UserControl
 {
     private readonly SettingsWindowBridge _bridge;
+    private ExportSettingsSection? _exportSection;
     private bool _isBinding;
 
     public CaptureSettingsView(SettingsWindowBridge bridge)
@@ -17,7 +18,12 @@ public partial class CaptureSettingsView : UserControl
         ArgumentNullException.ThrowIfNull(bridge);
         _bridge = bridge;
         InitializeComponent();
+
+        _exportSection = new ExportSettingsSection(_bridge);
+        ExportSectionHost.Content = _exportSection;
     }
+
+    internal ExportSettingsSection? ExportSection => _exportSection;
 
     public void ApplySnapshot(AppSettingsSnapshot snapshot)
     {
@@ -55,6 +61,15 @@ public partial class CaptureSettingsView : UserControl
         {
             _isBinding = false;
         }
+
+        _exportSection?.ApplySnapshot(snapshot);
+    }
+
+    public void Cleanup()
+    {
+        _exportSection?.Cleanup();
+        ExportSectionHost.Content = null;
+        _exportSection = null;
     }
 
     private void OnQueuePreferenceChanged(object sender, RoutedEventArgs e)

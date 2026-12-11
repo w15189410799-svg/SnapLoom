@@ -398,7 +398,7 @@
               <Path Data="{StaticResource IconBeautifyGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
             </Button>
             <Button x:Name="SaveButton"
-                    ToolTip="保存为 PNG (Ctrl+S)"
+                    ToolTip="保存图像 (Ctrl+S 另存为 · Ctrl+Shift+S 快速保存)"
                     Style="{StaticResource ToolbarActionButtonStyle}"
                     Click="OnSaveButtonClick">
               <Path Data="{StaticResource IconSaveGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />

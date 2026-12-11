@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -60,7 +61,12 @@ public sealed partial class ScrollControlPanelWindow : Window
         InitializeComponent();
 
         SourceInitialized += OnSourceInitialized;
+        PreviewKeyDown += OnPanelPreviewKeyDown;
     }
+
+    internal Func<ModifierKeys>? ModifiersResolverForTesting { get; set; }
+
+    private ModifierKeys CurrentModifiers => ModifiersResolverForTesting?.Invoke() ?? Keyboard.Modifiers;
 
     internal nint WindowHandle => _hwnd;
 
@@ -294,6 +300,7 @@ public sealed partial class ScrollControlPanelWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        PreviewKeyDown -= OnPanelPreviewKeyDown;
         CancelWindowDrag();
         PreviewImage.Source = null;
         _lastRenderedThumbnail = null;
@@ -365,7 +372,41 @@ public sealed partial class ScrollControlPanelWindow : Window
 
     private void OnPinClick(object sender, RoutedEventArgs e) => ExecuteUiActionSafely(() => _ = _coordinator.CompleteAndExport(ScrollingCaptureExportKind.PinToScreen));
 
-    private void OnSaveClick(object sender, RoutedEventArgs e) => ExecuteUiActionSafely(() => _ = _coordinator.CompleteAndExport(ScrollingCaptureExportKind.SaveAsPng));
+    private void OnPanelPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (_allowClose || _closedExternally)
+        {
+            return;
+        }
+
+        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+        ModifierKeys modifiers = CurrentModifiers;
+        bool ctrl = (modifiers & ModifierKeys.Control) != 0;
+        bool shift = (modifiers & ModifierKeys.Shift) != 0;
+        bool alt = (modifiers & ModifierKeys.Alt) != 0;
+
+        if (key == Key.S && ctrl && shift && !alt)
+        {
+            ExecuteUiActionSafely(() => _ = _coordinator.CompleteAndExport(ScrollingCaptureExportKind.QuickSave));
+            e.Handled = true;
+            return;
+        }
+
+        if (key == Key.S && ctrl && !shift && !alt)
+        {
+            ExecuteUiActionSafely(() => _ = _coordinator.CompleteAndExport(ScrollingCaptureExportKind.SaveAsPng));
+            e.Handled = true;
+        }
+    }
+
+    private void OnSaveClick(object sender, RoutedEventArgs e)
+    {
+        bool shiftPressed = (CurrentModifiers & ModifierKeys.Shift) != 0;
+        ScrollingCaptureExportKind kind = shiftPressed
+            ? ScrollingCaptureExportKind.QuickSave
+            : ScrollingCaptureExportKind.SaveAsPng;
+        ExecuteUiActionSafely(() => _ = _coordinator.CompleteAndExport(kind));
+    }
 
     private void OnCopyClick(object sender, RoutedEventArgs e) => ExecuteUiActionSafely(() => _ = _coordinator.CompleteAndExport(ScrollingCaptureExportKind.CopyToClipboard));
 

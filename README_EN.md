@@ -4,32 +4,32 @@
 
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?style=flat-square)
 ![.NET](https://img.shields.io/badge/.NET-8.0-512BD4?style=flat-square)
-![Version](https://img.shields.io/badge/Version-v1.8.0-00A8FF?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v1.9.0-00A8FF?style=flat-square)
 ![License](https://img.shields.io/badge/License-GPL--3.0-22C55E?style=flat-square)
 
-**SnapLoom** is an open-source, **100% local offline**, ultra-fast and low-memory screenshot & desktop visual studio for **Windows** (**v1.8.0**).  
-Built around crisp native screenshot ergonomics and pixel-accurate high-DPI alignment, SnapLoom unifies a **Multi-Capture Staging Queue** (paste multiple images at once via `Ctrl+V`, smart collage, or Coding Agent `@path` export), **Dual-Mode Scrolling Capture**, **Dual-Track Multi-Language Offline OCR & Smart Redaction**, **Step Counter / Spotlight Async Communication Tools**, a **Live Pinboard Studio with One-Click Beautify Frame**, **Custom Local CLI Post-Processing Pipelines & Lightweight Local MCP Bridge**, a **Privacy-First Zero-SQLite Local Capture History Library**, and a **Zero-Dependency 7-Tab Native Dark Settings Center** — with zero ads, zero telemetry, zero login, and zero bundled model or SQLite bloat.
+**SnapLoom** is an open-source, **100% local offline**, ultra-fast and low-memory screenshot & desktop visual studio for **Windows** (**v1.9.0**).  
+Built around crisp native screenshot ergonomics and pixel-accurate high-DPI alignment, SnapLoom unifies a **Multi-Capture Staging Queue** (paste multiple images at once via `Ctrl+V`, smart collage with one-click beautify frame, or Coding Agent `@path` export), **Dual-Mode Scrolling Capture**, **Dual-Track Multi-Language Offline OCR & Smart Redaction**, **Step Counter / Spotlight / Loupe Async Communication Tools**, a **Live Pinboard Studio**, **Multi-Format Export (PNG / JPEG / Lossy WebP), Safe Filename Templates & `Ctrl+Shift+S` Silent Quick-Save**, **Custom Local CLI Post-Processing Pipelines & Lightweight Local MCP Bridge**, a **Privacy-First Zero-SQLite Local Capture History Library**, and a **Zero-Dependency 7-Tab Native Dark Settings Center** — with zero ads, zero telemetry, zero login, and zero bundled model or SQLite bloat.
 
 ---
 
-## Key Features (v1.8.0)
+## Key Features (v1.9.0)
 
 ### 1. Ultra-Fast Capture, High-DPI 1:1 Alignment & Vector Annotations
 - **Sub-50ms Warm Activation**: Resides quietly in the system tray with a customizable global hotkey (default `F1`); median GDI `SRCCOPY` capture `< 30ms` and warm overlay wake-up `~11ms`.
 - **Per-Monitor High-DPI 1:1 Precision**: Per-monitor `PerMonitorV2` overlay windows with `Math.BitIncrement` logical bounds guard eliminate 150% DPI 1px edge gaps and blur; physical `PixelRect` serves as the single source of truth.
 - **DWM Window Snapping & Pixel Magnifier**: Automatically snaps to visible top-level windows in Z-order (excluding drop shadows) without distracting full-screen outlines on empty desktop; pixel loupe supports `HEX` / `RGB` toggling and one-key copy.
-- **9 Grouped Annotation Tools + Select Tool (`V`)**:
-  - **Select (`V`)**: Pick and edit existing vector annotations (move, recolor, restyle, renumber steps, `Delete`) while preserving exact Z-order;
+- **10 Grouped Annotation Tools + Select Tool (`V`)**:
+  - **Select (`V`)**: Pick and edit existing vector annotations (move, recolor, restyle, renumber steps, resize loupe & move source anchor, `Delete`) while preserving exact Z-order;
   - **Shapes (`1`)**: Rectangle, rounded rectangle, and ellipse (stroke or fill, `Shift` constrains proportions);
   - **Lines (`2`)**: Arrow and straight line supporting single-drag segments and multi-point **polylines / polyline arrows** (`Shift` locks 45°, `Backspace` removes last vertex);
   - **Pen (`3`) · Highlighter (`4`) · Mosaic (`5`) · Text (`6`) · Eraser (`7`)**: Dual brush/rectangle modes for highlighter, mosaic, and eraser; eraser supports non-penetrating protection, localized damage locking, and full-object erase; full operation-level `Ctrl+Z` / `Ctrl+Y` undo/redo;
-  - **Step Counter (`8`) · Spotlight Focus (`9`)**: Click to stamp auto-incrementing numbered badges or drag to add directional callout tails (synced live with undo/redo and `Select` edits); Spotlight punches multiple highlight zones through a single unified dimmed mask with adjustable opacity across both overlay and live pin editing.
+  - **Step Counter (`8`) · Spotlight Focus (`9`) · Circular Loupe (`0`)**: Click to stamp auto-incrementing numbered badges or drag for directional callout tails; Spotlight punches multiple bright zones through a unified dimmed mask; Loupe provides `1.5× / 2× / 3×` zoom with in-place & offset tangent callout modes sampled strictly from the post-redaction pixel layer across both overlay and live pin editing.
 
 ### 2. Multi-Capture Staging Queue
 - **Uninterrupted Multi-Shot Capture**: Press `Space` in capture selection, click **Enqueue** after scrolling capture, or press `Space` on a live pin to stage images to disk and immediately restore focus. A non-activating **floating queue dock** appears on the screen edge with drag-to-reorder, per-item deletion, and quick clear.
 - **3 One-Click Delivery Modes**:
   1. **Multi-Image Clipboard (`CF_HDROP`)**: Native Win32 `OpenClipboard` delivery so one `Ctrl+V` pastes all N separate images into WeChat, Feishu/Lark, web AI chats, or desktop apps.
-  2. **Smart Collage**: Automatically renders high-resolution composites in **Vertical**, **Horizontal**, or **2-Column Grid** layouts with optional `① ② ③` step badges.
+  2. **Smart Collage & Beautify Frame**: Automatically renders high-resolution composites in **Vertical**, **Horizontal**, or **2-Column Grid** layouts with optional `① ② ③` step badges, optional default beautify framing, and direct **"Collage & Beautify..."** preview tweaking.
   3. **Copy Paths for Coding Agents**: Copies local absolute paths as a **newline list** or **`@path1 @path2`** mentions ready for CLI/IDE coding agents.
 
 ### 3. Dual-Mode Robust Scrolling Capture
@@ -49,8 +49,8 @@ Built around crisp native screenshot ergonomics and pixel-accurate high-DPI alig
 - **Fluid Floating Controls**: Pin from selection or clipboard (`F3`), adjust opacity with `Ctrl+Wheel`, toggle click-through (`T`, with global safety escape `Alt+F3`), double-click to collapse into a compact thumbnail capsule, rotate 90° (`R`), and flip horizontally (`H`).
 - **Same-Edge Aggregation & Preview Drawer**: Dock pins to physical outer monitor edges (never snapping to multi-monitor seams), hover the aggregated edge handle to reveal a thumbnail drawer, and save/restore local workspace snapshots (auto-restore defaults to off for privacy).
 - **In-Place Editing, One-Click Beautify Frame, Dual-Pin Diff & Pixel Ruler**:
-  - Press `E` for **non-destructive in-place vector annotation (including Step Counter `8` & Spotlight `9`) & smart redaction** on any live pin;
-  - Press `B` to launch the **One-Click Beautify Frame Preview** with 8 curated gradient/solid backgrounds, 4 padding & corner-radius presets, soft/deep shadows, Auto/`16:9`/`4:3`/`1:1` aspect ratios, and an adaptive light/dark minimal Mac-dots window header — rendering from the latest annotated/redacted composite with one-key copy (`Ctrl+C`), enqueue (`Space`), or PNG save (`Ctrl+S`), persisted preferences, and zero idle RAM after close;
+  - Press `E` for **non-destructive in-place vector annotation (including Step Counter `8`, Spotlight `9` & Loupe `0`) & smart redaction** on any live pin;
+  - Press `B` (available directly from capture selection, live pins, and the history gallery) to launch the **One-Click Beautify Frame Preview** with 8 curated gradient/solid backgrounds, 4 padding & corner-radius presets, soft/deep shadows, Auto/`16:9`/`4:3`/`1:1` aspect ratios, and an adaptive light/dark minimal Mac-dots window header — rendering from the latest annotated/redacted composite with one-key copy (`Ctrl+C`), enqueue (`Space`), Save As (`Ctrl+S`), or Quick-Save (`Ctrl+Shift+S`), persisted preferences, and zero idle RAM after close;
   - Press `D` to open the **Dual-Pin Compare Window** featuring **Curtain Wipe / Pixel Diff Heatmap / Overlay Blend**;
   - Press `M` for **pixel distance measurement & color sampling**; press `O` for instant offline OCR extraction.
 
@@ -61,16 +61,21 @@ Built around crisp native screenshot ergonomics and pixel-accurate high-DPI alig
   2. `get_capture_context`: On-demand downsampled image (`≤ 1568px` long edge, `≤ 512 KB`) and offline OCR text;
   3. `request_user_capture`: Disabled by default; shows a non-activating confirmation capsule requiring manual approval and user region selection, with cooldowns, 5-minute circuit-breaker silence, and a 20-entry in-memory audit log.
 
-### 7. Privacy-First Lightweight Local Capture History (v1.8.0)
+### 7. Privacy-First Lightweight Local Capture History
 - **Zero SQLite & `0.39ms` Multi-Term Instant Search**: Stored locally under `%LOCALAPPDATA%\ScreenshotApp\history\` using atomic single-file `index.json` replacement (with automatic `.bak` fallback), lossless PNG originals, pre-generated `320px` JPEG thumbnails, and 10-minute SHA-256 deduplication. Enforces dual LRU caps (default `100 items / 150 MB`, pinned favorites protected), zero SQLite native/managed libraries, bounded `1.5s` shutdown flush, and `0.00 MB` idle memory delta.
 - **5-Layer Privacy Guardrails & Honest Boundaries**:
   - **No Unredacted Originals Left Behind**: Pinned captures bake annotations/redactions before persistence; secondary redaction exports atomically rotate the stored image and clear stale OCR; OCR text extracted from unredacted pixels during Smart Redaction is **never written to the search index**;
   - **Strict MCP Isolation**: The MCP bridge has zero history tools and zero access to the local history store;
   - **Sensitive Window Auto-Skip**: Non-admin process inspection automatically skips password managers (KeePass, 1Password, Bitwarden, etc.), credential prompts, and Edge / Firefox private windows, with an honest disclosure that **Chrome / Brave do not expose incognito state once a webpage opens** — paired with one-click tray **Pause History (15 min)** and custom excluded processes in Settings.
-- **Keyboard-First Dark History Gallery**: Lazily instantiated and thoroughly torn down on close; auto-focuses multi-term search with filter chips (`All / Pinned / Redacted / Has Text`) and zero-loop one-key replay: Copy (`Enter`/`Ctrl+C`), Pin (`F3`), Enqueue (`Space`), Beautify (`B`), On-Demand OCR (`O`), Custom CLI Action, Pin Favorite (`P`), Reveal in Explorer, and inline-confirmed Wipe All.
+- **Keyboard-First Dark History Gallery**: Lazily instantiated and thoroughly torn down on close; auto-focuses multi-term search with filter chips (`All / Pinned / Redacted / Has Text`) and zero-loop one-key replay: Copy (`Enter`/`Ctrl+C`), Save As (`Ctrl+S`) / Quick-Save (`Ctrl+Shift+S`), Pin (`F3`), Enqueue (`Space`), Beautify (`B`), On-Demand OCR (`O`), Custom CLI Action, Pin Favorite (`P`), Reveal in Explorer, and inline-confirmed Wipe All.
 
-### 8. Native 7-Tab Dark Settings Center & Low-Memory Footprint
-- **Zero Third-Party UI Packages & Lazy Lifecycle**: 7 clean tabs — General & Hotkeys (live recorder, bidirectional conflict guard & per-hotkey in-place conflict retry), Staging Queue & Scrolling, Live Pinboard Studio, **Privacy & History** (6 Smart Redaction toggles + local history enable/limits/custom excluded processes/live disk usage/inline-confirmed wipe all/optional global history hotkey), Offline OCR Engine, Pipeline & MCP, and About & Open Source. Created lazily on demand and fully unsubscribed/destroyed on close (`0.00 MB` idle delta).
+### 8. Multi-Format Export, Safe Filename Templates & Silent Quick-Save (v1.9.0)
+- **Zero-Bloat Multi-Format Encoding**: Pure Core SkiaSharp export supporting **PNG (lossless default)**, **JPEG (`50%–100%`)**, and **fast lossy WebP (safely capped at `95%` for instant response)**; Save As honors the final path extension strictly while keeping local history originals 100% lossless PNG.
+- **Safe Filename Templates & Collision-Free Writes**: Supports `{yyyy}`, `{MM}`, `{dd}`, `{HH}`, `{mm}`, `{ss}`, `{yyyyMMdd}`, `{HHmmss}`, `{window}`, `{w}`, `{h}` with live Settings preview; automatically strips invalid characters, collapses dangling separators on empty `{window}`, blocks path traversal and Windows reserved device names, and writes unique `_1 / _2` suffixes atomically via `FileMode.CreateNew`.
+- **Full-Chain `Ctrl+Shift+S` Silent Quick-Save**: Works across selection overlay, live pins, beautify preview, dual-pin compare, scrolling capture, and the history gallery without popping dialogs; optional **Auto-save silently on copy** (off by default; never triggers on history gallery replays or text-only copies).
+
+### 9. Native 7-Tab Dark Settings Center & Low-Memory Footprint
+- **Zero Third-Party UI Packages & Lazy Lifecycle**: Strictly keeps 7 clean tabs — General & Hotkeys (live recorder, bidirectional conflict guard & per-hotkey in-place conflict retry), **Capture & Export** (staging collage & beautify toggle, scrolling speed, default format/quality, live filename template preview, quick-save folder & auto-save on copy), Live Pinboard Studio, Privacy & History, Offline OCR Engine, Pipeline & MCP, and About & Open Source. Created lazily on demand and fully unsubscribed/destroyed on close (`0.00 MB` idle delta).
 - **Deterministic Resource Hygiene**: Releases all GDI / DIBSection handles on session exit (`LiveDIBs = 0`), reclaims warm overlays after configurable idle minutes, and supports seamless elevated ↔ standard restart with hotkey handoff and per-user startup registration.
 
 ---
@@ -85,17 +90,17 @@ Built around crisp native screenshot ergonomics and pixel-accurate high-DPI alig
 | **History (Optional)** | Unbound by default (e.g. `Ctrl+Shift+H` in Settings) | Summon the local capture history gallery from anywhere (zero key-grabbing by default) |
 | **Selection** | Hover click / Drag / `Arrows` (`Ctrl` ×10) | DWM window snap / Free region / `1px` and `10px` fine nudging |
 | **Color Picker** | `C` / `Shift` (before selection) | Copy pixel color & exit / Toggle `HEX` and `RGB` |
-| **Delivery** | Double-click / `Enter` / `Ctrl+C` / `Space` / `Ctrl+S` / `F3` | Copy image / Enqueue to staging queue / Save PNG / Pin in place |
+| **Delivery** | Double-click / `Enter` / `Ctrl+C` / `Space` / `Ctrl+S` / `Ctrl+Shift+S` / `B` / `F3` | Copy image / Enqueue / Save As / Silent Quick-Save / Direct Beautify / Pin in place |
 | **Redaction & OCR** | `M` / `O` (selection active) | `M` one-click offline smart redaction; `O` offline OCR text extraction to clipboard |
 | **Redaction Tweak** | Click auto-redacted block / Hold `Alt` | Dismiss single block (`Ctrl+Z` restores); hold `Alt` to peek at preview (exports remain 100% redacted) |
-| **Scrolling** | `L` (selection active) | Launch dual-mode scrolling capture (`Slow/Normal/Fast`, auto-brake, enqueue/pin/save/copy) |
-| **Annotations** | `V` · `1`–`9` | `V` Select · `1` Shapes · `2` Line/Polyline · `3` Pen · `4` Highlighter · `5` Mosaic · `6` Text · `7` Eraser · `8` Step Counter · `9` Spotlight |
+| **Scrolling** | `L` (selection active) | Launch dual-mode scrolling capture (`Slow/Normal/Fast`, auto-brake, enqueue/pin/save/quick-save/copy) |
+| **Annotations** | `V` · `1`–`9` · `0` | `V` Select · `1` Shapes · `2` Line/Polyline · `3` Pen · `4` Highlighter · `5` Mosaic · `6` Text · `7` Eraser · `8` Step Counter · `9` Spotlight · `0` Loupe |
 | **Annot. Helpers** | `Shift` / `Backspace` / `Delete` / `Ctrl+Z` & `Ctrl+Y` | Constrain shape/angle / Pop polyline vertex / Delete selected / Undo & Redo |
 | **Cancel** | Right-click / `Esc` | Right-click steps back cleanly; `Esc` exits capture immediately |
 | **Live Pin** | Drag / Wheel / `Ctrl+Wheel` / `Ctrl+0` / Double-click | Move / Zoom / Opacity / Reset 100% / Collapse or expand thumbnail |
 | **Live Pin Pro** | `T` / `R` / `H` / `E` / `B` / `M` / `D` / `O` / `Space` | Click-through / Rotate 90° / Flip H / In-place annotate & redact / Beautify frame / Pixel ruler / Dual-pin diff / OCR / Enqueue |
-| **Live Pin Output** | `Ctrl+C` / `Ctrl+S` / Middle-click & `Esc` & `×` | Copy pin / Save PNG / Close pin |
-| **History Gallery** | `Enter` & `Ctrl+C` / `F3` / `Space` / `B` / `O` / `P` / `Delete` / `Esc` | Copy / Pin / Enqueue / Beautify / On-demand OCR / Pin favorite / Delete / Clear search or close |
+| **Live Pin Output** | `Ctrl+C` / `Ctrl+S` / `Ctrl+Shift+S` / Middle-click & `Esc` & `×` | Copy pin / Save As / Silent Quick-Save / Close pin |
+| **History Gallery** | `Enter` & `Ctrl+C` / `Ctrl+S` / `Ctrl+Shift+S` / `F3` / `Space` / `B` / `O` / `P` / `Delete` / `Esc` | Copy / Save As / Quick-Save / Pin / Enqueue / Beautify / On-demand OCR / Pin favorite / Delete / Clear search or close |
 
 ---
 
@@ -136,7 +141,7 @@ pwsh -File ./check.ps1
 
 ### Publish Portable Build & Verify Zero Bloat
 ```powershell
-# Default: runs check.ps1 -> publishes framework-dependent win-x64 build + SnapLoom-v1.8.0-win-x64-fd.zip
+# Default: runs check.ps1 -> publishes framework-dependent win-x64 build + SnapLoom-v1.9.0-win-x64-fd.zip
 pwsh -File ./publish.ps1
 
 # Directory & bloat-gate verification only (skip zip and check.ps1)

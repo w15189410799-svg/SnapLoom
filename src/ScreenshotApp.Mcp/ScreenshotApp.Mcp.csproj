@@ -5,7 +5,7 @@
     <RootNamespace>ScreenshotApp.Mcp</RootNamespace>
     <AssemblyName>SnapLoom.Mcp</AssemblyName>
     <RollForward>Minor</RollForward>
-    <Version>1.8.0</Version>
+    <Version>1.9.0</Version>
     <Product>SnapLoom MCP Bridge</Product>
   </PropertyGroup>
 

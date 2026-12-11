@@ -21,6 +21,7 @@ public enum ScrollingCaptureExportKind
 {
     CopyToClipboard,
     SaveAsPng,
+    QuickSave,
     PinToScreen,
     EnqueueToStaging
 }

@@ -159,6 +159,34 @@ public sealed partial class HistoryGalleryWindow
         ShowFeedbackBadge(outcome.Message, isError: !outcome.Succeeded);
     }
 
+    internal void TriggerSaveSelectedImage()
+    {
+        if (_isClosed || _selectedItem is null || _bridge.SaveImage is null)
+        {
+            return;
+        }
+
+        HistoryActionOutcome outcome = _bridge.SaveImage(_selectedItem.Entry, true);
+        if (!string.IsNullOrWhiteSpace(outcome.Message))
+        {
+            ShowFeedbackBadge(outcome.Message, isError: !outcome.Succeeded);
+        }
+    }
+
+    internal void TriggerQuickSaveSelectedImage()
+    {
+        if (_isClosed || _selectedItem is null || _bridge.QuickSaveImage is null)
+        {
+            return;
+        }
+
+        HistoryActionOutcome outcome = _bridge.QuickSaveImage(_selectedItem.Entry, true);
+        if (!string.IsNullOrWhiteSpace(outcome.Message))
+        {
+            ShowFeedbackBadge(outcome.Message, isError: !outcome.Succeeded);
+        }
+    }
+
     internal void TriggerPinSelectedImage()
     {
         if (_isClosed || _selectedItem is null)

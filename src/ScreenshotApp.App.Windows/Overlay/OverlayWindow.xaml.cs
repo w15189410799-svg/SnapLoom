@@ -87,6 +87,10 @@ public sealed partial class OverlayWindow : Window
 
     internal Button BeautifyButtonControl => BeautifyButton;
 
+    internal Func<ModifierKeys>? ModifiersResolverForTesting { get; set; }
+
+    private ModifierKeys CurrentModifiers => ModifiersResolverForTesting?.Invoke() ?? Keyboard.Modifiers;
+
     internal IReadOnlyList<Button> ColorSwatchButtons => _colorSwatchButtons;
 
     internal IReadOnlyList<Button> PrimaryToolbarButtons =>
@@ -824,9 +828,10 @@ public sealed partial class OverlayWindow : Window
     private void OnOverlayPreviewKeyDown(object sender, KeyEventArgs e)
     {
         Key key = e.Key == Key.System ? e.SystemKey : e.Key;
-        bool ctrlPressed = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
-        bool shiftPressed = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
-        bool altPressed = (Keyboard.Modifiers & ModifierKeys.Alt) != 0;
+        ModifierKeys modifiers = CurrentModifiers;
+        bool ctrlPressed = (modifiers & ModifierKeys.Control) != 0;
+        bool shiftPressed = (modifiers & ModifierKeys.Shift) != 0;
+        bool altPressed = (modifiers & ModifierKeys.Alt) != 0;
         int step = ctrlPressed ? 10 : 1;
 
         if (key == Key.F4 && altPressed)
@@ -989,7 +994,12 @@ public sealed partial class OverlayWindow : Window
                 e.Handled = true;
                 break;
 
-            case Key.S when ctrlPressed && !altPressed:
+            case Key.S when ctrlPressed && shiftPressed && !altPressed:
+                ExecuteUiActionSafely(_coordinator.HandleQuickSaveSelection);
+                e.Handled = true;
+                break;
+
+            case Key.S when ctrlPressed && !shiftPressed && !altPressed:
                 ExecuteUiActionSafely(_coordinator.HandleSaveSelection);
                 e.Handled = true;
                 break;

@@ -200,7 +200,10 @@ public partial class App
         OpenHistoryGallery = ShowOrActivateHistoryGallery,
         OpenHistoryDirectory = OpenHistoryDirectoryFromSettings,
         ResumeHistoryRecording = ResumeHistoryFromSettings,
-        ClearAllHistory = ClearAllHistoryFromSettings
+        ClearAllHistory = ClearAllHistoryFromSettings,
+        UpdateExportPreferences = ApplyExportPreferencesFromSettings,
+        BrowseQuickSaveDirectory = BrowseQuickSaveDirectoryFromSettings,
+        OpenQuickSaveDirectory = OpenQuickSaveDirectoryFromSettings
     };
 
     private AppSettingsSnapshot BuildSettingsSnapshot()
@@ -248,6 +251,10 @@ public partial class App
             QueuePreferences = _appConfig.Queue,
             CurrentQueueCount = _queueDockManager?.QueueCount ?? 0,
             ScrollingPreferences = _appConfig.Scrolling,
+            ExportPreferences = _appConfig.Export,
+            DefaultQuickSaveDirectoryPath = ResolveQuickSaveDirectory(
+                _appConfig.Export with { QuickSaveDirectory = null },
+                _lastSaveDirectory),
             PinPreferences = _appConfig.Pin,
             ActivePinCount = _pinWindowManager?.ActiveCount ?? 0,
             DockedPinCount = _pinWindowManager?.DockedCount ?? 0,
@@ -446,6 +453,46 @@ public partial class App
         NotifySettingsWindowStateChanged();
     }
 
+    private void ApplyExportPreferencesFromSettings(ExportPreferences preferences)
+    {
+        ArgumentNullException.ThrowIfNull(preferences);
+        PersistConfigMutation(config => config with { Export = preferences.Normalize() });
+        NotifySettingsWindowStateChanged();
+    }
+
+    private string? BrowseQuickSaveDirectoryFromSettings()
+    {
+        string currentDir = ResolveQuickSaveDirectory(_appConfig.Export, _lastSaveDirectory);
+        OpenFolderDialog dialog = new()
+        {
+            Title = "选择静默快速保存目录",
+            InitialDirectory = Directory.Exists(currentDir) ? currentDir : string.Empty
+        };
+
+        return _settingsWindow is { IsLoaded: true }
+            ? (dialog.ShowDialog(_settingsWindow) == true ? dialog.FolderName : null)
+            : (dialog.ShowDialog() == true ? dialog.FolderName : null);
+    }
+
+    private void OpenQuickSaveDirectoryFromSettings()
+    {
+        try
+        {
+            string directory = ResolveQuickSaveDirectory(_appConfig.Export, _lastSaveDirectory);
+            Directory.CreateDirectory(directory);
+            _ = Process.Start(new ProcessStartInfo
+            {
+                FileName = directory,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            HandleBackgroundCallbackError(ex);
+            ShowTrayBalloonSafe("打开快速保存目录失败", ex.Message, TrayBalloonIcon.Warning);
+        }
+    }
+
     private static string ResolveAppVersion()
     {
         Assembly assembly = typeof(App).Assembly;
@@ -457,7 +504,7 @@ public partial class App
         }
 
         Version? version = assembly.GetName().Version;
-        return version is not null ? $"{version.Major}.{version.Minor}.{version.Build}" : "1.8.0";
+        return version is not null ? $"{version.Major}.{version.Minor}.{version.Build}" : "1.9.0";
     }
 
     private string? BrowseCustomActionExecutableFileFromSettings()

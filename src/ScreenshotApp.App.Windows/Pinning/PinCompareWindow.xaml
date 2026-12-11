@@ -153,7 +153,8 @@
     <ContextMenu x:Name="CompareContextMenu" Style="{StaticResource CompareContextMenuStyle}">
       <MenuItem Header="复制高清对比图" InputGestureText="Ctrl+C" Style="{StaticResource CompareMenuItemStyle}" Click="OnCopyClick" />
       <MenuItem Header="加入连拍队列" InputGestureText="Space" Style="{StaticResource CompareMenuItemStyle}" Click="OnEnqueueClick" />
-      <MenuItem Header="保存为 PNG..." InputGestureText="Ctrl+S" Style="{StaticResource CompareMenuItemStyle}" Click="OnSaveClick" />
+      <MenuItem Header="保存图像..." InputGestureText="Ctrl+S" Style="{StaticResource CompareMenuItemStyle}" Click="OnSaveClick" />
+      <MenuItem Header="快速保存" InputGestureText="Ctrl+Shift+S" Style="{StaticResource CompareMenuItemStyle}" Click="OnQuickSaveClick" />
       <Separator Height="1" Margin="6,4" Background="#24FFFFFF" />
       <MenuItem Header="卷帘对比" InputGestureText="1" Style="{StaticResource CompareMenuItemStyle}" Click="OnCurtainModeClick" />
       <MenuItem Header="像素差异热力图" InputGestureText="2" Style="{StaticResource CompareMenuItemStyle}" Click="OnDiffModeClick" />
@@ -181,7 +182,7 @@
             <Button x:Name="EnqueueButton" ToolTip="加入连拍队列 (Space)" Style="{StaticResource CompareActionIconButtonStyle}" Click="OnEnqueueClick">
               <Path Data="{StaticResource IconEnqueueGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
             </Button>
-            <Button x:Name="SaveButton" ToolTip="保存为 PNG (Ctrl+S)" Style="{StaticResource CompareActionIconButtonStyle}" Click="OnSaveClick">
+            <Button x:Name="SaveButton" ToolTip="保存图像 (Ctrl+S 另存为 · Ctrl+Shift+S 快速保存)" Style="{StaticResource CompareActionIconButtonStyle}" Click="OnSaveClick">
               <Path Data="{StaticResource IconSaveGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
             </Button>
             <Border Width="1" Height="16" Margin="4,0" Background="#2EFFFFFF" />

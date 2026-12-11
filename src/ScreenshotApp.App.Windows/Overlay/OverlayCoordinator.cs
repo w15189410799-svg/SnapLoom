@@ -19,6 +19,7 @@ public enum SelectionOutcomeKind
 {
     CopyToClipboard,
     SaveAsPng,
+    QuickSave,
     PinToScreen,
     EnqueueToStaging,
     RunCustomAction,
@@ -731,6 +732,17 @@ public sealed partial class OverlayCoordinator : IDisposable
         ApplySelectionAction(action);
     }
 
+    internal void HandleQuickSaveSelection()
+    {
+        if (_activeSession is null)
+        {
+            return;
+        }
+
+        SelectionAction action = _activeSession.OnQuickSaveRequested();
+        ApplySelectionAction(action);
+    }
+
     internal void HandlePinSelection()
     {
         if (_activeSession is null)
@@ -1159,6 +1171,16 @@ public sealed partial class OverlayCoordinator : IDisposable
                     pickedColor: null,
                     notifyCancelled: false,
                     restorePreviousForeground: false);
+                break;
+
+            case SelectionActionKind.QuickSaveSelection:
+                // 静默快速保存无需弹窗，直接烘焙退出遮罩并立即归还桌面焦点。
+                EndSessionInternal(
+                    confirmedSelection: action.Selection,
+                    outcome: SelectionOutcomeKind.QuickSave,
+                    pickedColor: null,
+                    notifyCancelled: false,
+                    restorePreviousForeground: true);
                 break;
 
             case SelectionActionKind.PinSelection:

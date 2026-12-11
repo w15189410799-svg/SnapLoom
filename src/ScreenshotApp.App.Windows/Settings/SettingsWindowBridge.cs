@@ -115,6 +115,13 @@ public sealed class SettingsWindowBridge
 
     public Action? ClearAllHistory { get; init; }
 
+    // 采拍与导出页签多格式导出与快速保存回调（保持可空以确保既有单测构造零破坏兼容）
+    public Action<ExportPreferences>? UpdateExportPreferences { get; init; }
+
+    public Func<string?>? BrowseQuickSaveDirectory { get; init; }
+
+    public Action? OpenQuickSaveDirectory { get; init; }
+
     internal bool HasStateChangedSubscribers => StateChanged is not null;
 
     internal bool HasRecordedGlobalHotkeySubscribers => RecordedGlobalHotkeyIntercepted is not null;

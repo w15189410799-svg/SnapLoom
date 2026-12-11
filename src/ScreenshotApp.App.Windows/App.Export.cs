@@ -1,0 +1,379 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using Microsoft.Win32;
+using ScreenshotApp.App.Windows.Beautify;
+using ScreenshotApp.App.Windows.Pinning;
+using ScreenshotApp.Core.Configuration;
+using ScreenshotApp.Core.History;
+using ScreenshotApp.Core.Imaging;
+using ScreenshotApp.Platform.Windows.Tray;
+
+namespace ScreenshotApp.App.Windows;
+
+internal sealed record ImageExportResult(
+    bool Succeeded,
+    string? FilePath,
+    ExportImageFormat ActualFormat,
+    byte[]? PreEncodedPngBytes,
+    string? ErrorMessage = null);
+
+/// <summary>
+/// V1.9.0 Phase 3 统一多格式另存为（PNG / JPEG / 有损 WebP）、Ctrl+Shift+S 静默快速保存与复制自动归档编排。
+/// 历史库原图无损隔离红线：仅实际编码为 PNG 时复用编码字节；JPEG / WebP 导出恒向历史库传 null 迫使其独立保存无损 PNG。
+/// </summary>
+public partial class App
+{
+    internal static byte[]? ResolveHistoryPreEncodedPngBytes(ExportImageFormat actualFormat, byte[] encodedBytes)
+    {
+        ArgumentNullException.ThrowIfNull(encodedBytes);
+        return actualFormat == ExportImageFormat.Png ? encodedBytes : null;
+    }
+
+    internal static bool ShouldTriggerAutoSaveOnCopy(
+        ExportPreferences? preferences,
+        bool copySucceeded,
+        bool bypassHistory)
+    {
+        if (!copySucceeded || bypassHistory || preferences is null)
+        {
+            return false;
+        }
+
+        return preferences.AutoSaveOnCopy;
+    }
+
+    internal static string ResolveQuickSaveDirectory(
+        ExportPreferences? preferences,
+        string? lastSaveDirectory,
+        string? myPicturesDirectoryOverride = null)
+    {
+        ExportPreferences normalized = (preferences ?? new ExportPreferences()).Normalize();
+        if (!string.IsNullOrWhiteSpace(normalized.QuickSaveDirectory))
+        {
+            return normalized.QuickSaveDirectory;
+        }
+
+        if (!string.IsNullOrWhiteSpace(lastSaveDirectory))
+        {
+            return lastSaveDirectory.Trim();
+        }
+
+        string pictures = !string.IsNullOrWhiteSpace(myPicturesDirectoryOverride)
+            ? myPicturesDirectoryOverride.Trim()
+            : Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+
+        if (string.IsNullOrWhiteSpace(pictures))
+        {
+            pictures = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        }
+
+        if (string.IsNullOrWhiteSpace(pictures))
+        {
+            pictures = Path.GetTempPath();
+        }
+
+        return Path.Combine(pictures, "SnapLoom");
+    }
+
+    internal static ImageExportResult ExportImageToPathCore(
+        CapturedImage image,
+        string targetFilePath,
+        ExportImageFormat actualFormat,
+        int lossyQuality)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        ArgumentException.ThrowIfNullOrWhiteSpace(targetFilePath);
+
+        ExportImageFormat safeFormat = Enum.IsDefined(actualFormat) ? actualFormat : ExportImageFormat.Png;
+        byte[] encodedBytes = ImageExporter.Encode(image, safeFormat, lossyQuality);
+        string? directory = Path.GetDirectoryName(targetFilePath);
+        if (!string.IsNullOrWhiteSpace(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        File.WriteAllBytes(targetFilePath, encodedBytes);
+        byte[]? historyPngBytes = ResolveHistoryPreEncodedPngBytes(safeFormat, encodedBytes);
+        return new ImageExportResult(true, targetFilePath, safeFormat, historyPngBytes);
+    }
+
+    internal static ImageExportResult QuickSaveImageCore(
+        CapturedImage image,
+        ExportPreferences? preferences,
+        string? lastSaveDirectory,
+        string? sourceWindowTitle,
+        DateTimeOffset timestamp,
+        byte[]? reusablePngBytes = null,
+        string? myPicturesDirectoryOverride = null)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+
+        ExportPreferences normalized = (preferences ?? new ExportPreferences()).Normalize();
+        ExportImageFormat format = normalized.DefaultFormat;
+        string targetDir = ResolveQuickSaveDirectory(normalized, lastSaveDirectory, myPicturesDirectoryOverride);
+        string fileName = ExportFileNameTemplate.FormatFileName(
+            normalized.FileNameTemplate,
+            format,
+            timestamp,
+            image.Width,
+            image.Height,
+            sourceWindowTitle);
+
+        byte[] payload = format == ExportImageFormat.Png && reusablePngBytes is { Length: > 0 }
+            ? reusablePngBytes
+            : ImageExporter.Encode(image, format, normalized.LossyQuality);
+
+        ExportWriteResult writeResult = ExportFileWriter.WriteUnique(targetDir, fileName, payload, format);
+        byte[]? historyPngBytes = ResolveHistoryPreEncodedPngBytes(format, payload);
+        return new ImageExportResult(true, writeResult.FilePath, format, historyPngBytes);
+    }
+
+    internal static ImageExportResult TryAutoSaveOnCopyCore(
+        CapturedImage image,
+        ExportPreferences? preferences,
+        string? lastSaveDirectory,
+        string? sourceWindowTitle,
+        bool copySucceeded,
+        bool bypassHistory,
+        DateTimeOffset timestamp,
+        byte[]? reusablePngBytes = null,
+        string? myPicturesDirectoryOverride = null)
+    {
+        if (!ShouldTriggerAutoSaveOnCopy(preferences, copySucceeded, bypassHistory))
+        {
+            return new ImageExportResult(false, null, ExportImageFormat.Png, null);
+        }
+
+        try
+        {
+            return QuickSaveImageCore(
+                image,
+                preferences,
+                lastSaveDirectory,
+                sourceWindowTitle,
+                timestamp,
+                reusablePngBytes,
+                myPicturesDirectoryOverride);
+        }
+        catch (Exception ex)
+        {
+            return new ImageExportResult(
+                false,
+                null,
+                preferences?.DefaultFormat ?? ExportImageFormat.Png,
+                null,
+                ex.Message);
+        }
+    }
+
+    private void SaveImageFromWindow(CapturedImage image, Window? owner)
+    {
+        _ = SaveImageFromWindowWithResult(image, owner);
+    }
+
+    private bool SaveImageFromWindowWithResult(CapturedImage image, Window? owner)
+    {
+        string? sourceWindowTitle = ResolveSourceWindowTitleFromOwner(owner);
+        if (!SaveImageWithDialog(image, owner, sourceWindowTitle, out byte[]? savedPngBytes))
+        {
+            return false;
+        }
+
+        RecordWindowFileSaveForHistory(owner, image, savedPngBytes);
+        return true;
+    }
+
+    private bool QuickSaveImageFromWindow(CapturedImage image, Window? owner)
+    {
+        string? sourceWindowTitle = ResolveSourceWindowTitleFromOwner(owner);
+        if (!QuickSaveImage(image, sourceWindowTitle, out byte[]? savedPngBytes, out _, out _, showTrayBalloon: true))
+        {
+            return false;
+        }
+
+        RecordWindowFileSaveForHistory(owner, image, savedPngBytes);
+        return true;
+    }
+
+    private bool SaveImageWithDialog(
+        CapturedImage image,
+        Window? owner,
+        string? sourceWindowTitle,
+        out byte[]? savedPngBytes)
+    {
+        savedPngBytes = null;
+        ExportPreferences prefs = _appConfig.Export.Normalize();
+        string initialDir = ResolveSaveDialogInitialDirectory(prefs);
+        string defaultFileName = ExportFileNameTemplate.FormatFileName(
+            prefs.FileNameTemplate,
+            prefs.DefaultFormat,
+            DateTimeOffset.Now,
+            image.Width,
+            image.Height,
+            sourceWindowTitle);
+
+        SaveFileDialog dialog = new()
+        {
+            Title = "保存截图",
+            Filter = ImageExporter.SaveDialogFilter,
+            FilterIndex = ImageExporter.GetSaveDialogFilterIndex(prefs.DefaultFormat),
+            DefaultExt = ImageExporter.GetDefaultExtension(prefs.DefaultFormat),
+            AddExtension = true,
+            OverwritePrompt = true,
+            FileName = defaultFileName,
+            InitialDirectory = Directory.Exists(initialDir) ? initialDir : string.Empty
+        };
+
+        bool? result = owner is { IsVisible: true }
+            ? dialog.ShowDialog(owner)
+            : dialog.ShowDialog();
+
+        if (result != true || string.IsNullOrWhiteSpace(dialog.FileName))
+        {
+            return false;
+        }
+
+        ExportImageFormat actualFormat = ImageExporter.ResolveFormatFromDialog(
+            dialog.FileName,
+            dialog.FilterIndex,
+            prefs.DefaultFormat);
+        ImageExportResult exportResult = ExportImageToPathCore(image, dialog.FileName, actualFormat, prefs.LossyQuality);
+        savedPngBytes = exportResult.PreEncodedPngBytes;
+
+        string? directory = Path.GetDirectoryName(dialog.FileName);
+        if (!string.IsNullOrWhiteSpace(directory))
+        {
+            _lastSaveDirectory = directory;
+            PersistLastSaveDirectory(directory);
+        }
+
+        _trayIcon?.ShowBalloonTip(
+            "截图已保存",
+            $"{Path.GetFileName(dialog.FileName)} ({ImageExporter.GetFormatDisplayName(actualFormat)})",
+            TrayBalloonIcon.Info);
+        return true;
+    }
+
+    private bool QuickSaveImage(
+        CapturedImage image,
+        string? sourceWindowTitle,
+        out byte[]? savedPngBytes,
+        out string? savedFilePath,
+        out string? errorMessage,
+        bool showTrayBalloon = true)
+    {
+        savedPngBytes = null;
+        savedFilePath = null;
+        errorMessage = null;
+
+        try
+        {
+            ImageExportResult result = QuickSaveImageCore(
+                image,
+                _appConfig.Export,
+                _lastSaveDirectory,
+                sourceWindowTitle,
+                DateTimeOffset.Now);
+            savedPngBytes = result.PreEncodedPngBytes;
+            savedFilePath = result.FilePath;
+
+            if (showTrayBalloon && !string.IsNullOrWhiteSpace(result.FilePath))
+            {
+                _trayIcon?.ShowBalloonTip(
+                    "已快速保存",
+                    $"{Path.GetFileName(result.FilePath)} ({ImageExporter.GetFormatDisplayName(result.ActualFormat)})",
+                    TrayBalloonIcon.Info);
+            }
+
+            return true;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+            HandleBackgroundCallbackError(ex);
+            if (showTrayBalloon)
+            {
+                _trayIcon?.ShowBalloonTip("快速保存失败", ex.Message, TrayBalloonIcon.Warning);
+            }
+
+            return false;
+        }
+    }
+
+    private void TryAutoSaveOnCopyIfEnabled(
+        CapturedImage image,
+        string? sourceWindowTitle,
+        byte[]? reusablePngBytes = null,
+        bool bypassHistory = false)
+    {
+        ImageExportResult result = TryAutoSaveOnCopyCore(
+            image,
+            _appConfig.Export,
+            _lastSaveDirectory,
+            sourceWindowTitle,
+            copySucceeded: true,
+            bypassHistory: bypassHistory,
+            timestamp: DateTimeOffset.Now,
+            reusablePngBytes: reusablePngBytes);
+
+        if (!result.Succeeded && !string.IsNullOrWhiteSpace(result.ErrorMessage))
+        {
+            Debug.WriteLine($"[Export] AutoSaveOnCopy failed (clipboard copy unaffected): {result.ErrorMessage}");
+            ShowTrayBalloonSafe(
+                "自动保存失败（已成功复制）",
+                result.ErrorMessage,
+                TrayBalloonIcon.Warning);
+        }
+    }
+
+    private void RecordWindowFileSaveForHistory(Window? owner, CapturedImage image, byte[]? savedPngBytes)
+    {
+        if (owner is PinWindow pinWindow)
+        {
+            RecordPinSecondaryDeliveryForHistory(
+                pinWindow,
+                image,
+                HistoryDeliveryKind.FileSave,
+                pinWindow.CountCurrentRedactions(),
+                preEncodedPngBytes: savedPngBytes);
+        }
+        else if (owner is BeautifyPreviewWindow beautifyWindow)
+        {
+            RecordBeautifyDeliveryForHistory(
+                beautifyWindow.SourceWindowTitle,
+                beautifyWindow.SourceProcessName,
+                beautifyWindow.SourceHistoryBinding,
+                image,
+                HistoryDeliveryKind.Beautify | HistoryDeliveryKind.FileSave,
+                preEncodedPngBytes: savedPngBytes,
+                redactionCount: beautifyWindow.SourceRedactionCount);
+        }
+    }
+
+    private string ResolveSaveDialogInitialDirectory(ExportPreferences prefs)
+    {
+        if (!string.IsNullOrWhiteSpace(_lastSaveDirectory) && Directory.Exists(_lastSaveDirectory))
+        {
+            return _lastSaveDirectory;
+        }
+
+        if (!string.IsNullOrWhiteSpace(prefs.QuickSaveDirectory) && Directory.Exists(prefs.QuickSaveDirectory))
+        {
+            return prefs.QuickSaveDirectory;
+        }
+
+        return Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+    }
+
+    private static string? ResolveSourceWindowTitleFromOwner(Window? owner)
+    {
+        return owner switch
+        {
+            PinWindow pin => pin.SourceWindowTitle,
+            BeautifyPreviewWindow beautify => beautify.SourceWindowTitle,
+            PinCompareWindow compare => compare.SourceWindowTitle,
+            _ => null
+        };
+    }
+}

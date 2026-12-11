@@ -43,6 +43,8 @@ public sealed class PinWindowCallbacks
 
     public Func<CapturedImage, Window?, bool>? SaveImageWithResult { get; init; }
 
+    public Func<CapturedImage, Window?, bool>? QuickSaveImage { get; init; }
+
     public Func<CapturedImage, bool>? PushToQueue { get; init; }
 
     public Func<CapturedImage, PinQueueEnqueueContext?, bool>? PushToQueueWithContext { get; init; }
@@ -384,6 +386,24 @@ public sealed partial class PinWindow : Window
         ExecuteCallbackSafely(() => _callbacks.SaveImage(output, this));
     }
 
+    internal bool QuickSaveImage()
+    {
+        if (_callbacks?.QuickSaveImage is null)
+        {
+            return false;
+        }
+
+        CapturedImage output = GetCompositeImageForOutput();
+        bool saved = false;
+        ExecuteCallbackSafely(() => saved = _callbacks.QuickSaveImage(output, this));
+        if (saved)
+        {
+            ShowStatusBadge("已快速保存");
+        }
+
+        return saved;
+    }
+
     internal void RequestBeautify()
     {
         if (_isClosed || _callbacks?.RequestBeautify is null)
@@ -438,6 +458,7 @@ public sealed partial class PinWindow : Window
     {
         CopyMenuItem.IsEnabled = _callbacks?.CopyImage is not null;
         SaveMenuItem.IsEnabled = _callbacks?.SaveImage is not null;
+        QuickSaveMenuItem.IsEnabled = _callbacks?.QuickSaveImage is not null;
         BeautifyMenuItem.IsEnabled = !_isClosed && _callbacks?.RequestBeautify is not null;
         SyncAnnotationMenuState();
         SyncRulerMenuState();
@@ -720,6 +741,11 @@ public sealed partial class PinWindow : Window
     private void OnSaveMenuItemClick(object sender, RoutedEventArgs e)
     {
         SaveImage();
+    }
+
+    private void OnQuickSaveMenuItemClick(object sender, RoutedEventArgs e)
+    {
+        _ = QuickSaveImage();
     }
 
     private void OnBeautifyMenuItemClick(object sender, RoutedEventArgs e)
@@ -1093,7 +1119,12 @@ public sealed partial class PinWindow : Window
                 e.Handled = true;
                 break;
 
-            case Key.S when ctrlPressed && !altPressed:
+            case Key.S when ctrlPressed && shiftPressed && !altPressed:
+                _ = QuickSaveImage();
+                e.Handled = true;
+                break;
+
+            case Key.S when ctrlPressed && !shiftPressed && !altPressed:
                 SaveImage();
                 e.Handled = true;
                 break;

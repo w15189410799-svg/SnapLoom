@@ -39,6 +39,7 @@ public enum SelectionActionKind
     ClearSelection,
     ConfirmSelection,
     SaveSelection,
+    QuickSaveSelection,
     PinSelection,
     EnqueueSelection,
     StartScrollingCapture,
@@ -58,6 +59,8 @@ public readonly record struct SelectionAction(SelectionActionKind Kind, PixelRec
     public static SelectionAction Confirm(PixelRect selection) => new(SelectionActionKind.ConfirmSelection, selection);
 
     public static SelectionAction Save(PixelRect selection) => new(SelectionActionKind.SaveSelection, selection);
+
+    public static SelectionAction QuickSave(PixelRect selection) => new(SelectionActionKind.QuickSaveSelection, selection);
 
     public static SelectionAction Pin(PixelRect selection) => new(SelectionActionKind.PinSelection, selection);
 
@@ -379,6 +382,13 @@ public sealed class SelectionSessionState
     {
         return TryResolveActionSelection(out PixelRect selection)
             ? SelectionAction.Save(selection)
+            : SelectionAction.None;
+    }
+
+    public SelectionAction OnQuickSaveRequested()
+    {
+        return TryResolveActionSelection(out PixelRect selection)
+            ? SelectionAction.QuickSave(selection)
             : SelectionAction.None;
     }
 

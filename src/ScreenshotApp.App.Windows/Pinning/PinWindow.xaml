@@ -278,10 +278,19 @@
         </MenuItem.Icon>
       </MenuItem>
       <MenuItem x:Name="SaveMenuItem"
-                Header="保存为 PNG..."
+                Header="保存图像..."
                 InputGestureText="Ctrl+S"
                 Style="{StaticResource PinMenuItemStyle}"
                 Click="OnSaveMenuItemClick">
+        <MenuItem.Icon>
+          <Path Data="{StaticResource IconSaveGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+        </MenuItem.Icon>
+      </MenuItem>
+      <MenuItem x:Name="QuickSaveMenuItem"
+                Header="快速保存"
+                InputGestureText="Ctrl+Shift+S"
+                Style="{StaticResource PinMenuItemStyle}"
+                Click="OnQuickSaveMenuItemClick">
         <MenuItem.Icon>
           <Path Data="{StaticResource IconSaveGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
         </MenuItem.Icon>

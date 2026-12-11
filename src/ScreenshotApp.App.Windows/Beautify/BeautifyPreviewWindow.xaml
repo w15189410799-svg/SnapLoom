@@ -226,13 +226,22 @@
                       Style="{StaticResource SettingsSecondaryButtonStyle}"
                       Click="OnEnqueueBeautifiedClick" />
               <Button x:Name="SaveBeautifiedButton"
-                      Content="保存 PNG (Ctrl+S)"
+                      Content="保存图像 (Ctrl+S)"
+                      ToolTip="另存为图像 (Ctrl+S) · 静默快速保存 (Ctrl+Shift+S)"
                       Margin="3,0"
                       Padding="6,7"
                       Focusable="False"
                       Style="{StaticResource SettingsSecondaryButtonStyle}"
                       Click="OnSaveBeautifiedClick" />
             </UniformGrid>
+            <Button x:Name="QuickSaveBeautifiedButton"
+                    Content="快速保存 (Ctrl+Shift+S)"
+                    ToolTip="按默认格式与文件名模板免弹窗静默保存"
+                    Margin="0,6,0,0"
+                    Padding="6,6"
+                    Focusable="False"
+                    Style="{StaticResource SettingsSecondaryButtonStyle}"
+                    Click="OnQuickSaveBeautifiedClick" />
             <Button x:Name="ResetDefaultsButton"
                     Content="恢复默认"
                     HorizontalAlignment="Center"

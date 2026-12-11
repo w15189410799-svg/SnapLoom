@@ -78,7 +78,7 @@ public sealed partial class OcrPackManager
         CancellationToken cancellationToken)
     {
         using HttpRequestMessage request = new(HttpMethod.Get, sourceUrl);
-        request.Headers.UserAgent.ParseAdd("SnapLoom/1.8.0");
+        request.Headers.UserAgent.ParseAdd("SnapLoom/1.9.0");
         using HttpResponseMessage response = await _httpClient
             .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
             .ConfigureAwait(false);

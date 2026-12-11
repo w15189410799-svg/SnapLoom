@@ -1,0 +1,136 @@
+<UserControl x:Class="ScreenshotApp.App.Windows.Settings.Pages.ExportSettingsSection"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Foreground="#FFF1F5F9"
+             FontFamily="Segoe UI, Microsoft YaHei UI">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/ScreenshotApp.App.Windows;component/Settings/SettingsStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+
+  <Border Style="{StaticResource SettingsCardStyle}">
+    <StackPanel>
+      <TextBlock Text="多格式导出与静默快速保存" Style="{StaticResource SettingsCardTitleStyle}" />
+      <TextBlock Text="配置默认保存格式、有损压缩质量、安全文件名模板，以及 Ctrl+Shift+S 免弹窗快速保存行为（历史库始终保留无损 PNG 原图）。"
+                 Style="{StaticResource SettingsHintTextStyle}"
+                 Margin="0,4,0,12" />
+
+      <!-- 默认导出格式 -->
+      <TextBlock Text="默认导出格式" Style="{StaticResource SettingsRowLabelStyle}" Margin="0,0,0,7" />
+      <WrapPanel Margin="0,0,0,12">
+        <RadioButton x:Name="FormatPngRadio" GroupName="ExportFormatGroup" Content="PNG (无损)"
+                     Style="{StaticResource SettingsSegmentRadioStyle}" Checked="OnFormatChanged" />
+        <RadioButton x:Name="FormatJpegRadio" GroupName="ExportFormatGroup" Content="JPEG"
+                     Style="{StaticResource SettingsSegmentRadioStyle}" Checked="OnFormatChanged" />
+        <RadioButton x:Name="FormatWebpRadio" GroupName="ExportFormatGroup" Content="WebP (高效有损)"
+                     Style="{StaticResource SettingsSegmentRadioStyle}" Checked="OnFormatChanged" />
+      </WrapPanel>
+
+      <!-- 压缩质量滑块 -->
+      <Grid Margin="0,0,0,4">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Text="有损压缩质量 (50% ~ 100%)" Style="{StaticResource SettingsRowLabelStyle}" />
+        <TextBlock x:Name="QualityValueText" Grid.Column="1" Text="90%"
+                   FontFamily="Consolas, Segoe UI" FontSize="12" FontWeight="SemiBold"
+                   Foreground="{StaticResource SettingsAccentBrush}" VerticalAlignment="Center" />
+      </Grid>
+      <Slider x:Name="QualitySlider"
+              Minimum="50"
+              Maximum="100"
+              Value="90"
+              TickFrequency="1"
+              IsSnapToTickEnabled="True"
+              IsMoveToPointEnabled="True"
+              Margin="0,2,0,4"
+              ValueChanged="OnQualitySliderValueChanged" />
+      <TextBlock x:Name="QualityHintText"
+                 Text="PNG 采用无损编码，无需调整压缩质量。"
+                 Style="{StaticResource SettingsHintTextStyle}"
+                 Margin="0,0,0,12" />
+
+      <Border Height="1" Background="{StaticResource SettingsDividerBrush}" Margin="0,0,0,12" />
+
+      <!-- 文件名模板与实时样例预览 -->
+      <TextBlock Text="文件名模板" Style="{StaticResource SettingsRowLabelStyle}" Margin="0,0,0,6" />
+      <Grid Margin="0,0,0,6">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBox x:Name="FileNameTemplateTextBox"
+                 MaxLength="120"
+                 Style="{StaticResource SettingsTextBoxStyle}"
+                 TextChanged="OnTemplateTextChanged"
+                 LostKeyboardFocus="OnTemplateLostKeyboardFocus" />
+        <Button x:Name="ResetTemplateButton" Grid.Column="1" Content="重置默认"
+                Style="{StaticResource SettingsSecondaryButtonStyle}" Margin="8,0,0,0"
+                Click="OnResetTemplateClick" />
+      </Grid>
+      <Border Background="{StaticResource SettingsSubCardBgBrush}"
+              BorderBrush="{StaticResource SettingsCardBorderBrush}"
+              BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,6">
+        <StackPanel>
+          <TextBlock Text="实时样例预览（示例窗口：Visual Studio Code · 1920×1080）"
+                     FontSize="11" Foreground="{StaticResource SettingsTextMutedBrush}" />
+          <TextBlock x:Name="FileNamePreviewText"
+                     FontFamily="Consolas, Segoe UI, Microsoft YaHei UI"
+                     FontSize="12" FontWeight="SemiBold"
+                     Foreground="{StaticResource SettingsTextPrimaryBrush}"
+                     TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+        </StackPanel>
+      </Border>
+      <TextBlock Text="占位符：{yyyy} {MM} {dd} {HH} {mm} {ss} {yyyyMMdd} {HHmmss} {window} {w} {h}（自动清洗非法字符、防路径穿越与保留设备名）"
+                 Style="{StaticResource SettingsHintTextStyle}"
+                 Margin="0,0,0,12" />
+
+      <Border Height="1" Background="{StaticResource SettingsDividerBrush}" Margin="0,0,0,12" />
+
+      <!-- 快速保存目录 -->
+      <TextBlock Text="静默快速保存目录（Ctrl+Shift+S）" Style="{StaticResource SettingsRowLabelStyle}" Margin="0,0,0,6" />
+      <Border Background="{StaticResource SettingsSubCardBgBrush}"
+              BorderBrush="{StaticResource SettingsCardBorderBrush}"
+              BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,8">
+        <TextBlock x:Name="QuickSaveDirectoryText"
+                   FontSize="12"
+                   Foreground="{StaticResource SettingsTextSecondaryBrush}"
+                   TextTrimming="CharacterEllipsis"
+                   TextWrapping="NoWrap" />
+      </Border>
+      <WrapPanel Margin="0,0,0,12">
+        <Button x:Name="BrowseQuickSaveDirectoryButton" Content="选择目录..."
+                Style="{StaticResource SettingsSecondaryButtonStyle}" Margin="0,0,8,0"
+                Click="OnBrowseQuickSaveDirectoryClick" />
+        <Button x:Name="ResetQuickSaveDirectoryButton" Content="重置默认"
+                Style="{StaticResource SettingsSecondaryButtonStyle}" Margin="0,0,8,0"
+                Click="OnResetQuickSaveDirectoryClick" />
+        <Button x:Name="OpenQuickSaveDirectoryButton" Content="打开目录"
+                Style="{StaticResource SettingsSecondaryButtonStyle}"
+                Click="OnOpenQuickSaveDirectoryClick" />
+      </WrapPanel>
+
+      <Border Height="1" Background="{StaticResource SettingsDividerBrush}" Margin="0,0,0,12" />
+
+      <!-- 复制时自动静默保存 -->
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <StackPanel>
+          <TextBlock Text="复制截图时自动静默保存（默认关）" Style="{StaticResource SettingsRowLabelStyle}" />
+          <TextBlock Text="开启后，单张截屏、贴图、美化出片与滚动长截图复制成功时自动归档一份到快速保存目录；历史画廊复现与仅复制文字不触发。"
+                     Style="{StaticResource SettingsHintTextStyle}" Margin="0,2,12,0" />
+        </StackPanel>
+        <CheckBox x:Name="AutoSaveOnCopyToggle" Grid.Column="1"
+                  Style="{StaticResource SettingsToggleSwitchStyle}"
+                  Checked="OnAutoSaveOnCopyChanged" Unchecked="OnAutoSaveOnCopyChanged" />
+      </Grid>
+    </StackPanel>
+  </Border>
+</UserControl>

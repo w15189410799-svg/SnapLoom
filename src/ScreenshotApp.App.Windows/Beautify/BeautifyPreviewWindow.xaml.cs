@@ -235,7 +235,30 @@ public sealed partial class BeautifyPreviewWindow : Window
 
         if (saved)
         {
-            ShowStatusBadge("已保存 PNG");
+            ShowStatusBadge("已保存图像");
+            NotifyDeliveredOnce();
+        }
+
+        return saved;
+    }
+
+    public bool QuickSaveBeautifiedImage()
+    {
+        if (_isClosed || _callbacks?.QuickSaveImage is null)
+        {
+            return false;
+        }
+
+        CapturedImage fullImage = ImageBeautifier.Render(_sourceImage, _options);
+        bool saved = false;
+        if (!ExecuteCallbackSafely(() => saved = _callbacks.QuickSaveImage(fullImage, this)))
+        {
+            return false;
+        }
+
+        if (saved)
+        {
+            ShowStatusBadge("已快速保存");
             NotifyDeliveredOnce();
         }
 
@@ -285,7 +308,12 @@ public sealed partial class BeautifyPreviewWindow : Window
                 e.Handled = true;
                 break;
 
-            case Key.S when ctrl && !alt:
+            case Key.S when ctrl && shift && !alt:
+                _ = QuickSaveBeautifiedImage();
+                e.Handled = true;
+                break;
+
+            case Key.S when ctrl && !shift && !alt:
                 _ = SaveBeautifiedImage();
                 e.Handled = true;
                 break;
@@ -306,6 +334,8 @@ public sealed partial class BeautifyPreviewWindow : Window
     private void OnEnqueueBeautifiedClick(object sender, RoutedEventArgs e) => _ = PushBeautifiedImageToQueue();
 
     private void OnSaveBeautifiedClick(object sender, RoutedEventArgs e) => _ = SaveBeautifiedImage();
+
+    private void OnQuickSaveBeautifiedClick(object sender, RoutedEventArgs e) => _ = QuickSaveBeautifiedImage();
 
     private void OnResetDefaultsClick(object sender, RoutedEventArgs e) => ResetToDefaults();
 

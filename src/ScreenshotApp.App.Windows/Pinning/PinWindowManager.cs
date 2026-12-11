@@ -43,7 +43,8 @@ public sealed partial class PinWindowManager : IDisposable
         Action<PinWindow, string>? pinActiveTextExtractedHandler = null,
         Action<string, string, HistoryPinBinding?, CapturedImage, HistoryDeliveryKind, int>? beautifyDeliveredHandler = null,
         Func<CapturedImage, Window?, bool>? saveImageWithResultAction = null,
-        Func<CapturedImage, PinQueueEnqueueContext?, bool>? pushToQueueWithContextAction = null)
+        Func<CapturedImage, PinQueueEnqueueContext?, bool>? pushToQueueWithContextAction = null,
+        Func<CapturedImage, Window?, bool>? quickSaveImageAction = null)
     {
         ArgumentNullException.ThrowIfNull(monitorService);
         _monitorService = monitorService;
@@ -52,6 +53,7 @@ public sealed partial class PinWindowManager : IDisposable
             CopyImage = copyImageAction,
             SaveImage = saveImageAction,
             SaveImageWithResult = saveImageWithResultAction,
+            QuickSaveImage = quickSaveImageAction,
             PushToQueue = pushToQueueAction,
             PushToQueueWithContext = pushToQueueWithContextAction,
             ResolveMonitorForBounds = ResolveMonitorForBounds,

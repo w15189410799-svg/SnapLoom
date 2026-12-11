@@ -93,6 +93,10 @@ public sealed partial class HistoryGalleryWindow : Window
 
     internal bool IsRunningOcr => _isRunningOcr;
 
+    internal Func<ModifierKeys>? ModifiersResolverForTesting { get; set; }
+
+    private ModifierKeys CurrentModifiers => ModifiersResolverForTesting?.Invoke() ?? Keyboard.Modifiers;
+
     /// <summary>
     /// 全局 Win32 F3 贴图热键在历史浮窗激活态下的定向转发：先刷新待执行搜索防抖，再贴图选中项；
     /// 即使当前无选中项也吞掉该热键，避免误回退贴系统剪贴板旧图。
@@ -146,12 +150,36 @@ public sealed partial class HistoryGalleryWindow : Window
         }
 
         Key key = e.Key == Key.System ? e.SystemKey : e.Key;
-        ModifierKeys modifiers = Keyboard.Modifiers;
+        ModifierKeys modifiers = CurrentModifiers;
 
         if (modifiers == ModifierKeys.Control && key == Key.F)
         {
             e.Handled = true;
             FocusSearchBox(selectAll: true);
+            return;
+        }
+
+        if (modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && key == Key.S)
+        {
+            FlushPendingSearchIfNeeded();
+            if (_selectedItem is not null)
+            {
+                e.Handled = true;
+                TriggerQuickSaveSelectedImage();
+            }
+
+            return;
+        }
+
+        if (modifiers == ModifierKeys.Control && key == Key.S)
+        {
+            FlushPendingSearchIfNeeded();
+            if (_selectedItem is not null)
+            {
+                e.Handled = true;
+                TriggerSaveSelectedImage();
+            }
+
             return;
         }
 

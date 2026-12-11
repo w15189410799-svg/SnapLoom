@@ -367,6 +367,8 @@ public sealed record AppConfig
 
     public HistoryPreferences History { get; init; } = new();
 
+    public ExportPreferences Export { get; init; } = new();
+
     public static AppConfig CreateDefault() => new AppConfig().Normalize();
 
     public TimeSpan GetIdleDestroyTimeout()
@@ -395,7 +397,8 @@ public sealed record AppConfig
             Beautify = (Beautify ?? BeautifyOptions.Default).Normalize(),
             Pipeline = (Pipeline ?? new PipelinePreferences()).Normalize(),
             Mcp = (Mcp ?? new McpPreferences()).Normalize(),
-            History = (History ?? new HistoryPreferences()).Normalize()
+            History = (History ?? new HistoryPreferences()).Normalize(),
+            Export = (Export ?? new ExportPreferences()).Normalize()
         };
     }
 
