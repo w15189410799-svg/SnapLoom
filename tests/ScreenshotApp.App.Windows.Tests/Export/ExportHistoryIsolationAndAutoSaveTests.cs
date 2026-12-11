@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Windows;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using ScreenshotApp.App.Windows.History;
 using ScreenshotApp.App.Windows.Scrolling;
@@ -188,7 +190,88 @@ public sealed class ExportHistoryIsolationAndAutoSaveTests
     }
 
     [Fact]
-    public void ScrollControlPanelWindow_CtrlShiftSAndCtrlS_ExportQuickSaveAndSaveAsPngSeparately()
+    public void QuickSaveDirectoryResolutionAndOpenStartInfo_RejectRelativeCommandAndUseCanonicalExplorerPath()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), "SnapLoom_OpenDirGuard_" + Guid.NewGuid().ToString("N"));
+        string fakePictures = Path.Combine(tempRoot, "pictures");
+        string existingFile = Path.Combine(tempRoot, "not_a_dir.txt");
+        Directory.CreateDirectory(tempRoot);
+        File.WriteAllText(existingFile, "payload");
+
+        try
+        {
+            // 1. 相对路径 / 可执行文件名形式的 QuickSaveDirectory 与 lastSaveDirectory 均被拒绝并安全回退
+            Assert.Equal(
+                Path.Combine(fakePictures, "SnapLoom"),
+                App.ResolveQuickSaveDirectory(
+                    new ExportPreferences { QuickSaveDirectory = "calc.exe" },
+                    lastSaveDirectory: "exports",
+                    myPicturesDirectoryOverride: fakePictures));
+            Assert.Equal(
+                Path.Combine(fakePictures, "SnapLoom"),
+                App.ResolveQuickSaveDirectory(
+                    new ExportPreferences { QuickSaveDirectory = @"..\outside" },
+                    lastSaveDirectory: "calc.exe",
+                    myPicturesDirectoryOverride: fakePictures));
+
+            // 2. 打开目录前强校验绝对路径与非文件，绝不向 UseShellExecute 传入相对命令或创建相对目录
+            string rogueRelativeDir = Path.GetFullPath("calc.exe");
+            bool rogueExistedBefore = Directory.Exists(rogueRelativeDir);
+            Assert.False(App.TryPrepareOpenDirectoryStartInfo(
+                "calc.exe",
+                out ProcessStartInfo? rogueStartInfo,
+                out string? roguePath,
+                out string? rogueError,
+                createIfMissing: true));
+            Assert.Null(rogueStartInfo);
+            Assert.Null(roguePath);
+            Assert.False(string.IsNullOrWhiteSpace(rogueError));
+            Assert.Equal(rogueExistedBefore, Directory.Exists(rogueRelativeDir));
+
+            Assert.False(App.TryPrepareOpenDirectoryStartInfo(
+                "exports",
+                out ProcessStartInfo? relStartInfo,
+                out _,
+                out _,
+                createIfMissing: true));
+            Assert.Null(relStartInfo);
+
+            Assert.False(App.TryPrepareOpenDirectoryStartInfo(
+                existingFile,
+                out ProcessStartInfo? fileStartInfo,
+                out _,
+                out _,
+                createIfMissing: true));
+            Assert.Null(fileStartInfo);
+
+            // 3. 合法绝对路径经 Path.GetFullPath 规范化、确认目录存在，并以 explorer.exe 参数方式打开（禁用 UseShellExecute）
+            string uncanonicalDir = Path.Combine(tempRoot, "sub", "..", "nested_out");
+            string expectedCanonicalDir = Path.GetFullPath(uncanonicalDir);
+            Assert.True(App.TryPrepareOpenDirectoryStartInfo(
+                uncanonicalDir,
+                out ProcessStartInfo? validStartInfo,
+                out string? resolvedFullPath,
+                out string? validError,
+                createIfMissing: true));
+            Assert.Null(validError);
+            Assert.NotNull(validStartInfo);
+            Assert.Equal(expectedCanonicalDir, resolvedFullPath);
+            Assert.True(Directory.Exists(expectedCanonicalDir));
+            Assert.False(validStartInfo!.UseShellExecute);
+            Assert.Equal("explorer.exe", Path.GetFileName(validStartInfo.FileName), ignoreCase: true);
+            Assert.Equal(expectedCanonicalDir, Assert.Single(validStartInfo.ArgumentList));
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void ScrollControlPanelWindow_SaveButtonClickAndShiftClick_ExportSaveAsPngAndQuickSaveSeparately()
     {
         ScrollingCaptureTestHelpers.RunOnStaThread(dispatcher =>
         {
@@ -215,29 +298,21 @@ public sealed class ExportHistoryIsolationAndAutoSaveTests
             List<ScrollingCaptureExportKind> exports = [];
             coordinator.ScrollingCompleted += info => exports.Add(info.ExportKind);
 
-            // 1. Ctrl+Shift+S -> QuickSave
+            // 1. Shift + 点击保存按钮 -> QuickSave（同时验证控制条与保存按钮维持不抢焦点约束）
             Assert.True(coordinator.StartSession(new PixelRect(200, 200, 300, 240), "LongDoc", "msedge.exe"));
             ScrollControlPanelWindow panel = Assert.IsType<ScrollControlPanelWindow>(coordinator.ControlPanelWindow);
-            panel.ModifiersResolverForTesting = static () => ModifierKeys.Control | ModifierKeys.Shift;
-            KeyEventArgs quickKey = new(Keyboard.PrimaryDevice, PresentationSource.FromVisual(panel)!, 0, Key.S)
-            {
-                RoutedEvent = UIElement.PreviewKeyDownEvent
-            };
-            panel.RaiseEvent(quickKey);
-            Assert.True(quickKey.Handled);
+            Assert.False(panel.Focusable);
+            Assert.False(panel.SaveButtonControl.Focusable);
+            panel.ModifiersResolverForTesting = static () => ModifierKeys.Shift;
+            panel.SaveButtonControl.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             Assert.Single(exports);
             Assert.Equal(ScrollingCaptureExportKind.QuickSave, exports[^1]);
 
-            // 2. Ctrl+S -> SaveAsPng
+            // 2. 普通点击保存按钮 -> SaveAsPng
             Assert.True(coordinator.StartSession(new PixelRect(200, 200, 300, 240), "LongDoc", "msedge.exe"));
             panel = Assert.IsType<ScrollControlPanelWindow>(coordinator.ControlPanelWindow);
-            panel.ModifiersResolverForTesting = static () => ModifierKeys.Control;
-            KeyEventArgs saveKey = new(Keyboard.PrimaryDevice, PresentationSource.FromVisual(panel)!, 0, Key.S)
-            {
-                RoutedEvent = UIElement.PreviewKeyDownEvent
-            };
-            panel.RaiseEvent(saveKey);
-            Assert.True(saveKey.Handled);
+            panel.ModifiersResolverForTesting = static () => ModifierKeys.None;
+            panel.SaveButtonControl.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             Assert.Equal(2, exports.Count);
             Assert.Equal(ScrollingCaptureExportKind.SaveAsPng, exports[^1]);
             Assert.Equal(liveDibsBefore, GdiResourceTracker.LiveDIBs);

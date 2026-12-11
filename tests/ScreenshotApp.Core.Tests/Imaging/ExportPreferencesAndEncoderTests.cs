@@ -50,6 +50,47 @@ public sealed class ExportPreferencesAndEncoderTests
     }
 
     [Fact]
+    public void ExportPreferences_QuickSaveDirectory_RejectsRelativeOrInvalidPathsAndCanonicalizesAbsolutePaths()
+    {
+        string[] invalidOrRelative =
+        [
+            "calc.exe",
+            "exports",
+            @".\exports",
+            @"..\outside",
+            @"\rooted_without_drive",
+            @"C:drive_relative",
+            @"C:\Captures\bad<dir>",
+            @"C:\Captures\bad|dir",
+            @"C:\Captures\bad*dir",
+            @"C:\Captures\bad?dir",
+            "C:\\Captures\\bad\"dir",
+            @"C:\Captures\ads:stream",
+            @"\\.\COM1",
+            @"\\?\C:\Captures"
+        ];
+
+        foreach (string raw in invalidOrRelative)
+        {
+            ExportPreferences normalized = new ExportPreferences { QuickSaveDirectory = raw }.Normalize();
+            Assert.Null(normalized.QuickSaveDirectory);
+        }
+
+        Assert.Equal(
+            @"D:\Captures\SnapLoom",
+            new ExportPreferences { QuickSaveDirectory = @"  D:\Captures\SnapLoom\  " }.Normalize().QuickSaveDirectory);
+        Assert.Equal(
+            @"D:\Captures\SnapLoom",
+            new ExportPreferences { QuickSaveDirectory = "D:/Captures/Sub/../SnapLoom" }.Normalize().QuickSaveDirectory);
+        Assert.Equal(
+            @"D:\",
+            new ExportPreferences { QuickSaveDirectory = @"D:\" }.Normalize().QuickSaveDirectory);
+        Assert.Equal(
+            @"\\server\share\Captures",
+            new ExportPreferences { QuickSaveDirectory = @"\\server\share\Captures\" }.Normalize().QuickSaveDirectory);
+    }
+
+    [Fact]
     public void JsonAppConfigStore_LegacyConfigWithoutExportSection_LoadsWithDefaultsAndPersistsRoundTrip()
     {
         string tempDir = Path.Combine(Path.GetTempPath(), "SnapLoom_ExportCfg_" + Guid.NewGuid().ToString("N"));

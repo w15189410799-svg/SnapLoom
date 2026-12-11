@@ -25,6 +25,8 @@ public sealed record ExportPreferences
     public const string DefaultFileNameTemplate = "SnapLoom_{yyyyMMdd}_{HHmmss}";
     public const int MaxFileNameTemplateLength = 120;
 
+    private static readonly char[] ForbiddenDirectoryPathChars = ['<', '>', '"', '|', '?', '*'];
+
     public ExportImageFormat DefaultFormat { get; init; } = DefaultFormatValue;
 
     public int LossyQuality { get; init; } = DefaultLossyQuality;
@@ -43,9 +45,7 @@ public sealed record ExportPreferences
 
         int clampedQuality = Math.Clamp(LossyQuality, MinLossyQuality, MaxLossyQuality);
         string normalizedTemplate = NormalizeFileNameTemplate(FileNameTemplate);
-        string? normalizedDir = string.IsNullOrWhiteSpace(QuickSaveDirectory)
-            ? null
-            : QuickSaveDirectory.Trim();
+        string? normalizedDir = NormalizeQuickSaveDirectory(QuickSaveDirectory);
 
         return new ExportPreferences
         {
@@ -83,5 +83,67 @@ public sealed record ExportPreferences
         }
 
         return CustomActionConfig.TruncateCodeUnitsSafe(cleaned, MaxFileNameTemplateLength).Trim();
+    }
+
+    public static string? NormalizeQuickSaveDirectory(string? rawDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(rawDirectory))
+        {
+            return null;
+        }
+
+        string trimmed = rawDirectory.Trim();
+        if (trimmed.Length == 0 || !Path.IsPathFullyQualified(trimmed))
+        {
+            return null;
+        }
+
+        // 拒绝 Win32 设备命名空间前缀，防止异常路径解析
+        if (trimmed.StartsWith(@"\\.\", StringComparison.Ordinal)
+            || trimmed.StartsWith(@"//./", StringComparison.Ordinal)
+            || trimmed.StartsWith(@"\\?\", StringComparison.Ordinal)
+            || trimmed.StartsWith(@"//?/", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        char[] invalidPathChars = Path.GetInvalidPathChars();
+        for (int i = 0; i < trimmed.Length; i++)
+        {
+            char c = trimmed[i];
+            if (char.IsControl(c)
+                || Array.IndexOf(invalidPathChars, c) >= 0
+                || Array.IndexOf(ForbiddenDirectoryPathChars, c) >= 0)
+            {
+                return null;
+            }
+        }
+
+        try
+        {
+            string fullPath = Path.GetFullPath(trimmed);
+            if (!Path.IsPathFullyQualified(fullPath))
+            {
+                return null;
+            }
+
+            string? root = Path.GetPathRoot(fullPath);
+            if (string.IsNullOrWhiteSpace(root))
+            {
+                return null;
+            }
+
+            // 驱动器根之后禁止再次出现冒号（阻断非法路径或 NTFS 备用数据流语法）
+            if (fullPath.AsSpan(root.Length).IndexOf(':') >= 0)
+            {
+                return null;
+            }
+
+            return Path.TrimEndingDirectorySeparator(fullPath);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 }

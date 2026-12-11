@@ -479,12 +479,19 @@ public partial class App
         try
         {
             string directory = ResolveQuickSaveDirectory(_appConfig.Export, _lastSaveDirectory);
-            Directory.CreateDirectory(directory);
-            _ = Process.Start(new ProcessStartInfo
+            if (!TryPrepareOpenDirectoryStartInfo(
+                    directory,
+                    out ProcessStartInfo? startInfo,
+                    out _,
+                    out string? errorMessage,
+                    createIfMissing: true)
+                || startInfo is null)
             {
-                FileName = directory,
-                UseShellExecute = true
-            });
+                ShowTrayBalloonSafe("打开快速保存目录失败", errorMessage ?? "目录路径无效。", TrayBalloonIcon.Warning);
+                return;
+            }
+
+            _ = Process.Start(startInfo);
         }
         catch (Exception ex)
         {

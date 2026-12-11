@@ -54,26 +54,70 @@ public partial class App
             return normalized.QuickSaveDirectory;
         }
 
-        if (!string.IsNullOrWhiteSpace(lastSaveDirectory))
+        string? safeLastSaveDir = ExportPreferences.NormalizeQuickSaveDirectory(lastSaveDirectory);
+        if (!string.IsNullOrWhiteSpace(safeLastSaveDir))
         {
-            return lastSaveDirectory.Trim();
+            return safeLastSaveDir;
         }
 
-        string pictures = !string.IsNullOrWhiteSpace(myPicturesDirectoryOverride)
-            ? myPicturesDirectoryOverride.Trim()
-            : Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
-
-        if (string.IsNullOrWhiteSpace(pictures))
-        {
-            pictures = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        }
-
-        if (string.IsNullOrWhiteSpace(pictures))
-        {
-            pictures = Path.GetTempPath();
-        }
+        string? pictures = ExportPreferences.NormalizeQuickSaveDirectory(myPicturesDirectoryOverride)
+            ?? ExportPreferences.NormalizeQuickSaveDirectory(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures))
+            ?? ExportPreferences.NormalizeQuickSaveDirectory(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData))
+            ?? ExportPreferences.NormalizeQuickSaveDirectory(Path.GetTempPath())
+            ?? Path.GetFullPath(".");
 
         return Path.Combine(pictures, "SnapLoom");
+    }
+
+    internal static bool TryPrepareOpenDirectoryStartInfo(
+        string? rawDirectory,
+        out ProcessStartInfo? startInfo,
+        out string? normalizedFullPath,
+        out string? errorMessage,
+        bool createIfMissing = true)
+    {
+        startInfo = null;
+        normalizedFullPath = null;
+        errorMessage = null;
+
+        string? validated = ExportPreferences.NormalizeQuickSaveDirectory(rawDirectory);
+        if (string.IsNullOrWhiteSpace(validated))
+        {
+            errorMessage = "快速保存目录必须为有效的完整绝对路径。";
+            return false;
+        }
+
+        string fullPath = Path.GetFullPath(validated);
+        if (File.Exists(fullPath))
+        {
+            errorMessage = $"目标路径指向已有文件而非目录：{fullPath}";
+            return false;
+        }
+
+        if (createIfMissing)
+        {
+            Directory.CreateDirectory(fullPath);
+        }
+
+        if (!Directory.Exists(fullPath))
+        {
+            errorMessage = $"目录不存在：{fullPath}";
+            return false;
+        }
+
+        string explorerPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+            "explorer.exe");
+        ProcessStartInfo psi = new()
+        {
+            FileName = File.Exists(explorerPath) ? explorerPath : "explorer.exe",
+            UseShellExecute = false
+        };
+        psi.ArgumentList.Add(fullPath);
+
+        startInfo = psi;
+        normalizedFullPath = fullPath;
+        return true;
     }
 
     internal static ImageExportResult ExportImageToPathCore(
@@ -353,9 +397,10 @@ public partial class App
 
     private string ResolveSaveDialogInitialDirectory(ExportPreferences prefs)
     {
-        if (!string.IsNullOrWhiteSpace(_lastSaveDirectory) && Directory.Exists(_lastSaveDirectory))
+        string? safeLastSaveDir = ExportPreferences.NormalizeQuickSaveDirectory(_lastSaveDirectory);
+        if (!string.IsNullOrWhiteSpace(safeLastSaveDir) && Directory.Exists(safeLastSaveDir))
         {
-            return _lastSaveDirectory;
+            return safeLastSaveDir;
         }
 
         if (!string.IsNullOrWhiteSpace(prefs.QuickSaveDirectory) && Directory.Exists(prefs.QuickSaveDirectory))
