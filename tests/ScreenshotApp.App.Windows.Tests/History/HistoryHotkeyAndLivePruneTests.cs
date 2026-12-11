@@ -125,6 +125,72 @@ public sealed class HistoryHotkeyAndLivePruneTests
     }
 
     [Fact]
+    public void ReleaseHotkeysForHandoffCore_DisposesHistoryHotkeySoReplacementInstanceCanBindImmediately()
+    {
+        FakeHotkeyService sharedOsHotkeyTable = new();
+        HotkeyBinding captureHotkey = HotkeyBinding.DefaultF1;
+        HotkeyConfig configuredHistory = HotkeyConfig.FromHotkeyBinding(HotkeyBinding.CtrlShiftH);
+
+        using HistoryHotkeyController outgoingInstance = new(
+            hotkeyServiceProvider: () => sharedOsHotkeyTable,
+            captureHotkeyProvider: () => captureHotkey,
+            tryForwardRecordedHotkey: static _ => false,
+            isCaptureOrScrollingActive: static () => false,
+            openHistoryGallery: static () => { },
+            persistHistoryHotkey: static _ => { },
+            notifyStateChanged: static () => { });
+
+        outgoingInstance.InitializeFromConfig(configuredHistory);
+        Assert.True(outgoingInstance.IsRegistered);
+        Assert.Single(sharedOsHotkeyTable.ActiveRegistrations);
+
+        // 交接释放前，新实例尝试绑定同一历史热键必定遇到冲突。
+        using HistoryHotkeyController incomingBeforeRelease = new(
+            hotkeyServiceProvider: () => sharedOsHotkeyTable,
+            captureHotkeyProvider: () => captureHotkey,
+            tryForwardRecordedHotkey: static _ => false,
+            isCaptureOrScrollingActive: static () => false,
+            openHistoryGallery: static () => { },
+            persistHistoryHotkey: static _ => { },
+            notifyStateChanged: static () => { });
+        incomingBeforeRelease.InitializeFromConfig(configuredHistory);
+        Assert.False(incomingBeforeRelease.IsRegistered);
+        Assert.True(incomingBeforeRelease.IsConflict);
+
+        // 提权/降权交接释放全部热键（含可选历史热键）。
+        int captureDisposed = 0;
+        int pinDisposed = 0;
+        int livePinDisposed = 0;
+        App.ReleaseHotkeysForHandoffCore(
+            disposeCaptureHotkey: () => captureDisposed++,
+            disposePinHotkey: () => pinDisposed++,
+            disposeLivePinHotkeys: () => livePinDisposed++,
+            disposeHistoryHotkey: outgoingInstance.Dispose);
+
+        Assert.Equal(1, captureDisposed);
+        Assert.Equal(1, pinDisposed);
+        Assert.Equal(1, livePinDisposed);
+        Assert.False(outgoingInstance.IsRegistered);
+        Assert.Empty(sharedOsHotkeyTable.ActiveRegistrations);
+
+        // 释放交接后，新实例立即一次成功注册原历史热键。
+        using HistoryHotkeyController incomingAfterRelease = new(
+            hotkeyServiceProvider: () => sharedOsHotkeyTable,
+            captureHotkeyProvider: () => captureHotkey,
+            tryForwardRecordedHotkey: static _ => false,
+            isCaptureOrScrollingActive: static () => false,
+            openHistoryGallery: static () => { },
+            persistHistoryHotkey: static _ => { },
+            notifyStateChanged: static () => { });
+        incomingAfterRelease.InitializeFromConfig(configuredHistory);
+
+        Assert.True(incomingAfterRelease.IsRegistered);
+        Assert.False(incomingAfterRelease.IsConflict);
+        Assert.Equal(HotkeyBinding.CtrlShiftH, incomingAfterRelease.CurrentBinding);
+        Assert.Single(sharedOsHotkeyTable.ActiveRegistrations);
+    }
+
+    [Fact]
     public void HistoryCoordinator_LowerLimitsPrunesPreservingPinned_AndDisableDoesNotDeleteExisting()
     {
         string tempDir = Path.Combine(Path.GetTempPath(), $"snaploom_coord_prune_{Guid.NewGuid():N}");

@@ -237,15 +237,38 @@ public partial class App
 
     private void ReleaseHotkeysForHandoff()
     {
-        _activeHotkeyRegistration?.Dispose();
-        _activeHotkeyRegistration = null;
-        _captureHotkeyState = HotkeyBindState.Unbound;
+        ReleaseHotkeysForHandoffCore(
+            disposeCaptureHotkey: () =>
+            {
+                _activeHotkeyRegistration?.Dispose();
+                _activeHotkeyRegistration = null;
+                _captureHotkeyState = HotkeyBindState.Unbound;
+            },
+            disposePinHotkey: () =>
+            {
+                _pinHotkeyRegistration?.Dispose();
+                _pinHotkeyRegistration = null;
+                _pinHotkeyState = HotkeyBindState.Unbound;
+            },
+            disposeLivePinHotkeys: DisposeLivePinHotkeys,
+            disposeHistoryHotkey: DisposeHistoryHotkey);
+    }
 
-        _pinHotkeyRegistration?.Dispose();
-        _pinHotkeyRegistration = null;
-        _pinHotkeyState = HotkeyBindState.Unbound;
+    internal static void ReleaseHotkeysForHandoffCore(
+        Action disposeCaptureHotkey,
+        Action disposePinHotkey,
+        Action disposeLivePinHotkeys,
+        Action disposeHistoryHotkey)
+    {
+        ArgumentNullException.ThrowIfNull(disposeCaptureHotkey);
+        ArgumentNullException.ThrowIfNull(disposePinHotkey);
+        ArgumentNullException.ThrowIfNull(disposeLivePinHotkeys);
+        ArgumentNullException.ThrowIfNull(disposeHistoryHotkey);
 
-        DisposeLivePinHotkeys();
+        disposeCaptureHotkey();
+        disposePinHotkey();
+        disposeLivePinHotkeys();
+        disposeHistoryHotkey();
     }
 
     private void ReleaseSingleInstanceMutex()

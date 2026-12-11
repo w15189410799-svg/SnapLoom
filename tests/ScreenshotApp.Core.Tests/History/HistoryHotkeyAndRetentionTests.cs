@@ -189,6 +189,56 @@ public sealed class HistoryHotkeyAndRetentionTests
         }
     }
 
+    [Fact]
+    public async Task DiskHistoryStore_RecordCaptureWithDefaultLimits_ReadsUpdatedLimitsUnderLockConcurrently()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"snaploom_concurrent_limits_{Guid.NewGuid():N}");
+        try
+        {
+            DiskHistoryStore store = new(tempDir, defaultLimits: new HistoryRetentionLimits(MaxItems: 50, MaxTotalBytes: 150L * 1024 * 1024));
+            DateTimeOffset baseTime = new(2026, 12, 11, 10, 0, 0, TimeSpan.Zero);
+
+            using CancellationTokenSource stopCts = new();
+            Task updater = Task.Run(() =>
+            {
+                int step = 0;
+                while (!stopCts.IsCancellationRequested)
+                {
+                    int items = (step++ % 2 == 0) ? 4 : 6;
+                    _ = store.UpdateRetentionLimits(new HistoryRetentionLimits(items, 100L * 1024 * 1024), pruneImmediately: true);
+                }
+            });
+
+            for (int i = 0; i < 16; i++)
+            {
+                byte[] png = CreateUniqueSolidPng(24, 24, (byte)((i * 15) % 256), (byte)((i * 31) % 256), (byte)((i * 47) % 256));
+                HistoryStoreWriteResult write = store.RecordCapture(
+                    new HistoryStoreWriteRequest(png, 24, 24, HistoryDeliveryKind.Clipboard, CapturedAtUtc: baseTime.AddSeconds(i * 5)),
+                    limits: null);
+                Assert.True(write.Succeeded);
+            }
+
+            stopCts.Cancel();
+            await updater;
+
+            // 最终收紧默认上限至 3 条后，紧接一次无显式 limits 的 RecordCapture 必须在锁内生效最新默认上限（总条数 <= 3）。
+            _ = store.UpdateRetentionLimits(new HistoryRetentionLimits(MaxItems: 3, MaxTotalBytes: 100L * 1024 * 1024), pruneImmediately: false);
+            byte[] finalPng = CreateUniqueSolidPng(24, 24, 250, 10, 125);
+            HistoryStoreWriteResult finalWrite = store.RecordCapture(
+                new HistoryStoreWriteRequest(finalPng, 24, 24, HistoryDeliveryKind.Clipboard, CapturedAtUtc: baseTime.AddMinutes(5)),
+                limits: null);
+            Assert.True(finalWrite.Succeeded);
+            Assert.Equal(3, store.GetStats().TotalCount);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
     private static byte[] CreateUniqueSolidPng(int width, int height, byte r, byte g, byte b)
     {
         byte[] bgra = new byte[width * height * 4];

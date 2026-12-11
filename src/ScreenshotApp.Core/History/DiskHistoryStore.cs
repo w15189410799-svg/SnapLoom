@@ -87,7 +87,6 @@ public sealed partial class DiskHistoryStore
         string normalizedProcess = HistoryPreferences.NormalizeProcessFileName(request.SourceProcessName);
         int redactionCount = Math.Max(0, request.RedactionCount);
         bool isRedacted = request.IsRedacted || redactionCount > 0;
-        HistoryRetentionLimits effectiveLimits = limits ?? _defaultLimits;
 
         // 先快速加锁尝试命中 10 分钟 SHA-256 滑动去重窗口，命中时免去缩略图编解码开销。
         lock (_syncRoot)
@@ -192,7 +191,7 @@ public sealed partial class DiskHistoryStore
                 };
 
                 _entries.Insert(0, entry);
-                int evictedCount = ApplyRetentionLimitsLocked(effectiveLimits, entry.Id, evictedFiles);
+                int evictedCount = ApplyRetentionLimitsLocked(limits ?? _defaultLimits, entry.Id, evictedFiles);
                 PersistIndexLocked();
 
                 DeleteFilesQuietly(evictedFiles);
