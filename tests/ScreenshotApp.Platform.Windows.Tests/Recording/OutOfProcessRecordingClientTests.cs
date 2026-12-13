@@ -178,6 +178,37 @@ public sealed class OutOfProcessRecordingClientTests : IDisposable
         Assert.True(WaitUntilProcessGone(workerPid.Value, TimeSpan.FromSeconds(5)));
     }
 
+    [Fact]
+    public async Task DisposeAsync_WhileSessionActive_TerminatesPromptlyWithoutEmittingWorkerCrashed()
+    {
+        string scriptPath = WriteMockScript("""
+            [Console]::Out.WriteLine('{"kind":"ready","used_hardware_encoder":false}')
+            [Console]::Out.Flush()
+            Start-Sleep -Seconds 60
+            """);
+
+        OutOfProcessRecordingClient client = CreateClientForScript(scriptPath);
+        TaskCompletionSource<RecordingWorkerEvent> readyTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        List<RecordingWorkerEvent> unexpectedErrors = [];
+
+        client.Ready += e => readyTcs.TrySetResult(e);
+        client.Error += e => unexpectedErrors.Add(e);
+
+        await client.StartAsync(CreateValidRequest(Path.Combine(_tempDir, "active_dispose.mp4")));
+        int? workerPid = client.WorkerProcessId;
+        Assert.NotNull(workerPid);
+        _ = await readyTcs.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Stopwatch disposeSw = Stopwatch.StartNew();
+        await client.DisposeAsync();
+        disposeSw.Stop();
+
+        await Task.Delay(150);
+        Assert.Empty(unexpectedErrors);
+        Assert.True(disposeSw.Elapsed < TimeSpan.FromMilliseconds(900), $"主动 DisposeAsync 不应空等 1s，实际耗时 {disposeSw.ElapsedMilliseconds}ms。");
+        Assert.True(WaitUntilProcessGone(workerPid.Value, TimeSpan.FromSeconds(5)));
+    }
+
     private OutOfProcessRecordingClient CreateClientForScript(string scriptPath)
     {
         return new OutOfProcessRecordingClient(new OutOfProcessRecordingOptions

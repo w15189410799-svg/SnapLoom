@@ -104,6 +104,7 @@ public sealed class OutOfProcessRecordingClient : IAsyncDisposable, IDisposable
 
         ChildProcessJobObject? jobObject = null;
         Process? process = null;
+        bool processStarted = false;
 
         try
         {
@@ -113,6 +114,8 @@ public sealed class OutOfProcessRecordingClient : IAsyncDisposable, IDisposable
             {
                 throw new InvalidOperationException($"无法启动录制子进程：'{exePath}'。");
             }
+
+            processStarted = true;
 
             try
             {
@@ -125,25 +128,57 @@ public sealed class OutOfProcessRecordingClient : IAsyncDisposable, IDisposable
             {
             }
 
-            CancellationTokenSource pumpCts = new();
-            lock (_lifecycleLock)
+            CancellationTokenSource? pumpCts = null;
+            try
             {
-                _jobObject = jobObject;
-                _process = process;
-                _pumpCts = pumpCts;
-                jobObject = null;
-                process = null;
-            }
+                pumpCts = new CancellationTokenSource();
+                lock (_lifecycleLock)
+                {
+                    ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
-            _stderrDrainTask = DrainStderrAsync(_process.StandardError);
-            _stdoutPumpTask = Task.Run(() => ReadStdoutLoopAsync(_process, pumpCts.Token), CancellationToken.None);
+                    Process startedProcess = process;
+                    CancellationToken pumpToken = pumpCts.Token;
+                    _jobObject = jobObject;
+                    _process = startedProcess;
+                    _pumpCts = pumpCts;
+                    _stderrDrainTask = DrainStderrAsync(startedProcess.StandardError);
+                    _stdoutPumpTask = Task.Run(() => ReadStdoutLoopAsync(startedProcess, pumpToken), CancellationToken.None);
+
+                    jobObject = null;
+                    process = null;
+                    pumpCts = null;
+                }
+            }
+            finally
+            {
+                pumpCts?.Dispose();
+            }
 
             await SendCommandAsync(RecordingWorkerCommand.CreateStart(request), cancellationToken)
                 .ConfigureAwait(false);
         }
         catch
         {
-            process?.Dispose();
+            if (process is not null)
+            {
+                _ = jobObject?.TryTerminate(1);
+                if (processStarted)
+                {
+                    try
+                    {
+                        if (!process.HasExited)
+                        {
+                            process.Kill(entireProcessTree: true);
+                        }
+                    }
+                    catch
+                    {
+                    }
+                }
+
+                process.Dispose();
+            }
+
             jobObject?.Dispose();
             CleanupProcessResources(forceTerminate: true);
             throw;
@@ -203,8 +238,17 @@ public sealed class OutOfProcessRecordingClient : IAsyncDisposable, IDisposable
             return;
         }
 
-        await WaitForProcessExitAndCleanupAsync(TimeSpan.FromMilliseconds(500), forceOnTimeout: true).ConfigureAwait(false);
-        _writeLock.Dispose();
+        if (_terminalEventTcs.Task.IsCompleted)
+        {
+            await WaitForProcessExitAndCleanupAsync(TimeSpan.FromMilliseconds(500), forceOnTimeout: true).ConfigureAwait(false);
+        }
+        else
+        {
+            _terminalEventTcs.TrySetResult(RecordingWorkerEvent.CreateCancelled());
+            CleanupProcessResources(forceTerminate: true);
+        }
+
+        DisposeWriteLockSafe();
     }
 
     public void Dispose()
@@ -214,15 +258,21 @@ public sealed class OutOfProcessRecordingClient : IAsyncDisposable, IDisposable
             return;
         }
 
+        _terminalEventTcs.TrySetResult(RecordingWorkerEvent.CreateCancelled());
         CleanupProcessResources(forceTerminate: true);
-        _writeLock.Dispose();
+        DisposeWriteLockSafe();
     }
 
     private async Task SendCommandAsync(RecordingWorkerCommand command, CancellationToken cancellationToken)
     {
-        await _writeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        bool lockAcquired = false;
         try
         {
+            await _writeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            lockAcquired = true;
+
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+
             Process? process;
             lock (_lifecycleLock)
             {
@@ -239,7 +289,36 @@ public sealed class OutOfProcessRecordingClient : IAsyncDisposable, IDisposable
         }
         finally
         {
-            _writeLock.Release();
+            if (lockAcquired)
+            {
+                try
+                {
+                    _writeLock.Release();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+            }
+        }
+    }
+
+    private void DisposeWriteLockSafe()
+    {
+        try
+        {
+            _ = _writeLock.Wait(100);
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+
+        try
+        {
+            _writeLock.Dispose();
+        }
+        catch (ObjectDisposedException)
+        {
         }
     }
 
@@ -304,7 +383,11 @@ public sealed class OutOfProcessRecordingClient : IAsyncDisposable, IDisposable
         }
         finally
         {
-            if (!_terminalEventTcs.Task.IsCompleted)
+            if (Volatile.Read(ref _disposed) != 0)
+            {
+                _terminalEventTcs.TrySetResult(RecordingWorkerEvent.CreateCancelled());
+            }
+            else if (!_terminalEventTcs.Task.IsCompleted)
             {
                 await HandlePrematureExitAsync(process).ConfigureAwait(false);
             }
@@ -313,6 +396,13 @@ public sealed class OutOfProcessRecordingClient : IAsyncDisposable, IDisposable
 
     private async Task HandlePrematureExitAsync(Process process)
     {
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            _terminalEventTcs.TrySetResult(RecordingWorkerEvent.CreateCancelled());
+            CleanupProcessResources(forceTerminate: true);
+            return;
+        }
+
         int? exitCode = null;
         try
         {
@@ -324,16 +414,29 @@ public sealed class OutOfProcessRecordingClient : IAsyncDisposable, IDisposable
         {
         }
 
+        Task<string>? stderrDrainTask;
+        lock (_lifecycleLock)
+        {
+            stderrDrainTask = _stderrDrainTask;
+        }
+
         string stderrSnippet = string.Empty;
-        if (_stderrDrainTask is not null)
+        if (stderrDrainTask is not null)
         {
             try
             {
-                stderrSnippet = await _stderrDrainTask.WaitAsync(TimeSpan.FromMilliseconds(500)).ConfigureAwait(false);
+                stderrSnippet = await stderrDrainTask.WaitAsync(TimeSpan.FromMilliseconds(500)).ConfigureAwait(false);
             }
             catch
             {
             }
+        }
+
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            _terminalEventTcs.TrySetResult(RecordingWorkerEvent.CreateCancelled());
+            CleanupProcessResources(forceTerminate: true);
+            return;
         }
 
         if (Volatile.Read(ref _cancelRequested) != 0)

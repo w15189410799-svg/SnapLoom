@@ -47,6 +47,7 @@ public sealed partial class RecorderWorkerHost
         IRecordingFrameSource? frameSource = null;
         IMp4Nv12Encoder? mp4Encoder = null;
         StreamingGifEncoderSession? gifSession = null;
+        string? tempMp4OutputPath = null;
         string? tempGifOutputPath = null;
         bool completedSuccessfully = false;
 
@@ -73,8 +74,9 @@ public sealed partial class RecorderWorkerHost
                 }
 
                 nv12Buffer = new byte[Bt709Nv12Converter.GetRequiredNv12ByteLength(width, height)];
+                tempMp4OutputPath = $"{fullOutputPath}.{Guid.NewGuid():N}.tmp.mp4";
                 mp4Encoder = _deps.CreateMp4Encoder(
-                    fullOutputPath,
+                    tempMp4OutputPath,
                     width,
                     height,
                     request.Fps,
@@ -102,7 +104,7 @@ public sealed partial class RecorderWorkerHost
                 bgraBuffer,
                 nv12Buffer,
                 stride,
-                fullOutputPath,
+                tempMp4OutputPath,
                 output,
                 control,
                 outerToken).ConfigureAwait(false);
@@ -117,7 +119,8 @@ public sealed partial class RecorderWorkerHost
                 mp4Encoder = null;
                 gifSession?.Dispose();
                 gifSession = null;
-                TryDeleteFileQuietly(fullOutputPath);
+                TryDeleteFileQuietly(tempMp4OutputPath);
+                tempMp4OutputPath = null;
 
                 await EmitEventAsync(
                     output,
@@ -132,7 +135,8 @@ public sealed partial class RecorderWorkerHost
                 mp4Encoder = null;
                 gifSession?.Dispose();
                 gifSession = null;
-                TryDeleteFileQuietly(fullOutputPath);
+                TryDeleteFileQuietly(tempMp4OutputPath);
+                tempMp4OutputPath = null;
 
                 await EmitEventAsync(
                     output,
@@ -151,7 +155,10 @@ public sealed partial class RecorderWorkerHost
 
                 await EmitEventAsync(output, RecordingWorkerEvent.CreateEncodingProgress(85), outerToken)
                     .ConfigureAwait(false);
-                _ = Mp4FastStartRelocator.Relocate(fullOutputPath, control.CancelToken);
+                _ = Mp4FastStartRelocator.Relocate(tempMp4OutputPath!, control.CancelToken);
+
+                File.Move(tempMp4OutputPath!, fullOutputPath, overwrite: true);
+                tempMp4OutputPath = null;
 
                 await EmitEventAsync(output, RecordingWorkerEvent.CreateEncodingProgress(100), outerToken)
                     .ConfigureAwait(false);
@@ -205,8 +212,10 @@ public sealed partial class RecorderWorkerHost
             frameSource = null;
             mp4Encoder = null;
             gifSession = null;
+            TryDeleteFileQuietly(tempMp4OutputPath);
             TryDeleteFileQuietly(tempGifOutputPath);
-            TryDeleteFileQuietly(fullOutputPath);
+            tempMp4OutputPath = null;
+            tempGifOutputPath = null;
 
             await TryEmitEventAsync(output, RecordingWorkerEvent.CreateCancelled()).ConfigureAwait(false);
         }
@@ -219,8 +228,8 @@ public sealed partial class RecorderWorkerHost
 
             if (!completedSuccessfully)
             {
+                TryDeleteFileQuietly(tempMp4OutputPath);
                 TryDeleteFileQuietly(tempGifOutputPath);
-                TryDeleteFileQuietly(fullOutputPath);
             }
 
             if (controlListenerTask is not null)
@@ -236,6 +245,8 @@ public sealed partial class RecorderWorkerHost
         }
     }
 
+    private const int MaxMp4CatchUpFramesPerTick = 8;
+
     private async Task<CaptureLoopMetrics> RunCfrCaptureLoopAsync(
         RecordingStartRequest request,
         IRecordingFrameSource frameSource,
@@ -244,7 +255,7 @@ public sealed partial class RecorderWorkerHost
         byte[] bgraBuffer,
         byte[]? nv12Buffer,
         int stride,
-        string fullOutputPath,
+        string? activeMp4OutputPath,
         TextWriter output,
         SessionControlState control,
         CancellationToken outerToken)
@@ -273,20 +284,23 @@ public sealed partial class RecorderWorkerHost
         int width = frameSource.Width;
         int height = frameSource.Height;
         int fps = request.Fps;
+        double frameIntervalMs = 1000.0 / fps;
         long maxDurationMs = (long)request.MaxDurationSeconds * 1000L;
         long progressIntervalMs = Math.Max(50L, (long)_deps.ProgressReportInterval.TotalMilliseconds);
 
         long recordStartMs = _deps.GetMonotonicMilliseconds();
         long lastProgressMs = recordStartMs - progressIntervalMs;
-        long frameIndex = 0;
+        long capturedFrames = 0;
+        long slotIndex = 0;
         long droppedFrames = 0;
         long emittedGifCs = 0;
         bool hasCachedFrame = false;
+        bool emittedInitialProgress = false;
 
         while (!control.IsCancelRequested)
         {
             long elapsedMs = Math.Max(0L, _deps.GetMonotonicMilliseconds() - recordStartMs);
-            if (frameIndex > 0 && (control.IsStopRequested || elapsedMs >= maxDurationMs))
+            if (capturedFrames > 0 && (control.IsStopRequested || elapsedMs >= maxDurationMs))
             {
                 break;
             }
@@ -308,34 +322,70 @@ public sealed partial class RecorderWorkerHost
                 continue;
             }
 
+            long afterCopyMs = Math.Max(0L, _deps.GetMonotonicMilliseconds() - recordStartMs);
+            long afterEncodeMs;
+
             if (request.Format == RecordingFormat.Mp4)
             {
-                long sampleTimeHns = (frameIndex * 10_000_000L) / fps;
-                long nextSampleTimeHns = ((frameIndex + 1) * 10_000_000L) / fps;
-                long sampleDurationHns = Math.Max(1L, nextSampleTimeHns - sampleTimeHns);
-
                 Bt709Nv12Converter.ConvertBgraToNv12(bgraBuffer, width, height, stride, nv12Buffer!);
-                mp4Encoder!.WriteNv12Frame(nv12Buffer!, sampleTimeHns, sampleDurationHns);
+                WriteMp4Slot(mp4Encoder!, nv12Buffer!, slotIndex, fps);
+                slotIndex++;
+                capturedFrames++;
+
+                afterEncodeMs = Math.Max(0L, _deps.GetMonotonicMilliseconds() - recordStartMs);
+                if (!control.IsCancelRequested)
+                {
+                    long clampedAfterMs = Math.Min(afterEncodeMs, maxDurationMs);
+                    long expectedSlots = (long)Math.Floor((clampedAfterMs * (double)fps) / 1000.0);
+                    long behindSlots = expectedSlots - slotIndex;
+                    if (behindSlots > 0)
+                    {
+                        int catchUpCount = (int)Math.Min(behindSlots, MaxMp4CatchUpFramesPerTick);
+                        for (int c = 0; c < catchUpCount && !control.IsCancelRequested; c++)
+                        {
+                            WriteMp4Slot(mp4Encoder!, nv12Buffer!, slotIndex, fps);
+                            slotIndex++;
+                            capturedFrames++;
+                            droppedFrames++;
+                        }
+
+                        afterEncodeMs = Math.Max(0L, _deps.GetMonotonicMilliseconds() - recordStartMs);
+                    }
+                }
             }
             else
             {
-                long targetCs = (((frameIndex + 1) * 100L) + (fps / 2)) / fps;
+                slotIndex++;
+                long nominalTargetCs = ((slotIndex * 100L) + (fps / 2)) / fps;
+                long frameEndEstimateMs = Math.Max(afterCopyMs, elapsedMs + (long)Math.Round(frameIntervalMs));
+                long wallTargetCs = (long)Math.Round(frameEndEstimateMs / 10.0);
+                long targetCs = Math.Max(nominalTargetCs, wallTargetCs);
                 int delayCs = (int)Math.Max(1L, targetCs - emittedGifCs);
                 emittedGifCs += delayCs;
+
                 gifSession!.AddFrame(bgraBuffer, stride, delayCs);
+                capturedFrames++;
+
+                afterEncodeMs = Math.Max(0L, _deps.GetMonotonicMilliseconds() - recordStartMs);
+                long clampedAfterMs = Math.Min(afterEncodeMs, maxDurationMs);
+                long expectedSlots = (long)Math.Floor((clampedAfterMs * (double)fps) / 1000.0);
+                if (expectedSlots > slotIndex)
+                {
+                    droppedFrames += expectedSlots - slotIndex;
+                    slotIndex = expectedSlots;
+                }
             }
 
-            frameIndex++;
-            long afterEncodeMs = Math.Max(0L, _deps.GetMonotonicMilliseconds() - recordStartMs);
-            if (frameIndex == 1 || afterEncodeMs - lastProgressMs >= progressIntervalMs)
+            if (!emittedInitialProgress || afterEncodeMs - lastProgressMs >= progressIntervalMs)
             {
+                emittedInitialProgress = true;
                 lastProgressMs = afterEncodeMs;
                 long approxBytes = request.Format == RecordingFormat.Mp4
-                    ? TryGetFileLength(fullOutputPath)
+                    ? (string.IsNullOrEmpty(activeMp4OutputPath) ? 0 : TryGetFileLength(activeMp4OutputPath))
                     : gifSession!.StoredFrameCount * (long)width * height;
                 await EmitEventAsync(
                     output,
-                    RecordingWorkerEvent.CreateProgress(afterEncodeMs, frameIndex, droppedFrames, approxBytes),
+                    RecordingWorkerEvent.CreateProgress(afterEncodeMs, capturedFrames, droppedFrames, approxBytes),
                     outerToken).ConfigureAwait(false);
             }
 
@@ -344,21 +394,25 @@ public sealed partial class RecorderWorkerHost
                 break;
             }
 
-            long nextTickMs = (long)Math.Round((frameIndex * 1000.0) / fps);
+            long nextTickMs = (long)Math.Round(slotIndex * frameIntervalMs);
             long waitMs = nextTickMs - afterEncodeMs;
             if (waitMs > 0)
             {
                 await DelayIgnoringCancellationAsync(TimeSpan.FromMilliseconds(waitMs), control.LoopWakeToken)
                     .ConfigureAwait(false);
             }
-            else if (waitMs < -(long)(2000.0 / fps))
-            {
-                droppedFrames++;
-            }
         }
 
         long finalElapsedMs = Math.Max(0L, _deps.GetMonotonicMilliseconds() - recordStartMs);
-        return new CaptureLoopMetrics(finalElapsedMs, frameIndex, droppedFrames);
+        return new CaptureLoopMetrics(finalElapsedMs, capturedFrames, droppedFrames);
+    }
+
+    private static void WriteMp4Slot(IMp4Nv12Encoder encoder, ReadOnlySpan<byte> nv12Buffer, long slotIndex, int fps)
+    {
+        long sampleTimeHns = (slotIndex * 10_000_000L) / fps;
+        long nextSampleTimeHns = ((slotIndex + 1) * 10_000_000L) / fps;
+        long sampleDurationHns = Math.Max(1L, nextSampleTimeHns - sampleTimeHns);
+        encoder.WriteNv12Frame(nv12Buffer, sampleTimeHns, sampleDurationHns);
     }
 
     private async Task DelayIgnoringCancellationAsync(TimeSpan delay, CancellationToken token)

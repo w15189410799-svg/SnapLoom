@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using ScreenshotApp.Platform.Abstractions.Recording;
 using ScreenshotApp.Platform.Windows.Diagnostics;
@@ -112,9 +113,13 @@ public sealed unsafe class WgcRegionCaptureSession : IRecordingFrameSource
             return;
         }
 
-        if (Interlocked.Exchange(ref _started, 1) == 0)
+        lock (_d3dLock)
         {
-            _captureSession?.StartCapture();
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            if (Interlocked.Exchange(ref _started, 1) == 0)
+            {
+                _captureSession?.StartCapture();
+            }
         }
     }
 
@@ -165,29 +170,30 @@ public sealed unsafe class WgcRegionCaptureSession : IRecordingFrameSource
         Direct3D11CaptureFramePool? pool = _framePool;
         if (pool is not null && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
         {
-            pool.FrameArrived -= OnFrameArrived;
+            try
+            {
+                pool.FrameArrived -= OnFrameArrived;
+            }
+            catch (COMException)
+            {
+            }
+            catch (ObjectDisposedException)
+            {
+            }
         }
 
         lock (_d3dLock)
         {
-            if (_captureSession is not null)
-            {
-                _captureSession.Dispose();
-                _captureSession = null;
-            }
-
+            DisposeWinRtSafe(_captureSession);
+            _captureSession = null;
             if (_trackedCaptureSession)
             {
                 _trackedCaptureSession = false;
                 MediaResourceTracker.OnWgcSessionReleased();
             }
 
-            if (_framePool is not null)
-            {
-                _framePool.Dispose();
-                _framePool = null;
-            }
-
+            DisposeWinRtSafe(_framePool);
+            _framePool = null;
             if (_trackedFramePool)
             {
                 _trackedFramePool = false;
@@ -196,12 +202,8 @@ public sealed unsafe class WgcRegionCaptureSession : IRecordingFrameSource
 
             _captureItem = null;
 
-            if (_winrtDevice is not null)
-            {
-                _winrtDevice.Dispose();
-                _winrtDevice = null;
-            }
-
+            DisposeWinRtSafe(_winrtDevice);
+            _winrtDevice = null;
             if (_trackedWinrtDevice)
             {
                 _trackedWinrtDevice = false;
@@ -211,6 +213,25 @@ public sealed unsafe class WgcRegionCaptureSession : IRecordingFrameSource
             ComInteropHelper.ReleaseD3D11(ref _stagingTexture);
             ComInteropHelper.ReleaseD3D11(ref _d3dContext);
             ComInteropHelper.ReleaseD3D11(ref _d3dDevice);
+        }
+    }
+
+    private static void DisposeWinRtSafe(IDisposable? resource)
+    {
+        if (resource is null)
+        {
+            return;
+        }
+
+        try
+        {
+            resource.Dispose();
+        }
+        catch (COMException)
+        {
+        }
+        catch (ObjectDisposedException)
+        {
         }
     }
 
@@ -351,24 +372,24 @@ public sealed unsafe class WgcRegionCaptureSession : IRecordingFrameSource
                 return;
             }
 
-            using Direct3D11CaptureFrame? frame = sender.TryGetNextFrame();
-            if (frame is null)
-            {
-                return;
-            }
-
-            SizeInt32 contentSize = frame.ContentSize;
-            if (contentSize.Width > 0 && contentSize.Height > 0
-                && (contentSize.Width != _lastContentSize.Width || contentSize.Height != _lastContentSize.Height)
-                && _winrtDevice is not null)
-            {
-                _lastContentSize = contentSize;
-                sender.Recreate(_winrtDevice, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, contentSize);
-            }
-
             nint srcTexture = nint.Zero;
             try
             {
+                using Direct3D11CaptureFrame? frame = sender.TryGetNextFrame();
+                if (frame is null)
+                {
+                    return;
+                }
+
+                SizeInt32 contentSize = frame.ContentSize;
+                if (contentSize.Width > 0 && contentSize.Height > 0
+                    && (contentSize.Width != _lastContentSize.Width || contentSize.Height != _lastContentSize.Height)
+                    && _winrtDevice is not null)
+                {
+                    _lastContentSize = contentSize;
+                    sender.Recreate(_winrtDevice, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, contentSize);
+                }
+
                 int texHr = WgcInterop.ExtractD3D11TextureFromSurface(frame.Surface, out srcTexture);
                 if (texHr < 0 || srcTexture == nint.Zero)
                 {
@@ -435,6 +456,13 @@ public sealed unsafe class WgcRegionCaptureSession : IRecordingFrameSource
                     (_frontBuffer, _backBuffer) = (_backBuffer, _frontBuffer);
                     _hasFrame = true;
                 }
+            }
+            catch (COMException)
+            {
+                // 锁屏/UAC 安全桌面切换、显示器热插拔或 GPU TDR 时静默丢弃异常帧，严禁逃逸出自由线程回调。
+            }
+            catch (ObjectDisposedException)
+            {
             }
             finally
             {
