@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.IO.Pipes;
 using ScreenshotApp.Core.Mcp;
 using ScreenshotApp.Mcp;
@@ -120,7 +121,7 @@ public sealed class Win32McpPipeServerConcurrencyTests
     public async Task StalledClientSendingNoFrame_TimesOutAndReleasesSlotWithoutReportingError()
     {
         string pipeName = $"SnapLoom.Mcp.Test.Stall.{Guid.NewGuid():N}";
-        List<Exception> reportedErrors = [];
+        ConcurrentBag<Exception> reportedErrors = [];
 
         using Win32McpPipeServer server = new(
             pipeName,
@@ -139,13 +140,11 @@ public sealed class Win32McpPipeServerConcurrencyTests
                 await stalledClients[i].ConnectAsync(1000);
             }
 
-            await Task.Delay(350);
-
+            // 全部占槽客户端持续保持打开，在有界总预算内通过短超时退避重试验证服务端自动回收槽位。
             NamedPipeMcpIpcClient healthyClient = new(pipeName);
-            McpIpcFrame resp = await healthyClient.SendAsync(
-                McpIpcProtocol.CreateJsonFrame(McpIpcMessageType.ListStagedCapturesRequest, new McpListStagedCapturesRequest("Cursor")),
-                connectTimeoutMs: 1000,
-                readTimeout: TimeSpan.FromSeconds(3));
+            McpIpcFrame resp = await SendListStagedCapturesWithBoundedRetryAsync(
+                healthyClient,
+                totalBudget: TimeSpan.FromSeconds(5));
             Assert.Equal(McpIpcMessageType.ListStagedCapturesResponse, resp.Type);
             Assert.Empty(reportedErrors);
         }
@@ -324,14 +323,11 @@ public sealed class Win32McpPipeServerConcurrencyTests
                 Assert.NotNull(resp);
             }
 
-            // 全部客户端故意不关闭连接，等待有界 drain 超时后服务端应自动回收槽位，允许健康客户端立即成功。
-            await Task.Delay(300);
-
+            // 全部客户端故意不关闭连接，在有界总预算内通过短超时退避重试验证服务端在 drain 超时后自动回收槽位。
             NamedPipeMcpIpcClient healthyClient = new(pipeName);
-            McpIpcFrame healthyResp = await healthyClient.SendAsync(
-                McpIpcProtocol.CreateJsonFrame(McpIpcMessageType.ListStagedCapturesRequest, new McpListStagedCapturesRequest("Cursor")),
-                connectTimeoutMs: 1000,
-                readTimeout: TimeSpan.FromSeconds(3));
+            McpIpcFrame healthyResp = await SendListStagedCapturesWithBoundedRetryAsync(
+                healthyClient,
+                totalBudget: TimeSpan.FromSeconds(5));
             Assert.Equal(McpIpcMessageType.ListStagedCapturesResponse, healthyResp.Type);
             Assert.Empty(reportedErrors);
         }
@@ -340,6 +336,42 @@ public sealed class Win32McpPipeServerConcurrencyTests
             for (int i = 0; i < lingeringClients.Length; i++)
             {
                 lingeringClients[i]?.Dispose();
+            }
+        }
+    }
+
+    private static async Task<McpIpcFrame> SendListStagedCapturesWithBoundedRetryAsync(
+        NamedPipeMcpIpcClient client,
+        TimeSpan totalBudget)
+    {
+        Stopwatch sw = Stopwatch.StartNew();
+        McpIpcFrame request = McpIpcProtocol.CreateJsonFrame(
+            McpIpcMessageType.ListStagedCapturesRequest,
+            new McpListStagedCapturesRequest("Cursor"));
+
+        McpIpcTransportException? lastError = null;
+        while (true)
+        {
+            try
+            {
+                return await client.SendAsync(
+                    request,
+                    connectTimeoutMs: 250,
+                    readTimeout: TimeSpan.FromSeconds(3));
+            }
+            catch (McpIpcTransportException ex) when (ex.ErrorCode == McpIpcErrorCodes.NotRunningOrDisabled)
+            {
+                lastError = ex;
+                TimeSpan remaining = totalBudget - sw.Elapsed;
+                if (remaining <= TimeSpan.Zero)
+                {
+                    throw new TimeoutException(
+                        $"Timed out after {sw.ElapsedMilliseconds} ms waiting for reclaimed MCP pipe slot.",
+                        lastError);
+                }
+
+                int backoffMs = Math.Min(50, Math.Max(10, (int)remaining.TotalMilliseconds));
+                await Task.Delay(backoffMs);
             }
         }
     }

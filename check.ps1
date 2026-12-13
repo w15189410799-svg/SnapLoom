@@ -41,7 +41,7 @@ try {
     }
 
     Write-Host "==> [3/4] Running unit tests (dotnet test)..." -ForegroundColor Cyan
-    dotnet test ScreenshotApp.sln --no-build --nologo --verbosity normal
+    dotnet test ScreenshotApp.sln --no-build --nologo -m:1 --verbosity normal
     if ($LASTEXITCODE -ne 0) {
         throw "dotnet test failed with exit code $LASTEXITCODE."
     }

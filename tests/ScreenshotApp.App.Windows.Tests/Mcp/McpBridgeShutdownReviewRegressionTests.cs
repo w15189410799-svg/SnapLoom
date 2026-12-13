@@ -70,7 +70,7 @@ public sealed class McpBridgeShutdownReviewRegressionTests
                 $"Disabling MCP bridge on UI thread took {sw.ElapsedMilliseconds} ms (expected immediate return without deadlock).");
             Assert.False(coordinator.IsListening);
             Assert.NotNull(openedCapsule);
-            Assert.True(openedCapsule!.IsClosed);
+            PumpUntil(dispatcher, () => openedCapsule!.IsClosed);
 
             // 管道句柄必须已同步释放，可立即重新绑定同名管道，且后台客户端请求干净结束无异常上报。
             using Win32McpPipeServer rebound = new(pipeName);
@@ -131,7 +131,7 @@ public sealed class McpBridgeShutdownReviewRegressionTests
 
             Assert.True(coordinator.IsListening);
             Assert.NotNull(openedCapsule);
-            Assert.True(openedCapsule!.IsClosed);
+            PumpUntil(dispatcher, () => openedCapsule!.IsClosed);
 
             PumpUntil(dispatcher, () => captureClientTask.IsCompleted);
             McpIpcFrame? responseFrame = captureClientTask.GetAwaiter().GetResult();

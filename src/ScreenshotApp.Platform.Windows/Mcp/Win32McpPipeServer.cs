@@ -513,16 +513,23 @@ public sealed class Win32McpPipeServer : IMcpIpcServer
 
     private static void TryDisconnectSafe(NamedPipeServerStream serverStream)
     {
+        // 直接调用内核 DisconnectNamedPipe 而非前置依赖托管 IsConnected 缓存，
+        // 避免极端断连/超时竞态下状态滞后（如 Broken）导致漏断开并阻塞后续实例复用。
         try
         {
-            if (serverStream.IsConnected)
-            {
-                serverStream.Disconnect();
-            }
+            serverStream.Disconnect();
         }
-        catch
+        catch (ObjectDisposedException)
         {
-            // Pipe already broken or disposed.
+            // Server stream already disposed during shutdown.
+        }
+        catch (InvalidOperationException)
+        {
+            // Pipe already disconnected or waiting to connect.
+        }
+        catch (IOException)
+        {
+            // Pipe handle already broken or closed.
         }
     }
 

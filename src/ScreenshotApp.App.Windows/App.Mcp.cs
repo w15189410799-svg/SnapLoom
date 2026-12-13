@@ -197,35 +197,63 @@ public partial class App
         }
 
         McpCaptureRequestWindow? window = null;
+        CancellationTokenRegistration cancelReg = default;
         try
         {
-            window = await dispatcher.InvokeAsync(() =>
+            (window, cancelReg) = await dispatcher.InvokeAsync(() =>
             {
-                McpCaptureRequestWindow capsule = new(request);
-                PixelRect initialBounds = initialBoundsResolver(capsule);
-                capsule.PresentNoActivate(initialBounds, alignActualBounds);
-                return capsule;
-            }).Task.ConfigureAwait(false);
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    return ((McpCaptureRequestWindow?)null, default(CancellationTokenRegistration));
+                }
 
-            using CancellationTokenRegistration cancelReg = cancellationToken.Register(() =>
-            {
-                McpCaptureRequestWindow target = window;
+                McpCaptureRequestWindow capsule = new(request);
                 try
                 {
-                    if (dispatcher.CheckAccess())
+                    PixelRect initialBounds = initialBoundsResolver(capsule);
+                    capsule.PresentNoActivate(initialBounds, alignActualBounds);
+
+                    // 在 UI 线程展示胶囊后同步注册取消监听，消除“胶囊刚弹出、后台续体尚未 Register”的竞态空窗。
+                    CancellationTokenRegistration registration = cancellationToken.Register(() =>
                     {
-                        target.CloseWithDecision(McpCapturePromptDecision.Cancelled);
-                    }
-                    else
-                    {
-                        _ = dispatcher.BeginInvoke(() => target.CloseWithDecision(McpCapturePromptDecision.Cancelled));
-                    }
+                        try
+                        {
+                            if (dispatcher.CheckAccess())
+                            {
+                                capsule.CloseWithDecision(McpCapturePromptDecision.Cancelled);
+                            }
+                            else
+                            {
+                                _ = dispatcher.BeginInvoke(() => capsule.CloseWithDecision(McpCapturePromptDecision.Cancelled));
+                            }
+                        }
+                        catch
+                        {
+                            // App shutting down.
+                        }
+                    });
+
+                    return ((McpCaptureRequestWindow?)capsule, registration);
                 }
                 catch
                 {
-                    // App shutting down.
+                    try
+                    {
+                        capsule.CloseWithDecision(McpCapturePromptDecision.Cancelled);
+                    }
+                    catch
+                    {
+                        // Ignore cleanup error during partial presentation failure.
+                    }
+
+                    throw;
                 }
-            });
+            }).Task.ConfigureAwait(false);
+
+            if (window is null)
+            {
+                return McpCapturePromptDecision.Cancelled;
+            }
 
             McpCapturePromptDecision decision = await window.DecisionTask.ConfigureAwait(false);
             if (decision == McpCapturePromptDecision.Accepted)
@@ -241,6 +269,15 @@ public partial class App
         }
         finally
         {
+            try
+            {
+                cancelReg.Dispose();
+            }
+            catch
+            {
+                // Ignore secondary disposal error during shutdown.
+            }
+
             if (window is not null && !window.IsClosed)
             {
                 McpCaptureRequestWindow toClose = window;
