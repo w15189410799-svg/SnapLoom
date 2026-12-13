@@ -343,17 +343,29 @@ public static partial class Win32WindowHelper
     }
 
     /// <summary>
-    /// 请求 DWM 将窗口从 GDI BitBlt / 桌面抓屏画面中排除（Windows 10 2004+ / Windows 11），
+    /// 请求 DWM 将窗口从 GDI BitBlt / WGC 桌面抓屏画面中排除（Windows 10 2004+ / Windows 11），
     /// 保持桌面可见性与鼠标交互不受影响；旧系统不支持时安全返回 false。
     /// </summary>
     public static bool TrySetExcludeFromCapture(nint hwnd)
     {
-        if (hwnd == nint.Zero)
+        return TrySetExcludeFromCapture(hwnd, exclude: true);
+    }
+
+    /// <summary>
+    /// 设置或取消窗口的抓屏排除属性（WDA_EXCLUDEFROMCAPTURE = 0x11 / WDA_NONE = 0x00）；
+    /// 对无效句柄或旧系统安全返回 false，不抛异常。
+    /// </summary>
+    public static bool TrySetExcludeFromCapture(nint hwnd, bool exclude)
+    {
+        if (hwnd == nint.Zero || !NativeMethods.IsWindow(hwnd))
         {
             return false;
         }
 
-        return NativeMethods.SetWindowDisplayAffinity(hwnd, NativeMethods.WdaExcludeFromCapture);
+        uint affinity = exclude
+            ? NativeMethods.WdaExcludeFromCapture
+            : NativeMethods.WdaNone;
+        return NativeMethods.SetWindowDisplayAffinity(hwnd, affinity);
     }
 
     /// <summary>
