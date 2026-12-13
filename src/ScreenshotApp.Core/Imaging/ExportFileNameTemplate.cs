@@ -60,14 +60,33 @@ public static class ExportFileNameTemplate
         int height,
         string? sourceWindowTitle = null)
     {
-        string effectiveTemplate = ExportPreferences.NormalizeFileNameTemplate(template);
+        return FormatBaseName(
+            template,
+            timestamp,
+            width,
+            height,
+            sourceWindowTitle,
+            ExportPreferences.DefaultFileNameTemplate,
+            "SnapLoom");
+    }
+
+    internal static string FormatBaseName(
+        string? template,
+        DateTimeOffset timestamp,
+        int width,
+        int height,
+        string? sourceWindowTitle,
+        string fallbackTemplate,
+        string fallbackPrefix)
+    {
+        string effectiveTemplate = ExportPreferences.NormalizeFileNameTemplate(template, fallbackTemplate);
         string sanitizedWindow = SanitizeWindowSegment(sourceWindowTitle);
         string expanded = ExpandTemplateTokens(effectiveTemplate, timestamp, Math.Max(0, width), Math.Max(0, height), sanitizedWindow);
         string safeBaseName = SanitizeExpandedBaseName(expanded);
 
         if (string.IsNullOrEmpty(safeBaseName) || IsWindowsReservedDeviceName(safeBaseName))
         {
-            return FormatDefaultFallbackBaseName(timestamp);
+            return FormatDefaultFallbackBaseName(timestamp, fallbackPrefix);
         }
 
         return safeBaseName;
@@ -291,9 +310,10 @@ public static class ExportFileNameTemplate
         return truncated.Trim(' ', '.');
     }
 
-    private static string FormatDefaultFallbackBaseName(DateTimeOffset timestamp)
+    private static string FormatDefaultFallbackBaseName(DateTimeOffset timestamp, string fallbackPrefix = "SnapLoom")
     {
-        return string.Create(CultureInfo.InvariantCulture, $"SnapLoom_{timestamp:yyyyMMdd}_{timestamp:HHmmss}");
+        string prefix = string.IsNullOrWhiteSpace(fallbackPrefix) ? "SnapLoom" : fallbackPrefix;
+        return string.Create(CultureInfo.InvariantCulture, $"{prefix}_{timestamp:yyyyMMdd}_{timestamp:HHmmss}");
     }
 
     private static bool IsTemplateSeparator(char c) => c is '_' or '-' or ' ';

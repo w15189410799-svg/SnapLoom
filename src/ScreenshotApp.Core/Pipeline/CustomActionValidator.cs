@@ -17,7 +17,8 @@ public enum CustomActionValidationErrorCode
     EmbeddedFilesPlaceholderNotAllowed,
     BatBadButUnsafePlaceholder,
     BatBadButUnsafePathArgument,
-    InvalidArgumentControlCharacter
+    InvalidArgumentControlCharacter,
+    RecordingActionCannotUseOcrPlaceholder
 }
 
 /// <summary>
@@ -121,6 +122,17 @@ public static class CustomActionValidator
                 errors.Add(new CustomActionValidationError(
                     CustomActionValidationErrorCode.EmbeddedFilesPlaceholderNotAllowed,
                     $"第 {i + 1} 项参数非法：{CustomActionPlaceholders.Files} 必须作为独立参数项使用（例如直接填写 {CustomActionPlaceholders.Files}），禁止内嵌在参数子串中。",
+                    i));
+            }
+
+            if (action.MediaScope == CustomActionMediaScope.RecordingOnly &&
+                (arg.Contains(CustomActionPlaceholders.Ocr, StringComparison.Ordinal) ||
+                 arg.Contains(CustomActionPlaceholders.OcrFile, StringComparison.Ordinal) ||
+                 arg.Contains(CustomActionPlaceholders.MetaFile, StringComparison.Ordinal)))
+            {
+                errors.Add(new CustomActionValidationError(
+                    CustomActionValidationErrorCode.RecordingActionCannotUseOcrPlaceholder,
+                    $"仅录屏动作不支持 OCR 占位符（{CustomActionPlaceholders.Ocr}、{CustomActionPlaceholders.OcrFile}、{CustomActionPlaceholders.MetaFile}）：MP4/GIF 动态截屏不会执行静态图像 OCR。",
                     i));
             }
 

@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
+using ScreenshotApp.Core.Pipeline;
 using ScreenshotApp.Platform.Abstractions.Services;
 
 namespace ScreenshotApp.Core.Configuration;
@@ -13,6 +14,16 @@ public enum CustomActionTargetScope
     Single,
     Queue,
     Both
+}
+
+/// <summary>
+/// 自定义本地 CLI 动作适用的媒体类型作用域（默认 ImageOnly，确保现有配置 100% 向后兼容）。
+/// </summary>
+public enum CustomActionMediaScope
+{
+    ImageOnly = 0,
+    RecordingOnly = 1,
+    All = 2
 }
 
 /// <summary>
@@ -40,6 +51,8 @@ public sealed record CustomActionConfig
 
     public CustomActionTargetScope TargetScope { get; init; } = CustomActionTargetScope.Both;
 
+    public CustomActionMediaScope MediaScope { get; init; } = CustomActionMediaScope.ImageOnly;
+
     public bool CopyStdoutToClipboard { get; init; } = true;
 
     public bool TrimTrailingNewlines { get; init; } = true;
@@ -52,6 +65,10 @@ public sealed record CustomActionConfig
 
     public bool SupportsQueue => TargetScope is CustomActionTargetScope.Queue or CustomActionTargetScope.Both;
 
+    public bool SupportsImage => MediaScope is CustomActionMediaScope.ImageOnly or CustomActionMediaScope.All;
+
+    public bool SupportsRecording => MediaScope is CustomActionMediaScope.RecordingOnly or CustomActionMediaScope.All;
+
     public bool MatchesScope(CustomActionTargetScope requestedScope)
     {
         return requestedScope switch
@@ -61,6 +78,15 @@ public sealed record CustomActionConfig
             CustomActionTargetScope.Both => true,
             _ => false
         };
+    }
+
+    /// <summary>
+    /// 校验当前动作是否可用于录屏（MP4/GIF）交付：
+    /// 凡包含任何 OCR 占位符（RequiresOcr == true），无论 MediaScope 为何值一律强制屏蔽，绝不把视频/动图喂给 OCR。
+    /// </summary>
+    public bool MatchesRecording()
+    {
+        return SupportsRecording && !CustomActionPlaceholders.RequiresOcr(this);
     }
 
     public CustomActionConfig Normalize()
@@ -85,6 +111,7 @@ public sealed record CustomActionConfig
             Arguments = normalizedArgs,
             WorkingDirectory = normalizedWorkingDir,
             TargetScope = Enum.IsDefined(TargetScope) ? TargetScope : CustomActionTargetScope.Both,
+            MediaScope = Enum.IsDefined(MediaScope) ? MediaScope : CustomActionMediaScope.ImageOnly,
             CopyStdoutToClipboard = CopyStdoutToClipboard,
             TrimTrailingNewlines = TrimTrailingNewlines,
             OutputEncoding = Enum.IsDefined(OutputEncoding) ? OutputEncoding : CustomActionOutputEncoding.Utf8,
@@ -111,6 +138,7 @@ public sealed record CustomActionConfig
             && SequenceEqualsOrdinal(Arguments, other.Arguments)
             && string.Equals(WorkingDirectory, other.WorkingDirectory, StringComparison.Ordinal)
             && TargetScope == other.TargetScope
+            && MediaScope == other.MediaScope
             && CopyStdoutToClipboard == other.CopyStdoutToClipboard
             && TrimTrailingNewlines == other.TrimTrailingNewlines
             && OutputEncoding == other.OutputEncoding
@@ -134,6 +162,7 @@ public sealed record CustomActionConfig
 
         hash.Add(WorkingDirectory, StringComparer.Ordinal);
         hash.Add(TargetScope);
+        hash.Add(MediaScope);
         hash.Add(CopyStdoutToClipboard);
         hash.Add(TrimTrailingNewlines);
         hash.Add(OutputEncoding);
@@ -253,7 +282,7 @@ public sealed record PipelinePreferences
         for (int i = 0; i < CustomActions.Count; i++)
         {
             CustomActionConfig? action = CustomActions[i];
-            if (action is not null && action.Enabled && action.MatchesScope(scope))
+            if (action is not null && action.Enabled && action.SupportsImage && action.MatchesScope(scope))
             {
                 matched ??= [];
                 matched.Add(action);
@@ -273,7 +302,47 @@ public sealed record PipelinePreferences
         for (int i = 0; i < CustomActions.Count; i++)
         {
             CustomActionConfig? action = CustomActions[i];
-            if (action is not null && action.Enabled && action.MatchesScope(scope))
+            if (action is not null && action.Enabled && action.SupportsImage && action.MatchesScope(scope))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public IReadOnlyList<CustomActionConfig> GetEnabledActionsForRecording()
+    {
+        if (CustomActions is null || CustomActions.Count == 0)
+        {
+            return [];
+        }
+
+        List<CustomActionConfig>? matched = null;
+        for (int i = 0; i < CustomActions.Count; i++)
+        {
+            CustomActionConfig? action = CustomActions[i];
+            if (action is not null && action.Enabled && action.MatchesRecording())
+            {
+                matched ??= [];
+                matched.Add(action);
+            }
+        }
+
+        return matched is null ? [] : matched;
+    }
+
+    public bool HasEnabledActionsForRecording()
+    {
+        if (CustomActions is null || CustomActions.Count == 0)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < CustomActions.Count; i++)
+        {
+            CustomActionConfig? action = CustomActions[i];
+            if (action is not null && action.Enabled && action.MatchesRecording())
             {
                 return true;
             }

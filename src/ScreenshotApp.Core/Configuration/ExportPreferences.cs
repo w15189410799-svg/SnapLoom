@@ -59,9 +59,18 @@ public sealed record ExportPreferences
 
     public static string NormalizeFileNameTemplate(string? rawTemplate)
     {
+        return NormalizeFileNameTemplate(rawTemplate, DefaultFileNameTemplate);
+    }
+
+    public static string NormalizeFileNameTemplate(string? rawTemplate, string fallbackTemplate)
+    {
+        string safeFallback = string.IsNullOrWhiteSpace(fallbackTemplate)
+            ? DefaultFileNameTemplate
+            : fallbackTemplate.Trim();
+
         if (string.IsNullOrWhiteSpace(rawTemplate))
         {
-            return DefaultFileNameTemplate;
+            return safeFallback;
         }
 
         StringBuilder sb = new(Math.Min(rawTemplate.Length, MaxFileNameTemplateLength + 16));
@@ -79,10 +88,11 @@ public sealed record ExportPreferences
         string cleaned = sb.ToString().Trim();
         if (string.IsNullOrEmpty(cleaned))
         {
-            return DefaultFileNameTemplate;
+            return safeFallback;
         }
 
-        return CustomActionConfig.TruncateCodeUnitsSafe(cleaned, MaxFileNameTemplateLength).Trim();
+        string truncated = CustomActionConfig.TruncateCodeUnitsSafe(cleaned, MaxFileNameTemplateLength).Trim();
+        return string.IsNullOrEmpty(truncated) ? safeFallback : truncated;
     }
 
     public static string? NormalizeQuickSaveDirectory(string? rawDirectory)

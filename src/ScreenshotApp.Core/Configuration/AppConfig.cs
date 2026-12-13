@@ -369,6 +369,8 @@ public sealed record AppConfig
 
     public ExportPreferences Export { get; init; } = new();
 
+    public RecordingPreferences Recording { get; init; } = new();
+
     public static AppConfig CreateDefault() => new AppConfig().Normalize();
 
     public TimeSpan GetIdleDestroyTimeout()
@@ -398,7 +400,8 @@ public sealed record AppConfig
             Pipeline = (Pipeline ?? new PipelinePreferences()).Normalize(),
             Mcp = (Mcp ?? new McpPreferences()).Normalize(),
             History = (History ?? new HistoryPreferences()).Normalize(),
-            Export = (Export ?? new ExportPreferences()).Normalize()
+            Export = (Export ?? new ExportPreferences()).Normalize(),
+            Recording = (Recording ?? new RecordingPreferences()).Normalize()
         };
     }
 
