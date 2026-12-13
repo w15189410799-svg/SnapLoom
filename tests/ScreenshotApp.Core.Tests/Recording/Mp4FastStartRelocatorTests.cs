@@ -157,6 +157,95 @@ public sealed class Mp4FastStartRelocatorTests
         }
     }
 
+    [Fact]
+    public void Relocate_MoovWithZeroTerminatedUdtaBox_RelocatesSuccessfullyAndPreservesUdtaPayload()
+    {
+        string tempDir = CreateTempDir();
+        try
+        {
+            string mp4Path = Path.Combine(tempDir, "with_udta.mp4");
+            byte[] ftyp = BuildBox("ftyp", Encoding.ASCII.GetBytes("isom\0\0\x02\0isom"));
+            byte[] mdat = BuildBox("mdat", new byte[128]);
+            uint stcoOffset = (uint)(ftyp.Length + 8);
+
+            // 标准 QuickTime/MP4 udta 盒允许以 4 字节 0x00000000 终结符结束
+            byte[] udtaChild = BuildBox("name", Encoding.ASCII.GetBytes("SnapLoom"));
+            byte[] udta = BuildBox("udta", Concat(udtaChild, [0x00, 0x00, 0x00, 0x00]));
+            byte[] track = WrapStblTrack(BuildStco(stcoOffset));
+            byte[] moov = BuildBox("moov", Concat(track, udta));
+
+            File.WriteAllBytes(mp4Path, Concat(ftyp, mdat, moov));
+
+            Mp4FastStartResult result = Mp4FastStartRelocator.Relocate(mp4Path);
+
+            Assert.True(result.Succeeded, result.Reason);
+            Assert.Equal(Mp4FastStartStatus.Relocated, result.Status);
+
+            byte[] relocated = File.ReadAllBytes(mp4Path);
+            List<(string Type, long Offset, long Size, int HeaderSize)> atoms = ParseTopLevelBoxes(relocated);
+            Assert.Equal(["ftyp", "moov", "mdat"], atoms.Select(static a => a.Type).ToArray());
+
+            ReadOnlySpan<byte> relocatedMoov = relocated.AsSpan((int)atoms[1].Offset, (int)atoms[1].Size);
+            Assert.Equal([stcoOffset + (uint)moov.Length], ReadFirstStcoOffsets(relocatedMoov));
+            Assert.True(relocatedMoov.IndexOf(udta) >= 0);
+        }
+        finally
+        {
+            TryDeleteDirectory(tempDir);
+        }
+    }
+
+    [Fact]
+    public void Relocate_CmovMissingChunkTableFragmentedOrMisorderedFtyp_SkipsSafelyPreservingBytes()
+    {
+        string tempDir = CreateTempDir();
+        try
+        {
+            byte[] ftyp = BuildBox("ftyp", Encoding.ASCII.GetBytes("isom\0\0\x02\0isom"));
+            byte[] mdat = BuildBox("mdat", new byte[64]);
+            uint validOffset = (uint)(ftyp.Length + 8);
+            byte[] validTrack = WrapStblTrack(BuildStco(validOffset));
+            byte[] validMoov = BuildBox("moov", validTrack);
+
+            byte[] cmovMoov = BuildBox("moov", Concat(BuildBox("cmov", new byte[16]), validTrack));
+            byte[] noChunkTableMoov = BuildBox("moov", BuildBox("mvhd", new byte[24]));
+            byte[] moof = BuildBox("moof", new byte[16]);
+            byte[] mfra = BuildBox("mfra", new byte[16]);
+
+            byte[][] guardedSamples =
+            [
+                // 含压缩 cmov 盒
+                Concat(ftyp, mdat, cmovMoov),
+                // moov 不含任何 stco/co64 表
+                Concat(ftyp, mdat, noChunkTableMoov),
+                // 分片 MP4：含顶层 moof
+                Concat(ftyp, mdat, moof, validMoov),
+                // 分片 MP4：含顶层 mfra
+                Concat(ftyp, mdat, validMoov, mfra),
+                // ftyp 不在首个顶层盒（避免 moov 被插到 ftyp 之前）
+                Concat(mdat, ftyp, validMoov)
+            ];
+
+            for (int i = 0; i < guardedSamples.Length; i++)
+            {
+                string path = Path.Combine(tempDir, $"guarded_{i}.mp4");
+                byte[] original = guardedSamples[i];
+                File.WriteAllBytes(path, original);
+
+                Mp4FastStartResult result = Mp4FastStartRelocator.Relocate(path);
+                Assert.Equal(Mp4FastStartStatus.SkippedSafely, result.Status);
+                Assert.False(result.Succeeded);
+                Assert.Equal(original, File.ReadAllBytes(path));
+            }
+
+            Assert.Empty(Directory.GetFiles(tempDir, "*.faststart.tmp"));
+        }
+        finally
+        {
+            TryDeleteDirectory(tempDir);
+        }
+    }
+
     private static byte[] WrapStblTrack(byte[] chunkTableBox)
     {
         byte[] stbl = BuildBox("stbl", chunkTableBox);

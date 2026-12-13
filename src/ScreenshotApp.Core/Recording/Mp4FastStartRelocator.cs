@@ -162,18 +162,25 @@ public static class Mp4FastStartRelocator
         firstMdatAtom = default;
         error = null;
 
-        bool sawFtyp = false;
+        if (atoms.Count == 0 || atoms[0].Type != Mp4BoxPatcher.BoxFtyp)
+        {
+            error = "MP4 首个顶层盒不是 ftyp，跳过 FastStart 重排。";
+            return false;
+        }
+
         int moovCount = 0;
         bool sawMdat = false;
 
         for (int i = 0; i < atoms.Count; i++)
         {
             Mp4AtomInfo atom = atoms[i];
-            if (atom.Type == Mp4BoxPatcher.BoxFtyp)
+            if (atom.Type is Mp4BoxPatcher.BoxMoof or Mp4BoxPatcher.BoxMfra)
             {
-                sawFtyp = true;
+                error = "检测到分片 MP4（moof/mfra），安全跳过 FastStart 重排。";
+                return false;
             }
-            else if (atom.Type == Mp4BoxPatcher.BoxMoov)
+
+            if (atom.Type == Mp4BoxPatcher.BoxMoov)
             {
                 moovCount++;
                 moovAtom = atom;
@@ -183,12 +190,6 @@ public static class Mp4FastStartRelocator
                 sawMdat = true;
                 firstMdatAtom = atom;
             }
-        }
-
-        if (!sawFtyp)
-        {
-            error = "未检测到标准 ftyp 盒，跳过 FastStart 重排。";
-            return false;
         }
 
         if (moovCount != 1)

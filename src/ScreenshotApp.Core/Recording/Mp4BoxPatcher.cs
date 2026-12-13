@@ -19,6 +19,9 @@ internal static class Mp4BoxPatcher
     internal const uint BoxMoov = 0x6D6F6F76u; // "moov"
     internal const uint BoxStco = 0x7374636Fu; // "stco"
     internal const uint BoxCo64 = 0x636F3634u; // "co64"
+    internal const uint BoxCmov = 0x636D6F76u; // "cmov"
+    internal const uint BoxMoof = 0x6D6F6F66u; // "moof"
+    internal const uint BoxMfra = 0x6D667261u; // "mfra"
 
     private const int MaxContainerDepth = 16;
 
@@ -122,13 +125,26 @@ internal static class Mp4BoxPatcher
             return false;
         }
 
-        return TryPatchContainerChildren(
-            moovBoxBytes[moovHeaderSize..],
-            insertOffset,
-            originalMoovOffset,
-            moovSize,
-            depth: 1,
-            out error);
+        int chunkTableCount = 0;
+        if (!TryPatchContainerChildren(
+                moovBoxBytes[moovHeaderSize..],
+                insertOffset,
+                originalMoovOffset,
+                moovSize,
+                depth: 1,
+                ref chunkTableCount,
+                out error))
+        {
+            return false;
+        }
+
+        if (chunkTableCount == 0)
+        {
+            error = "moov 内未发现 stco/co64 chunk offset 表，安全跳过 FastStart 重排。";
+            return false;
+        }
+
+        return true;
     }
 
     private static bool TryPatchContainerChildren(
@@ -137,6 +153,7 @@ internal static class Mp4BoxPatcher
         long originalMoovOffset,
         long moovSize,
         int depth,
+        ref int chunkTableCount,
         out string? error)
     {
         error = null;
@@ -195,12 +212,20 @@ internal static class Mp4BoxPatcher
             }
 
             Span<byte> payload = childrenSpan.Slice(offset + headerSize, (int)(boxSize - headerSize));
+            if (type == BoxCmov)
+            {
+                error = "检测到压缩 moov（cmov），安全跳过 FastStart 重排。";
+                return false;
+            }
+
             if (type == BoxStco)
             {
                 if (!TryPatchStco(payload, insertOffset, originalMoovOffset, moovSize, out error))
                 {
                     return false;
                 }
+
+                chunkTableCount++;
             }
             else if (type == BoxCo64)
             {
@@ -208,10 +233,19 @@ internal static class Mp4BoxPatcher
                 {
                     return false;
                 }
+
+                chunkTableCount++;
             }
-            else if (IsContainerBox(type))
+            else if (IsSampleTableContainerBox(type))
             {
-                if (!TryPatchContainerChildren(payload, insertOffset, originalMoovOffset, moovSize, depth + 1, out error))
+                if (!TryPatchContainerChildren(
+                        payload,
+                        insertOffset,
+                        originalMoovOffset,
+                        moovSize,
+                        depth + 1,
+                        ref chunkTableCount,
+                        out error))
                 {
                     return false;
                 }
@@ -328,24 +362,13 @@ internal static class Mp4BoxPatcher
         return true;
     }
 
-    private static bool IsContainerBox(uint type)
+    private static bool IsSampleTableContainerBox(uint type)
     {
-        return type is 0x6D6F6F76u // moov
+        return type is BoxMoov
             or 0x7472616Bu // trak
             or 0x6D646961u // mdia
             or 0x6D696E66u // minf
-            or 0x7374626Cu // stbl
-            or 0x65647473u // edts
-            or 0x75647461u // udta
-            or 0x64696E66u // dinf
-            or 0x6D766578u // mvex
-            or 0x74726566u // tref
-            or 0x73636869u // schi
-            or 0x73696E66u // sinf
-            or 0x636C6970u // clip
-            or 0x6D617474u // matt
-            or 0x726D7261u // rmra
-            or 0x726D6461u; // rmda
+            or 0x7374626Cu; // stbl
     }
 
     private static bool TryReadExact(Stream stream, Span<byte> buffer)
