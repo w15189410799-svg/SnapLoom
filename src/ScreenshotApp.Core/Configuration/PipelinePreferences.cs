@@ -89,6 +89,14 @@ public sealed record CustomActionConfig
         return SupportsRecording && !CustomActionPlaceholders.RequiresOcr(this);
     }
 
+    /// <summary>
+    /// 与 <see cref="MatchesRecording"/> 等价的显式语义别名：判断动作是否支持录屏媒体且不依赖 OCR。
+    /// </summary>
+    public bool CanRunOnRecording()
+    {
+        return MatchesRecording();
+    }
+
     public CustomActionConfig Normalize()
     {
         string normalizedId = SanitizeSingleLine(Id);

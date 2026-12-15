@@ -43,6 +43,7 @@ public enum SelectionActionKind
     PinSelection,
     EnqueueSelection,
     StartScrollingCapture,
+    StartRecording,
     BeautifySelection,
     PickColor,
     ExitSession
@@ -67,6 +68,8 @@ public readonly record struct SelectionAction(SelectionActionKind Kind, PixelRec
     public static SelectionAction Enqueue(PixelRect selection) => new(SelectionActionKind.EnqueueSelection, selection);
 
     public static SelectionAction StartScrollingCapture(PixelRect selection) => new(SelectionActionKind.StartScrollingCapture, selection);
+
+    public static SelectionAction StartRecording(PixelRect selection) => new(SelectionActionKind.StartRecording, selection);
 
     public static SelectionAction Beautify(PixelRect selection) => new(SelectionActionKind.BeautifySelection, selection);
 
@@ -410,6 +413,13 @@ public sealed class SelectionSessionState
     {
         return TryResolveActionSelection(out PixelRect selection)
             ? SelectionAction.StartScrollingCapture(selection)
+            : SelectionAction.None;
+    }
+
+    public SelectionAction OnRecordingRequested()
+    {
+        return TryResolveActionSelection(out PixelRect selection)
+            ? SelectionAction.StartRecording(selection)
             : SelectionAction.None;
     }
 

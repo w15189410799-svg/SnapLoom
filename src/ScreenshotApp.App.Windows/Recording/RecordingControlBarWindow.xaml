@@ -1,0 +1,321 @@
+<Window x:Class="ScreenshotApp.App.Windows.Recording.RecordingControlBarWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Topmost="True"
+        Focusable="False"
+        SizeToContent="WidthAndHeight"
+        WindowStartupLocation="Manual"
+        SnapsToDevicePixels="True"
+        UseLayoutRounding="True"
+        FocusVisualStyle="{x:Null}">
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/ScreenshotApp.App.Windows;component/Resources/VectorIcons.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+
+      <Style x:Key="RecCapsuleButtonStyle" TargetType="Button">
+        <Setter Property="Foreground" Value="#FFE2E8F0" />
+        <Setter Property="Background" Value="#1EFFFFFF" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Height" Value="26" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI" />
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="ToolTipService.InitialShowDelay" Value="220" />
+        <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="BtnBorder"
+                      Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}"
+                      CornerRadius="6"
+                      Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#34FFFFFF" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#4AFFFFFF" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                  <Setter Property="Opacity" Value="0.38" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <Style x:Key="RecPrimaryRecordButtonStyle" TargetType="Button" BasedOn="{StaticResource RecCapsuleButtonStyle}">
+        <Setter Property="Background" Value="#FFDC2626" />
+        <Setter Property="Foreground" Value="#FFFFFFFF" />
+        <Setter Property="Padding" Value="10,0" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="BtnBorder" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#FFEF4444" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#FFB91C1C" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                  <Setter Property="Opacity" Value="0.38" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <Style x:Key="RecPrimaryStopButtonStyle" TargetType="Button" BasedOn="{StaticResource RecCapsuleButtonStyle}">
+        <Setter Property="Background" Value="#FF0095E8" />
+        <Setter Property="Foreground" Value="#FFFFFFFF" />
+        <Setter Property="Padding" Value="10,0" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="BtnBorder" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#FF1AA7F5" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#FF007BC2" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <Style x:Key="RecSegmentActiveStyle" TargetType="Button" BasedOn="{StaticResource RecCapsuleButtonStyle}">
+        <Setter Property="Height" Value="22" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="Background" Value="#4000A8FF" />
+        <Setter Property="BorderBrush" Value="#AA38BDF8" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="#FF7DD3FC" />
+      </Style>
+
+      <Style x:Key="RecSegmentInactiveStyle" TargetType="Button" BasedOn="{StaticResource RecCapsuleButtonStyle}">
+        <Setter Property="Height" Value="22" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="#FF94A3B8" />
+      </Style>
+
+      <Style x:Key="RecDangerButtonStyle" TargetType="Button" BasedOn="{StaticResource RecCapsuleButtonStyle}">
+        <Setter Property="Foreground" Value="#FFFCA5A5" />
+        <Setter Property="Background" Value="#14FFFFFF" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="BtnBorder" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#48EF4444" />
+                  <Setter Property="Foreground" Value="#FFFFFFFF" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#6AEF4444" />
+                  <Setter Property="Foreground" Value="#FFFFFFFF" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+    </ResourceDictionary>
+  </Window.Resources>
+
+  <Border x:Name="ControlBarRootBorder"
+          Background="#F214181F"
+          BorderBrush="#42FFFFFF"
+          BorderThickness="1"
+          CornerRadius="10"
+          Padding="8,6"
+          Margin="4">
+    <StackPanel Orientation="Vertical">
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <!-- 非激活原生拖拽手柄 -->
+        <Border x:Name="DragGripHandle"
+                Width="14"
+                Height="24"
+                Margin="0,0,6,0"
+                Background="Transparent"
+                Cursor="SizeAll"
+                ToolTip="按住拖动控制条"
+                MouseLeftButtonDown="OnDragHandleMouseLeftButtonDown"
+                MouseMove="OnDragHandleMouseMove"
+                MouseLeftButtonUp="OnDragHandleMouseLeftButtonUp"
+                LostMouseCapture="OnDragHandleLostMouseCapture">
+          <Grid HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+            <UniformGrid Rows="3" Columns="2" Width="8" Height="12">
+              <Ellipse Width="2.2" Height="2.2" Fill="#6694A3B8" />
+              <Ellipse Width="2.2" Height="2.2" Fill="#6694A3B8" />
+              <Ellipse Width="2.2" Height="2.2" Fill="#6694A3B8" />
+              <Ellipse Width="2.2" Height="2.2" Fill="#6694A3B8" />
+              <Ellipse Width="2.2" Height="2.2" Fill="#6694A3B8" />
+              <Ellipse Width="2.2" Height="2.2" Fill="#6694A3B8" />
+            </UniformGrid>
+          </Grid>
+        </Border>
+
+        <!-- 预备态控制行 -->
+        <StackPanel x:Name="ReadyControlsPanel" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button x:Name="StartRecordButton"
+                  Content="● 开始录制"
+                  ToolTip="开始录制当前选区"
+                  Style="{StaticResource RecPrimaryRecordButtonStyle}"
+                  Click="OnStartRecordClick" />
+
+          <Border Background="#18FFFFFF" CornerRadius="6" Padding="2" Margin="6,0,0,0">
+            <StackPanel Orientation="Horizontal">
+              <Button x:Name="FormatMp4Button"
+                      Content="MP4"
+                      ToolTip="录制 H.264 MP4 视频"
+                      Style="{StaticResource RecSegmentActiveStyle}"
+                      Click="OnSelectMp4Click" />
+              <Button x:Name="FormatGifButton"
+                      Content="GIF"
+                      ToolTip="录制高质量动图 GIF"
+                      Style="{StaticResource RecSegmentInactiveStyle}"
+                      Click="OnSelectGifClick" />
+            </StackPanel>
+          </Border>
+
+          <Button x:Name="CursorToggleButton"
+                  Content="光标 开"
+                  ToolTip="切换是否录制鼠标光标"
+                  Margin="6,0,0,0"
+                  Style="{StaticResource RecCapsuleButtonStyle}"
+                  Click="OnToggleCursorClick" />
+
+          <TextBlock x:Name="ReadySummaryText"
+                     Text="0×0 · 30fps"
+                     Foreground="#FF94A3B8"
+                     FontFamily="Consolas, Segoe UI"
+                     FontSize="10.5"
+                     Margin="8,0,6,0"
+                     VerticalAlignment="Center" />
+
+          <Button x:Name="ReadyCancelButton"
+                  Width="26"
+                  Padding="0"
+                  ToolTip="取消录屏"
+                  Style="{StaticResource RecDangerButtonStyle}"
+                  Click="OnCancelClick">
+            <Path Data="{StaticResource IconCancelGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+          </Button>
+        </StackPanel>
+
+        <!-- 录制态控制行 -->
+        <StackPanel x:Name="RecordingControlsPanel" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+          <Border Width="8" Height="8" CornerRadius="4" Background="#FFEF4444" Margin="0,0,6,0" />
+          <TextBlock x:Name="TimerText"
+                     Text="00:00"
+                     Foreground="#FFF8FAFC"
+                     FontFamily="Consolas, Segoe UI"
+                     FontSize="13"
+                     FontWeight="Bold"
+                     VerticalAlignment="Center" />
+          <Border Background="#1EFFFFFF" CornerRadius="4" Padding="6,2" Margin="8,0,8,0" VerticalAlignment="Center">
+            <TextBlock x:Name="RecordingMetaText"
+                       Text="MP4 · 30fps"
+                       Foreground="#FFCBD5E1"
+                       FontFamily="Consolas, Segoe UI"
+                       FontSize="10.5" />
+          </Border>
+          <Button x:Name="StopRecordButton"
+                  Content="■ 停止"
+                  ToolTip="停止并保存录制"
+                  Style="{StaticResource RecPrimaryStopButtonStyle}"
+                  Click="OnStopRecordClick" />
+          <Button x:Name="RecordingCancelButton"
+                  Content="取消"
+                  ToolTip="放弃并删除本次录制"
+                  Margin="6,0,0,0"
+                  Style="{StaticResource RecDangerButtonStyle}"
+                  Click="OnCancelClick" />
+        </StackPanel>
+
+        <!-- 编码态控制行 -->
+        <StackPanel x:Name="EncodingControlsPanel" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+          <Border Width="8" Height="8" CornerRadius="4" Background="#FF38BDF8" Margin="0,0,6,0" />
+          <TextBlock x:Name="EncodingStatusText"
+                     Text="正在编码 GIF 0%..."
+                     Foreground="#FFF8FAFC"
+                     FontFamily="Segoe UI, Microsoft YaHei UI"
+                     FontSize="11.5"
+                     FontWeight="SemiBold"
+                     VerticalAlignment="Center" />
+          <ProgressBar x:Name="EncodingProgressBar"
+                       Width="68"
+                       Height="5"
+                       Minimum="0"
+                       Maximum="100"
+                       Value="0"
+                       Margin="8,0,8,0"
+                       Background="#26FFFFFF"
+                       Foreground="#FF38BDF8"
+                       BorderThickness="0"
+                       VerticalAlignment="Center" />
+          <Button x:Name="EncodingCancelButton"
+                  Content="取消"
+                  ToolTip="中止编码并删除半成品"
+                  Style="{StaticResource RecDangerButtonStyle}"
+                  Click="OnCancelClick" />
+        </StackPanel>
+      </StackPanel>
+
+      <!-- 单行轻提示栏（跨屏裁剪提示 / Windows N/KN 缺少媒体功能包一键切 GIF） -->
+      <Border x:Name="NoticeStripBorder"
+              Visibility="Collapsed"
+              Margin="0,5,0,0"
+              Padding="6,3"
+              Background="#1AFFFFFF"
+              CornerRadius="5">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <TextBlock x:Name="NoticeText"
+                     Foreground="#FFCBD5E1"
+                     FontFamily="Segoe UI, Microsoft YaHei UI"
+                     FontSize="10.5"
+                     VerticalAlignment="Center" />
+          <Button x:Name="SwitchToGifNoticeButton"
+                  Content="改用 GIF"
+                  Visibility="Collapsed"
+                  Height="20"
+                  Padding="7,0"
+                  Margin="8,0,0,0"
+                  FontSize="10.5"
+                  Style="{StaticResource RecSegmentActiveStyle}"
+                  Click="OnSelectGifClick" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </Border>
+</Window>

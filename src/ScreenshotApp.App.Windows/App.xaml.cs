@@ -133,11 +133,13 @@ public partial class App : Application, IDisposable
         _overlayCoordinator.CaptureSessionEnded += OnCaptureSessionEnded;
         _overlayCoordinator.StagingQueueCountProvider = () => _queueDockManager?.QueueCount ?? 0;
         _overlayCoordinator.SingleCustomActionsProvider = GetEnabledSingleCustomActions;
-        _overlayCoordinator.CanStartCaptureGuard = () => _scrollingCaptureCoordinator is not { IsSessionActive: true };
+        _overlayCoordinator.CanStartCaptureGuard = () =>
+            _scrollingCaptureCoordinator is not { IsSessionActive: true } && !IsRecordingSessionActive;
         _overlayCoordinator.CopyTextToClipboard = CopyTextToClipboard;
         _overlayCoordinator.SelectionCompleted += OnSelectionCompleted;
         _overlayCoordinator.SessionCancelled += OnMcpOverlaySessionCancelled;
         _overlayCoordinator.ScrollingCaptureRequested += OnScrollingCaptureRequested;
+        _overlayCoordinator.RecordingRequested += OnOverlayRecordingRequested;
         _overlayCoordinator.ColorPicked += OnColorPicked;
         _overlayCoordinator.OcrTextExtracted += OnOcrTextExtracted;
         _overlayCoordinator.SmartRedactionOcrCompleted += OnOverlaySmartRedactionOcrCompleted;
@@ -152,13 +154,15 @@ public partial class App : Application, IDisposable
             scrollInputService,
             dispatcher: Dispatcher,
             initialPreferences: _appConfig.Scrolling);
-        _scrollingCaptureCoordinator.CanStartSessionGuard = () => _overlayCoordinator is not { IsSessionActive: true };
+        _scrollingCaptureCoordinator.CanStartSessionGuard = () =>
+            _overlayCoordinator is not { IsSessionActive: true } && !IsRecordingSessionActive;
         _scrollingCaptureCoordinator.BeforeScrollingCapture += OnBeforeScrollingCapture;
         _scrollingCaptureCoordinator.ScrollingSessionEnded += OnScrollingSessionEnded;
         _scrollingCaptureCoordinator.ScrollingCompleted += OnScrollingCompleted;
         _scrollingCaptureCoordinator.OperationFailed += OnScrollingOperationFailed;
         _scrollingCaptureCoordinator.PreferencesChanged += OnScrollingPreferencesChanged;
 
+        InitializeRecordingSubsystem(monitorService);
         InitializeMcpSubsystem(queueStore, stagingQueue, monitorService);
 
         _hotkeyService = new Win32HotkeyService(HandleBackgroundCallbackError);
@@ -216,6 +220,7 @@ public partial class App : Application, IDisposable
         FlushHistoryBeforeShutdownOnce();
         Dispose();
         Debug.Assert(GdiResourceTracker.LiveDIBs == 0, $"Expected LiveDIBs=0 on exit, got {GdiResourceTracker.LiveDIBs}.");
+        Debug.Assert(!MediaResourceTracker.HasAnyLiveResources, "Expected MediaResourceTracker live resources == 0 on exit.");
         base.OnExit(e);
     }
 
@@ -245,6 +250,7 @@ public partial class App : Application, IDisposable
         _hotkeyService = null;
 
         DisposeMcpSubsystem();
+        DisposeRecordingSubsystem();
 
         if (_scrollingCaptureCoordinator is not null)
         {
@@ -269,6 +275,7 @@ public partial class App : Application, IDisposable
             _overlayCoordinator.SelectionCompleted -= OnSelectionCompleted;
             _overlayCoordinator.SessionCancelled -= OnMcpOverlaySessionCancelled;
             _overlayCoordinator.ScrollingCaptureRequested -= OnScrollingCaptureRequested;
+            _overlayCoordinator.RecordingRequested -= OnOverlayRecordingRequested;
             _overlayCoordinator.ColorPicked -= OnColorPicked;
             _overlayCoordinator.OcrTextExtracted -= OnOcrTextExtracted;
             _overlayCoordinator.SmartRedactionOcrCompleted -= OnOverlaySmartRedactionOcrCompleted;
@@ -339,7 +346,7 @@ public partial class App : Application, IDisposable
 
         if (TryDispatchGlobalPinHotkeyToHistoryGallery(
             _isRecordingCaptureHotkey,
-            _scrollingCaptureCoordinator is { IsSessionActive: true },
+            _scrollingCaptureCoordinator is { IsSessionActive: true } || IsRecordingSessionActive,
             _overlayCoordinator is { IsSessionActive: true },
             _historyWindow))
         {
@@ -353,6 +360,15 @@ public partial class App : Application, IDisposable
     {
         if (_isRecordingCaptureHotkey)
         {
+            return;
+        }
+
+        if (IsRecordingSessionActive)
+        {
+            _trayIcon?.ShowBalloonTip(
+                "录屏进行中",
+                "请先在悬浮录屏控制条或托盘菜单中停止或取消当前录屏。",
+                TrayBalloonIcon.Info);
             return;
         }
 
@@ -383,7 +399,9 @@ public partial class App : Application, IDisposable
 
     private void OnPinFromClipboardRequested()
     {
-        if (_isRecordingCaptureHotkey || _scrollingCaptureCoordinator is { IsSessionActive: true })
+        if (_isRecordingCaptureHotkey ||
+            _scrollingCaptureCoordinator is { IsSessionActive: true } ||
+            IsRecordingSessionActive)
         {
             return;
         }
@@ -595,7 +613,8 @@ public partial class App : Application, IDisposable
             onClearQueue: () => _queueDockManager?.ClearQueue(),
             onOpenSettings: () => OpenSettingsWindow(),
             onExit: RequestApplicationShutdown,
-            historyItems: BuildHistoryTrayMenuItems());
+            historyItems: BuildHistoryTrayMenuItems(),
+            recordingItems: BuildRecordingTrayMenuItems());
     }
 
     internal static List<TrayMenuItem> CreateSlimTrayMenuItems(
@@ -614,13 +633,19 @@ public partial class App : Application, IDisposable
         Action onClearQueue,
         Action onOpenSettings,
         Action onExit,
-        IReadOnlyList<TrayMenuItem>? historyItems = null)
+        IReadOnlyList<TrayMenuItem>? historyItems = null,
+        IReadOnlyList<TrayMenuItem>? recordingItems = null)
     {
-        List<TrayMenuItem> menu =
-        [
-            TrayMenuItem.Command(FormatCaptureActionMenuLabel(captureHotkey, captureState), onTriggerCapture),
-            TrayMenuItem.Command(FormatPinActionMenuLabel(pinState), onPinFromClipboard)
-        ];
+        List<TrayMenuItem> menu = [];
+
+        if (recordingItems is { Count: > 0 })
+        {
+            menu.AddRange(recordingItems);
+            menu.Add(TrayMenuItem.Separator());
+        }
+
+        menu.Add(TrayMenuItem.Command(FormatCaptureActionMenuLabel(captureHotkey, captureState), onTriggerCapture));
+        menu.Add(TrayMenuItem.Command(FormatPinActionMenuLabel(pinState), onPinFromClipboard));
 
         if (!pinState.IsRegistered)
         {
@@ -814,7 +839,8 @@ public partial class App : Application, IDisposable
     {
         OnMcpOverlaySessionEnded();
 
-        if (_scrollingCaptureCoordinator is not { IsSessionActive: true })
+        if (_scrollingCaptureCoordinator is not { IsSessionActive: true } &&
+            !IsRecordingSessionActive)
         {
             _queueDockManager?.ResumeAfterCapture();
         }
@@ -849,7 +875,8 @@ public partial class App : Application, IDisposable
 
     private void OnScrollingSessionEnded()
     {
-        if (_overlayCoordinator is not { IsSessionActive: true })
+        if (_overlayCoordinator is not { IsSessionActive: true } &&
+            !IsRecordingSessionActive)
         {
             _queueDockManager?.ResumeAfterCapture();
         }

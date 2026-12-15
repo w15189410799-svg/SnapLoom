@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using ScreenshotApp.App.Windows.Pinning;
 using ScreenshotApp.App.Windows.Pipeline;
+using ScreenshotApp.App.Windows.Recording;
 using ScreenshotApp.Core.Configuration;
 using ScreenshotApp.Core.History;
 using ScreenshotApp.Core.Imaging;
@@ -56,6 +57,28 @@ public partial class App
     private IReadOnlyList<CustomActionConfig> GetEnabledQueueCustomActions()
     {
         return _customActionCoordinator?.GetEnabledActions(CustomActionTargetScope.Queue) ?? [];
+    }
+
+    private IReadOnlyList<CustomActionConfig> GetEnabledRecordingCustomActions()
+    {
+        return _customActionCoordinator?.GetEnabledRecordingActions() ?? [];
+    }
+
+    private void OnRecordingCustomActionRequested(
+        CustomActionConfig action,
+        RecordingCompletedInfo completedInfo)
+    {
+        if (_customActionCoordinator is null)
+        {
+            return;
+        }
+
+        ObservePipelineTask(_customActionCoordinator.ExecuteOnRecordingFileAsync(
+            action,
+            completedInfo.OutputFilePath,
+            completedInfo.Width,
+            completedInfo.Height,
+            completedInfo.SourceWindowTitle));
     }
 
     private void ApplyPipelinePreferencesFromSettings(PipelinePreferences preferences)

@@ -45,6 +45,11 @@ public sealed record ColorPickedInfo(
     byte B,
     string FormattedColor);
 
+public sealed record RecordingRequestedInfo(
+    PixelRect SelectionBounds,
+    string SourceWindowTitle = "",
+    string SourceProcessName = "");
+
 /// <summary>
 /// 协调多屏 Per-Monitor 1:1 覆盖窗生命周期、DWM 窗口吸附、选区状态机、浮动操作栏与空闲 N 分钟自动销毁机制。
 /// 保证在任何退出/异常路径下所有 ICapturedFrame 均被释放（LiveDIBs=0），且在释放帧前已完成独立像素裁剪。
@@ -116,6 +121,8 @@ public sealed partial class OverlayCoordinator : IDisposable
     public event Action<SelectionCompletedInfo>? SelectionCompleted;
 
     public event Action<PixelRect>? ScrollingCaptureRequested;
+
+    public event Action<RecordingRequestedInfo>? RecordingRequested;
 
     public event Action<ColorPickedInfo>? ColorPicked;
 
@@ -776,6 +783,17 @@ public sealed partial class OverlayCoordinator : IDisposable
         ApplySelectionAction(action);
     }
 
+    internal void HandleStartRecordingSelection()
+    {
+        if (_activeSession is null)
+        {
+            return;
+        }
+
+        SelectionAction action = _activeSession.OnRecordingRequested();
+        ApplySelectionAction(action);
+    }
+
     internal void HandleBeautifySelection()
     {
         if (_activeSession is null)
@@ -1214,6 +1232,17 @@ public sealed partial class OverlayCoordinator : IDisposable
                     scrollingCaptureSelection: action.Selection);
                 break;
 
+            case SelectionActionKind.StartRecording:
+                // 区域录屏针对动态桌面本身，不叠加静态单帧标注：立即退出遮罩、归还桌面焦点并释放全部冻结帧后交接给录屏协调器。
+                EndSessionInternal(
+                    confirmedSelection: null,
+                    outcome: SelectionOutcomeKind.CopyToClipboard,
+                    pickedColor: null,
+                    notifyCancelled: false,
+                    restorePreviousForeground: true,
+                    recordingSelection: action.Selection);
+                break;
+
             case SelectionActionKind.BeautifySelection:
                 // 选区直达美化预览随后将激活美化预览窗，不抢回外部前景窗焦点。
                 EndSessionInternal(
@@ -1373,6 +1402,7 @@ public sealed partial class OverlayCoordinator : IDisposable
         bool notifyCancelled,
         bool restorePreviousForeground,
         PixelRect? scrollingCaptureSelection = null,
+        PixelRect? recordingSelection = null,
         OcrTextExtractedInfo? extractedOcrText = null,
         CustomActionConfig? customAction = null)
     {
@@ -1482,6 +1512,15 @@ public sealed partial class OverlayCoordinator : IDisposable
                 _pendingScrollingSourceWindowTitle = sourceWindowTitle;
                 _pendingScrollingSourceProcessName = sourceProcessName;
                 ScrollingCaptureRequested?.Invoke(scrollingRect);
+                return;
+            }
+
+            if (recordingSelection is { IsEmpty: false } recordRect)
+            {
+                RecordingRequested?.Invoke(new RecordingRequestedInfo(
+                    recordRect,
+                    sourceWindowTitle,
+                    sourceProcessName));
                 return;
             }
 

@@ -122,6 +122,113 @@ public sealed class CustomActionCoordinator : IDisposable
         return preferences.HasEnabledActionsFor(scope);
     }
 
+    public IReadOnlyList<CustomActionConfig> GetEnabledRecordingActions()
+    {
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            return [];
+        }
+
+        PipelinePreferences preferences = _preferencesProvider() ?? new PipelinePreferences();
+        return preferences.GetEnabledActionsForRecording();
+    }
+
+    public bool HasEnabledRecordingActions()
+    {
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            return false;
+        }
+
+        PipelinePreferences preferences = _preferencesProvider() ?? new PipelinePreferences();
+        return preferences.HasEnabledActionsForRecording();
+    }
+
+    /// <summary>
+    /// 对已落盘的录屏文件（.mp4 / .gif）执行兼容的自定义本地 CLI 动作：
+    /// 强制校验 <see cref="CustomActionConfig.CanRunOnRecording"/>，严禁触碰 OCR 服务或传递 OCR 占位符。
+    /// </summary>
+    public async Task<CustomActionDispatchResult> ExecuteOnRecordingFileAsync(
+        CustomActionConfig action,
+        string recordingFilePath,
+        int width,
+        int height,
+        string? sourceWindowTitle = null,
+        Action<CustomActionFeedbackNotice>? localFeedback = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            return new CustomActionDispatchResult(false, false, false, null);
+        }
+
+        if (!action.CanRunOnRecording())
+        {
+            CustomActionFeedbackNotice rejectedNotice = new(
+                Title: $"动作「{SafeName(action)}」不适用于录屏",
+                Message: "该动作未启用录屏媒体作用域或依赖 OCR，已自动拦截。",
+                Icon: TrayBalloonIcon.Warning,
+                IsError: true);
+            PublishFeedback(rejectedNotice, localFeedback);
+            return new CustomActionDispatchResult(false, false, false, rejectedNotice);
+        }
+
+        if (string.IsNullOrWhiteSpace(recordingFilePath) || !File.Exists(recordingFilePath))
+        {
+            CustomActionFeedbackNotice missingNotice = new(
+                Title: $"动作「{SafeName(action)}」跳过",
+                Message: "目标录屏文件不存在或已被移动。",
+                Icon: TrayBalloonIcon.Warning,
+                IsError: true);
+            PublishFeedback(missingNotice, localFeedback);
+            return new CustomActionDispatchResult(false, false, false, missingNotice);
+        }
+
+        if (!TryAcquireActionSlot(action, out CustomActionFeedbackNotice? throttleNotice))
+        {
+            if (throttleNotice is not null)
+            {
+                PublishFeedback(throttleNotice, localFeedback);
+            }
+
+            return new CustomActionDispatchResult(false, SkippedByDebounce: true, false, throttleNotice);
+        }
+
+        string actionKey = ResolveActionKey(action);
+        try
+        {
+            CustomActionValidationResult validation = CustomActionValidator.Validate(action);
+            if (!validation.IsValid)
+            {
+                CustomActionFeedbackNotice invalidNotice = new(
+                    Title: $"动作「{SafeName(action)}」配置无效",
+                    Message: validation.FirstErrorMessage ?? "动作配置未通过校验。",
+                    Icon: TrayBalloonIcon.Warning,
+                    IsError: true);
+                PublishFeedback(invalidNotice, localFeedback);
+                return new CustomActionDispatchResult(false, false, false, invalidNotice);
+            }
+
+            return await ExecuteBuiltActionAsync(
+                action,
+                files: [Path.GetFullPath(recordingFilePath)],
+                width: Math.Max(0, width),
+                height: Math.Max(0, height),
+                sourceWindowTitle: sourceWindowTitle,
+                ocrText: string.Empty,
+                capturedAt: _timeProvider.GetUtcNow(),
+                mode: CustomActionExecutionMode.Single,
+                localFeedback: localFeedback,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            ReleaseActionSlot(actionKey);
+        }
+    }
+
     public async Task<CustomActionDispatchResult> ExecuteOnSingleImageAsync(
         CustomActionConfig action,
         CapturedImage image,

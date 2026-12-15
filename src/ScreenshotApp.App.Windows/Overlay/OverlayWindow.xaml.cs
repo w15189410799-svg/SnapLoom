@@ -85,6 +85,8 @@ public sealed partial class OverlayWindow : Window
 
     internal Button ScrollingCaptureButtonControl => ScrollingCaptureButton;
 
+    internal Button RecordingButtonControl => RecordingButton;
+
     internal Button BeautifyButtonControl => BeautifyButton;
 
     internal Func<ModifierKeys>? ModifiersResolverForTesting { get; set; }
@@ -111,6 +113,7 @@ public sealed partial class OverlayWindow : Window
         SmartRedactButton,
         ExtractTextButton,
         ScrollingCaptureButton,
+        RecordingButton,
         PinButton,
         BeautifyButton,
         SaveButton,
@@ -684,6 +687,11 @@ public sealed partial class OverlayWindow : Window
         ExecuteUiActionSafely(_coordinator.HandleScrollingCaptureSelection);
     }
 
+    private void OnRecordingButtonClick(object sender, RoutedEventArgs e)
+    {
+        ExecuteUiActionSafely(_coordinator.HandleStartRecordingSelection);
+    }
+
     private void OnEnqueueButtonClick(object sender, RoutedEventArgs e)
     {
         ExecuteUiActionSafely(_coordinator.HandleEnqueueSelection);
@@ -893,6 +901,11 @@ public sealed partial class OverlayWindow : Window
 
             case Key.L when !ctrlPressed && !altPressed:
                 ExecuteUiActionSafely(_coordinator.HandleScrollingCaptureSelection);
+                e.Handled = true;
+                break;
+
+            case Key.R when !ctrlPressed && !altPressed && !shiftPressed:
+                ExecuteUiActionSafely(_coordinator.HandleStartRecordingSelection);
                 e.Handled = true;
                 break;
 

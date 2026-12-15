@@ -101,16 +101,18 @@ public partial class App
 
     internal static bool IsLivePinGlobalActionBlockedByActiveSession(
         bool isOverlaySessionActive,
-        bool isScrollingSessionActive)
+        bool isScrollingSessionActive,
+        bool isRecordingSessionActive = false)
     {
-        return isOverlaySessionActive || isScrollingSessionActive;
+        return isOverlaySessionActive || isScrollingSessionActive || isRecordingSessionActive;
     }
 
     private bool IsActiveCaptureOrScrollingSession()
     {
         return IsLivePinGlobalActionBlockedByActiveSession(
             _overlayCoordinator is { IsSessionActive: true },
-            _scrollingCaptureCoordinator is { IsSessionActive: true });
+            _scrollingCaptureCoordinator is { IsSessionActive: true },
+            IsRecordingSessionActive);
     }
 
     private void OnToggleAllPinsVisibilityHotkeyTriggered()

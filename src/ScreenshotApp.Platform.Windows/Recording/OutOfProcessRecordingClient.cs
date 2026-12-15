@@ -13,7 +13,7 @@ namespace ScreenshotApp.Platform.Windows.Recording;
 /// - 使用显式 UTF-8 无 BOM 管道按 <see cref="RecordingIpcJsonProtocol"/> 收发 NDJSON；
 /// - 意外崩溃时立即回调 <see cref="RecordingErrorCode.WorkerCrashed"/> 并回收全部句柄与 JobObject（0 孤儿进程）。
 /// </summary>
-public sealed class OutOfProcessRecordingClient : IAsyncDisposable, IDisposable
+public sealed class OutOfProcessRecordingClient : IRecordingSessionClient
 {
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
     private const int MaxCapturedStderrChars = 2048;

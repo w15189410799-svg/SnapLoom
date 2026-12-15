@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using ScreenshotApp.Platform.Abstractions.Recording;
 
 namespace ScreenshotApp.Platform.Windows.Recording;
@@ -49,4 +50,34 @@ public sealed class RecordingOperationException : Exception
     public RecordingErrorCode ErrorCode { get; }
 
     public int? HResultCode { get; }
+}
+
+/// <summary>
+/// 宿主侧录制会话客户端抽象（默认实现为 <see cref="OutOfProcessRecordingClient"/>），
+/// 便于 UI 协调器在无真屏环境下进行 100% 确定性状态机与交付单测。
+/// </summary>
+public interface IRecordingSessionClient : IAsyncDisposable, IDisposable
+{
+    event Action<RecordingWorkerEvent>? EventReceived;
+
+    event Action<RecordingWorkerEvent>? Ready;
+
+    event Action<RecordingWorkerEvent>? Progress;
+
+    event Action<RecordingWorkerEvent>? EncodingProgress;
+
+    event Action<RecordingWorkerEvent>? Completed;
+
+    event Action<RecordingWorkerEvent>? Cancelled;
+
+    [SuppressMessage("Naming", "CA1716:Identifiers should not match keywords", Justification = "Matches OutOfProcessRecordingClient.Error event contract.")]
+    event Action<RecordingWorkerEvent>? Error;
+
+    Task<RecordingWorkerEvent> CompletionTask { get; }
+
+    Task StartAsync(RecordingStartRequest request, CancellationToken cancellationToken = default);
+
+    Task<RecordingWorkerEvent> StopAsync(CancellationToken cancellationToken = default);
+
+    Task<RecordingWorkerEvent> CancelAsync(CancellationToken cancellationToken = default);
 }

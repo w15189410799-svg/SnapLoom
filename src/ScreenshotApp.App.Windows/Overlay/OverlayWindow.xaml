@@ -385,6 +385,12 @@
                     Click="OnScrollingCaptureButtonClick">
               <Path Data="{StaticResource IconScrollingCaptureGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
             </Button>
+            <Button x:Name="RecordingButton"
+                    ToolTip="区域录屏 MP4/GIF (R)"
+                    Style="{StaticResource ToolbarActionButtonStyle}"
+                    Click="OnRecordingButtonClick">
+              <Path Data="{StaticResource IconRecordingGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+            </Button>
             <Button x:Name="PinButton"
                     ToolTip="原位贴图到桌面 (F3)"
                     Style="{StaticResource ToolbarActionButtonStyle}"
