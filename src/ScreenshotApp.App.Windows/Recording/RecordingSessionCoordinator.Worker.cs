@@ -17,7 +17,11 @@ public sealed partial class RecordingSessionCoordinator
 
     public async Task<bool> StartRecordingAsync(CancellationToken cancellationToken = default)
     {
-        if (Volatile.Read(ref _disposed) != 0 || _state != RecordingSessionState.Ready || _isStartingWorker)
+        if (Volatile.Read(ref _disposed) != 0 ||
+            _state != RecordingSessionState.Ready ||
+            _isStartingWorker ||
+            _isCancelling ||
+            _isFinalizingTerminal)
         {
             return false;
         }
@@ -29,10 +33,13 @@ public sealed partial class RecordingSessionCoordinator
         }
 
         _isStartingWorker = true;
+        RefreshControlBarUi();
+
         long generation = _sessionGeneration;
         IRecordingSessionClient? client = null;
         string? outputPath = null;
         string? tempDir = null;
+        bool attachedToSession = false;
 
         try
         {
@@ -76,28 +83,90 @@ public sealed partial class RecordingSessionCoordinator
             _activeTempDirectory = tempDir;
 
             client = _clientFactory();
-            _activeClient = client;
+            lock (_clientLifecycleLock)
+            {
+                _activeClient = client;
+            }
+
+            attachedToSession = true;
             AttachClientEvents(client, generation);
 
-            _state = RecordingSessionState.Recording;
-            _frameWindow?.UpdateStateVisual(RecordingSessionState.Recording);
-            RefreshControlBarUi();
-
-            await client.StartAsync(request, cancellationToken);
-            return generation == _sessionGeneration;
-        }
-        catch (Exception ex)
-        {
-            if (generation == _sessionGeneration)
+            // 启动子进程期间保持 Ready 态（禁用开始按钮、保留取消按钮），待 StartAsync 真正成功后才切入 Recording 态，
+            // 杜绝启动竞态期间误触 Stop 导致命令丢失或卡死在 Encoding 0%。
+            Task startTask = client.StartAsync(request, cancellationToken);
+            if (!startTask.IsCompleted)
             {
-                HandleFailureOnUiThread(
-                    generation,
-                    RecordingErrorCode.Unknown,
-                    $"无法启动录屏子进程：{ex.Message}");
+                await startTask.ConfigureAwait(false);
             }
             else
             {
-                DisposeClientSafe(client);
+                startTask.GetAwaiter().GetResult();
+            }
+
+            bool transitionedToRecording = false;
+            await InvokeOnUiThreadAsync(() =>
+            {
+                if (Volatile.Read(ref _disposed) != 0 ||
+                    generation != _sessionGeneration ||
+                    _isCancelling ||
+                    _isFinalizingTerminal ||
+                    _state != RecordingSessionState.Ready)
+                {
+                    return;
+                }
+
+                _isStartingWorker = false;
+                _state = RecordingSessionState.Recording;
+                _frameWindow?.UpdateStateVisual(RecordingSessionState.Recording);
+                RefreshControlBarUi();
+                transitionedToRecording = true;
+            }).ConfigureAwait(false);
+
+            return transitionedToRecording;
+        }
+        catch (Exception ex)
+        {
+            RecordingErrorCode errorCode = ex is RecordingOperationException recEx
+                ? recEx.ErrorCode
+                : RecordingErrorCode.Unknown;
+
+            Task failureTask = Task.CompletedTask;
+            bool handledBySession = false;
+            await InvokeOnUiThreadAsync(() =>
+            {
+                if (Volatile.Read(ref _disposed) == 0 &&
+                    generation == _sessionGeneration &&
+                    !_isCancelling &&
+                    !_isFinalizingTerminal &&
+                    _state != RecordingSessionState.Idle)
+                {
+                    _isStartingWorker = false;
+                    handledBySession = true;
+                    failureTask = EnsureTerminalFinalizedAsync(
+                        generation,
+                        RecordingWorkerEvent.CreateError(errorCode, $"无法启动录屏子进程：{ex.Message}"));
+                }
+            }).ConfigureAwait(false);
+
+            if (handledBySession)
+            {
+                if (!failureTask.IsCompleted)
+                {
+                    await failureTask.ConfigureAwait(false);
+                }
+                else
+                {
+                    failureTask.GetAwaiter().GetResult();
+                }
+            }
+            else if (!attachedToSession)
+            {
+                ValueTask disposeTask = DisposeClientAsyncSafe(client);
+                if (!disposeTask.IsCompleted)
+                {
+                    await disposeTask.ConfigureAwait(false);
+                }
+
                 TryDeleteFileSafe(outputPath);
                 TryDeleteDirectorySafe(tempDir);
             }
@@ -106,18 +175,44 @@ public sealed partial class RecordingSessionCoordinator
         }
         finally
         {
-            _isStartingWorker = false;
+            if (Volatile.Read(ref _disposed) == 0 &&
+                generation == Volatile.Read(ref _sessionGeneration) &&
+                _isStartingWorker)
+            {
+                await InvokeOnUiThreadAsync(() =>
+                {
+                    if (Volatile.Read(ref _disposed) == 0 &&
+                        generation == Volatile.Read(ref _sessionGeneration) &&
+                        _isStartingWorker)
+                    {
+                        _isStartingWorker = false;
+                        if (_state == RecordingSessionState.Ready)
+                        {
+                            RefreshControlBarUi();
+                        }
+                    }
+                }).ConfigureAwait(false);
+            }
         }
     }
 
     public async Task StopRecordingAsync(CancellationToken cancellationToken = default)
     {
-        if (Volatile.Read(ref _disposed) != 0 || _state != RecordingSessionState.Recording)
+        if (Volatile.Read(ref _disposed) != 0 ||
+            _state != RecordingSessionState.Recording ||
+            _isStartingWorker ||
+            _isCancelling ||
+            _isFinalizingTerminal)
         {
             return;
         }
 
-        IRecordingSessionClient? client = _activeClient;
+        IRecordingSessionClient? client;
+        lock (_clientLifecycleLock)
+        {
+            client = _activeClient;
+        }
+
         if (client is null)
         {
             return;
@@ -128,56 +223,99 @@ public sealed partial class RecordingSessionCoordinator
 
         try
         {
-            RecordingWorkerEvent terminal = await client.StopAsync(cancellationToken);
+            Task<RecordingWorkerEvent> stopTask = client.StopAsync(cancellationToken);
+            if (generation == _sessionGeneration && !_isCancelling && !_isFinalizingTerminal)
+            {
+                _activeStopTask = stopTask;
+            }
+
+            RecordingWorkerEvent terminal = stopTask.IsCompleted
+                ? stopTask.GetAwaiter().GetResult()
+                : await stopTask.ConfigureAwait(false);
+
+            if (Volatile.Read(ref _disposed) != 0 || generation != Volatile.Read(ref _sessionGeneration))
+            {
+                return;
+            }
+
             MarshalToUiThread(() => HandleWorkerTerminalEventOnUiThread(generation, terminal));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            await CancelSessionAsync();
+            if (Volatile.Read(ref _disposed) != 0 || generation != Volatile.Read(ref _sessionGeneration))
+            {
+                return;
+            }
+
+            MarshalToUiThread(() =>
+            {
+                if (Volatile.Read(ref _disposed) == 0 &&
+                    generation == Volatile.Read(ref _sessionGeneration) &&
+                    !_isCancelling &&
+                    !_isFinalizingTerminal)
+                {
+                    _ = CancelSessionAsync();
+                }
+            });
         }
         catch (Exception ex)
         {
-            MarshalToUiThread(() => HandleFailureOnUiThread(
-                generation,
-                RecordingErrorCode.WorkerCrashed,
-                $"停止录屏时发生异常：{ex.Message}"));
+            if (Volatile.Read(ref _disposed) != 0 || generation != Volatile.Read(ref _sessionGeneration))
+            {
+                return;
+            }
+
+            RecordingErrorCode errorCode = ex is RecordingOperationException recEx
+                ? recEx.ErrorCode
+                : RecordingErrorCode.WorkerCrashed;
+
+            MarshalToUiThread(() =>
+            {
+                if (Volatile.Read(ref _disposed) == 0 &&
+                    generation == Volatile.Read(ref _sessionGeneration) &&
+                    !_isCancelling &&
+                    !_isFinalizingTerminal)
+                {
+                    _ = EnsureTerminalFinalizedAsync(
+                        generation,
+                        RecordingWorkerEvent.CreateError(errorCode, $"停止录屏时发生异常：{ex.Message}"));
+                }
+            });
         }
     }
 
-    public async Task CancelSessionAsync()
+    public Task CancelSessionAsync()
     {
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (_isCancelling)
+        {
+            return _activeCancelTask ?? Task.CompletedTask;
+        }
+
+        if (_isFinalizingTerminal)
+        {
+            return _activeTerminalFinalizeTask ?? Task.CompletedTask;
+        }
+
         if (_state == RecordingSessionState.Idle)
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        _sessionGeneration++;
-        IRecordingSessionClient? client = _activeClient;
-        _activeClient = null;
-        string? partialOutput = _activeOutputFilePath;
-        string? tempDir = _activeTempDirectory;
-
-        ResetSessionToIdle(notifyEnded: false, deletePartialOutput: false);
-
-        try
+        IRecordingSessionClient? client;
+        lock (_clientLifecycleLock)
         {
-            if (client is not null)
-            {
-                DetachClientEvents(client);
-                try
-                {
-                    _ = await client.CancelAsync();
-                }
-                catch
-                {
-                }
-            }
+            client = _activeClient;
         }
-        finally
+
+        if (client is null && !_isStartingWorker)
         {
-            DisposeClientSafe(client);
-            TryDeleteFileSafe(partialOutput);
-            TryDeleteDirectorySafe(tempDir);
+            Interlocked.Increment(ref _sessionGeneration);
+            ResetSessionToIdle(notifyEnded: false, deletePartialOutput: true, deleteTempDirectory: true);
             try
             {
                 SessionCancelled?.Invoke();
@@ -185,6 +323,123 @@ public sealed partial class RecordingSessionCoordinator
             finally
             {
                 NotifySessionEndedIfNeeded();
+            }
+
+            return Task.CompletedTask;
+        }
+
+        long cancelGeneration = Interlocked.Increment(ref _sessionGeneration);
+        _isCancelling = true;
+        _isStartingWorker = false;
+
+        string? partialOutput = _activeOutputFilePath;
+        string? tempDir = _activeTempDirectory;
+        _activeOutputFilePath = null;
+        _activeTempDirectory = null;
+        _activeStopTask = null;
+
+        lock (_clientLifecycleLock)
+        {
+            _activeClient = null;
+            _teardownClient = client;
+            _teardownOutputToDelete = partialOutput;
+            _teardownTempDirToDelete = tempDir;
+        }
+
+        if (client is not null)
+        {
+            DetachClientEvents(client);
+        }
+
+        CloseWindowSafe(ref _controlBarWindow);
+        CloseWindowSafe(ref _frameWindow);
+
+        Task cancelWork = RunCancelWorkerAndFinalizeAsync(client, partialOutput, tempDir, cancelGeneration);
+        _activeCancelTask = cancelWork;
+        return cancelWork;
+    }
+
+    private async Task RunCancelWorkerAndFinalizeAsync(
+        IRecordingSessionClient? client,
+        string? partialOutput,
+        string? tempDir,
+        long cancelGeneration)
+    {
+        try
+        {
+            if (client is not null)
+            {
+                try
+                {
+                    Task<RecordingWorkerEvent> cancelTask = client.CancelAsync();
+                    if (!cancelTask.IsCompleted)
+                    {
+                        _ = await cancelTask.ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        _ = cancelTask.GetAwaiter().GetResult();
+                    }
+                }
+                catch
+                {
+                }
+
+                ValueTask disposeTask = DisposeClientAsyncSafe(client);
+                if (!disposeTask.IsCompleted)
+                {
+                    await disposeTask.ConfigureAwait(false);
+                }
+
+                lock (_clientLifecycleLock)
+                {
+                    if (ReferenceEquals(_teardownClient, client))
+                    {
+                        _teardownClient = null;
+                    }
+                }
+            }
+        }
+        finally
+        {
+            // 仅在子进程优雅取消或超时强杀并释放全部句柄后再删除半成品与临时目录。
+            TryDeleteFileSafe(partialOutput);
+            TryDeleteDirectorySafe(tempDir);
+
+            lock (_clientLifecycleLock)
+            {
+                if (string.Equals(_teardownOutputToDelete, partialOutput, StringComparison.Ordinal))
+                {
+                    _teardownOutputToDelete = null;
+                }
+
+                if (string.Equals(_teardownTempDirToDelete, tempDir, StringComparison.Ordinal))
+                {
+                    _teardownTempDirToDelete = null;
+                }
+            }
+
+            if (Volatile.Read(ref _disposed) == 0 && cancelGeneration == Volatile.Read(ref _sessionGeneration))
+            {
+                await InvokeOnUiThreadAsync(() =>
+                {
+                    if (Volatile.Read(ref _disposed) != 0 || cancelGeneration != Volatile.Read(ref _sessionGeneration))
+                    {
+                        return;
+                    }
+
+                    _isCancelling = false;
+                    _activeCancelTask = null;
+                    ResetSessionToIdle(notifyEnded: false, deletePartialOutput: false, deleteTempDirectory: false);
+                    try
+                    {
+                        SessionCancelled?.Invoke();
+                    }
+                    finally
+                    {
+                        NotifySessionEndedIfNeeded();
+                    }
+                }).ConfigureAwait(false);
             }
         }
     }
@@ -239,18 +494,29 @@ public sealed partial class RecordingSessionCoordinator
 
     private void HandleProgressOnUiThread(long generation, RecordingWorkerEvent evt)
     {
-        if (generation != _sessionGeneration || _state != RecordingSessionState.Recording)
+        if (Volatile.Read(ref _disposed) != 0 ||
+            generation != _sessionGeneration ||
+            _isCancelling ||
+            _isFinalizingTerminal ||
+            (_state != RecordingSessionState.Recording && !(_state == RecordingSessionState.Ready && _isStartingWorker)))
         {
             return;
         }
 
         _elapsedMs = Math.Max(0L, evt.ElapsedMs);
-        RefreshControlBarUi();
+        if (_state == RecordingSessionState.Recording)
+        {
+            RefreshControlBarUi();
+        }
     }
 
     private void HandleEncodingProgressOnUiThread(long generation, RecordingWorkerEvent evt)
     {
-        if (generation != _sessionGeneration || _state is not (RecordingSessionState.Recording or RecordingSessionState.Encoding))
+        if (Volatile.Read(ref _disposed) != 0 ||
+            generation != _sessionGeneration ||
+            _isCancelling ||
+            _isFinalizingTerminal ||
+            _state is not (RecordingSessionState.Recording or RecordingSessionState.Encoding))
         {
             return;
         }
@@ -267,86 +533,238 @@ public sealed partial class RecordingSessionCoordinator
 
     private void HandleWorkerTerminalEventOnUiThread(long generation, RecordingWorkerEvent evt)
     {
-        if (generation != _sessionGeneration || _state == RecordingSessionState.Idle)
+        if (Volatile.Read(ref _disposed) != 0 ||
+            generation != _sessionGeneration ||
+            _state == RecordingSessionState.Idle ||
+            _isCancelling ||
+            _isFinalizingTerminal)
         {
             return;
         }
 
-        switch (evt.Kind)
-        {
-            case RecordingEventKind.Completed:
-                HandleCompletedOnUiThread(generation, evt);
-                break;
-
-            case RecordingEventKind.Cancelled:
-                HandleWorkerCancelledOnUiThread(generation);
-                break;
-
-            case RecordingEventKind.Error:
-                HandleFailureOnUiThread(generation, evt.ErrorCode, evt.ErrorMessage);
-                break;
-        }
+        _ = EnsureTerminalFinalizedAsync(generation, evt);
     }
 
-    private void HandleCompletedOnUiThread(long generation, RecordingWorkerEvent evt)
+    private Task EnsureTerminalFinalizedAsync(long generation, RecordingWorkerEvent evt)
     {
-        if (generation != _sessionGeneration || _state == RecordingSessionState.Idle)
+        if (_isFinalizingTerminal)
         {
-            return;
+            return _activeTerminalFinalizeTask ?? Task.CompletedTask;
         }
 
-        _sessionGeneration++;
+        if (Volatile.Read(ref _disposed) != 0 ||
+            generation != _sessionGeneration ||
+            _state == RecordingSessionState.Idle ||
+            _isCancelling)
+        {
+            return Task.CompletedTask;
+        }
+
+        _isFinalizingTerminal = true;
+        _isStartingWorker = false;
+
         string finalPath = !string.IsNullOrWhiteSpace(evt.OutputFilePath)
             ? evt.OutputFilePath
             : (_activeOutputFilePath ?? string.Empty);
+        string? partialOutputToDelete = evt.Kind == RecordingEventKind.Completed ? null : _activeOutputFilePath;
+        string? tempDirToDelete = _activeTempDirectory;
         RecordingFormat format = _selectedFormat;
         int width = _alignedRegion.Width;
         int height = _alignedRegion.Height;
         long elapsedMs = evt.ElapsedMs > 0 ? evt.ElapsedMs : _elapsedMs;
-        long fileSizeBytes = TryGetFileLength(finalPath, evt.ApproximateBytes);
         string sourceTitle = _sourceWindowTitle;
         string sourceProcess = _sourceProcessName;
-        MonitorInfo targetMonitor = _ownerMonitor!;
-        IRecordingSessionClient? client = _activeClient;
-        _activeClient = null;
-        string? tempDir = _activeTempDirectory;
+        MonitorInfo? targetMonitor = _ownerMonitor;
+        Task<RecordingWorkerEvent>? stopTask = _activeStopTask;
 
+        _activeStopTask = null;
+        _activeOutputFilePath = null;
+        _activeTempDirectory = null;
+
+        IRecordingSessionClient? client;
+        lock (_clientLifecycleLock)
+        {
+            client = _activeClient;
+            _activeClient = null;
+            _teardownClient = client;
+            _teardownOutputToDelete = partialOutputToDelete;
+            _teardownTempDirToDelete = tempDirToDelete;
+        }
+
+        if (client is not null)
+        {
+            DetachClientEvents(client);
+        }
+
+        CloseWindowSafe(ref _controlBarWindow);
+        CloseWindowSafe(ref _frameWindow);
+
+        Task finalizeWork = RunTerminalFinalizationCoreAsync(
+            generation,
+            evt,
+            client,
+            stopTask,
+            finalPath,
+            partialOutputToDelete,
+            tempDirToDelete,
+            format,
+            width,
+            height,
+            elapsedMs,
+            sourceTitle,
+            sourceProcess,
+            targetMonitor);
+        _activeTerminalFinalizeTask = finalizeWork;
+        return finalizeWork;
+    }
+
+    private async Task RunTerminalFinalizationCoreAsync(
+        long generation,
+        RecordingWorkerEvent evt,
+        IRecordingSessionClient? client,
+        Task<RecordingWorkerEvent>? stopTask,
+        string finalPath,
+        string? partialOutputToDelete,
+        string? tempDirToDelete,
+        RecordingFormat format,
+        int width,
+        int height,
+        long elapsedMs,
+        string sourceTitle,
+        string sourceProcess,
+        MonitorInfo? targetMonitor)
+    {
         try
         {
-            if (client is not null)
+            // 若由 StopRecordingAsync 触发，先等待 StopAsync 优雅等待子进程退出，避免与 DisposeAsync 抢杀。
+            if (stopTask is not null && !stopTask.IsCompleted)
             {
-                DetachClientEvents(client);
-                DisposeClientSafe(client);
+                try
+                {
+                    _ = await stopTask.ConfigureAwait(false);
+                }
+                catch
+                {
+                }
             }
 
-            ResetSessionToIdle(notifyEnded: false, deletePartialOutput: false);
+            if (client is not null)
+            {
+                ValueTask disposeTask = DisposeClientAsyncSafe(client);
+                if (!disposeTask.IsCompleted)
+                {
+                    await disposeTask.ConfigureAwait(false);
+                }
+
+                lock (_clientLifecycleLock)
+                {
+                    if (ReferenceEquals(_teardownClient, client))
+                    {
+                        _teardownClient = null;
+                    }
+                }
+            }
         }
         finally
         {
-            TryDeleteDirectorySafe(tempDir);
+            // 仅在子进程退出并释放所有文件句柄后再清理半成品与临时目录。
+            TryDeleteFileSafe(partialOutputToDelete);
+            TryDeleteDirectorySafe(tempDirToDelete);
+
+            lock (_clientLifecycleLock)
+            {
+                if (string.Equals(_teardownOutputToDelete, partialOutputToDelete, StringComparison.Ordinal))
+                {
+                    _teardownOutputToDelete = null;
+                }
+
+                if (string.Equals(_teardownTempDirToDelete, tempDirToDelete, StringComparison.Ordinal))
+                {
+                    _teardownTempDirToDelete = null;
+                }
+            }
         }
 
-        // 剪贴板铁律：仅写入纯 CF_HDROP + DROPEFFECT_COPY，严禁混写 CF_DIB / PNG。
-        bool copied = !string.IsNullOrWhiteSpace(finalPath) && _clipboardService.SetFileDropList([finalPath]);
+        if (Volatile.Read(ref _disposed) != 0 || generation != Volatile.Read(ref _sessionGeneration))
+        {
+            return;
+        }
 
-        try
+        await InvokeOnUiThreadAsync(() =>
         {
-            NotifySessionEndedIfNeeded();
-        }
-        finally
-        {
-            RecordingCompleted?.Invoke(new RecordingCompletedInfo(
-                OutputFilePath: finalPath,
-                Format: format,
-                Width: width,
-                Height: height,
-                ElapsedMs: elapsedMs,
-                FileSizeBytes: fileSizeBytes,
-                UsedHardwareEncoder: evt.UsedHardwareEncoder,
-                CopiedToClipboard: copied,
-                SourceWindowTitle: sourceTitle,
-                SourceProcessName: sourceProcess,
-                TargetMonitor: targetMonitor));
-        }
+            if (Volatile.Read(ref _disposed) != 0 || generation != Volatile.Read(ref _sessionGeneration))
+            {
+                return;
+            }
+
+            Interlocked.Increment(ref _sessionGeneration);
+            _isFinalizingTerminal = false;
+            _activeTerminalFinalizeTask = null;
+            ResetSessionToIdle(notifyEnded: false, deletePartialOutput: false, deleteTempDirectory: false);
+
+            switch (evt.Kind)
+            {
+                case RecordingEventKind.Completed:
+                    {
+                        long fileSizeBytes = TryGetFileLength(finalPath, evt.ApproximateBytes);
+                        // 剪贴板铁律：仅写入纯 CF_HDROP + DROPEFFECT_COPY，严禁混写 CF_DIB / PNG。
+                        bool copied = !string.IsNullOrWhiteSpace(finalPath) && _clipboardService.SetFileDropList([finalPath]);
+
+                        try
+                        {
+                            NotifySessionEndedIfNeeded();
+                        }
+                        finally
+                        {
+                            if (targetMonitor is not null)
+                            {
+                                RecordingCompleted?.Invoke(new RecordingCompletedInfo(
+                                    OutputFilePath: finalPath,
+                                    Format: format,
+                                    Width: width,
+                                    Height: height,
+                                    ElapsedMs: elapsedMs,
+                                    FileSizeBytes: fileSizeBytes,
+                                    UsedHardwareEncoder: evt.UsedHardwareEncoder,
+                                    CopiedToClipboard: copied,
+                                    SourceWindowTitle: sourceTitle,
+                                    SourceProcessName: sourceProcess,
+                                    TargetMonitor: targetMonitor));
+                            }
+                        }
+
+                        break;
+                    }
+
+                case RecordingEventKind.Cancelled:
+                    {
+                        try
+                        {
+                            SessionCancelled?.Invoke();
+                        }
+                        finally
+                        {
+                            NotifySessionEndedIfNeeded();
+                        }
+
+                        break;
+                    }
+
+                case RecordingEventKind.Error:
+                    {
+                        RecordingSessionFailureInfo failure = FormatFailureInfo(evt.ErrorCode, evt.ErrorMessage);
+                        try
+                        {
+                            NotifySessionEndedIfNeeded();
+                        }
+                        finally
+                        {
+                            SessionFailed?.Invoke(failure);
+                        }
+
+                        break;
+                    }
+            }
+        }).ConfigureAwait(false);
     }
 }

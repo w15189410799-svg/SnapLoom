@@ -112,6 +112,36 @@ public sealed partial class RecordingCompletionToastWindow : Window
 
     internal Func<string, DragDropEffects>? DoDragDropOverrideForTesting { get; set; }
 
+    internal Func<bool>? IsMouseOverOverrideForTesting { get; set; }
+
+    internal bool IsDragArmedForTesting => _isDragArmed;
+
+    internal bool IsHoverPausedForTesting => _isHoverPaused;
+
+    internal void SimulateHoverEnterForTesting()
+    {
+        _isHoverPaused = true;
+        _autoCloseTimer.Stop();
+    }
+
+    internal void SimulateHoverLeaveForTesting()
+    {
+        _isDragArmed = false;
+        _isHoverPaused = false;
+        ResumeAutoCloseTimerIfEligible();
+    }
+
+    internal void SimulateDragArmForTesting(Point startPoint)
+    {
+        _dragStartPoint = startPoint;
+        _isDragArmed = true;
+    }
+
+    internal void SimulateDragAreaMoveForTesting(Point currentPoint, bool isLeftButtonPressed)
+    {
+        HandleDragAreaMoveCore(currentPoint, isLeftButtonPressed);
+    }
+
     public (double LogicalWidth, double LogicalHeight) MeasureDesiredLogicalSize()
     {
         ToastRootBorder.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -238,12 +268,22 @@ public sealed partial class RecordingCompletionToastWindow : Window
 
     private void OnDragAreaMouseMove(object sender, MouseEventArgs e)
     {
-        if (!_isDragArmed || _isDraggingFile || e.LeftButton != MouseButtonState.Pressed)
+        HandleDragAreaMoveCore(e.GetPosition(this), e.LeftButton == MouseButtonState.Pressed);
+    }
+
+    private void HandleDragAreaMoveCore(Point current, bool isLeftButtonPressed)
+    {
+        if (!isLeftButtonPressed)
+        {
+            _isDragArmed = false;
+            return;
+        }
+
+        if (!_isDragArmed || _isDraggingFile)
         {
             return;
         }
 
-        Point current = e.GetPosition(this);
         if (Math.Abs(current.X - _dragStartPoint.X) < SystemParameters.MinimumHorizontalDragDistance &&
             Math.Abs(current.Y - _dragStartPoint.Y) < SystemParameters.MinimumVerticalDragDistance)
         {
@@ -279,9 +319,17 @@ public sealed partial class RecordingCompletionToastWindow : Window
             DataObject dataObject = new(DataFormats.FileDrop, new[] { OutputFilePath });
             return DragDrop.DoDragDrop(this, dataObject, DragDropEffects.Copy);
         }
+        catch (Exception)
+        {
+            StatusMessageText.Text = "拖拽发送中断（目标拒绝或权限受限），可点下方「复制文件」粘贴。";
+            return DragDropEffects.None;
+        }
         finally
         {
             _isDraggingFile = false;
+            _isDragArmed = false;
+            // OLE 模态拖放循环在窗外松手时可能吞掉 MouseLeave，必须按当前真实悬停态复位再恢复倒计时。
+            _isHoverPaused = IsMouseOverOverrideForTesting?.Invoke() ?? IsMouseOver;
             ResumeAutoCloseTimerIfEligible();
         }
     }
@@ -380,6 +428,7 @@ public sealed partial class RecordingCompletionToastWindow : Window
 
     private void OnToastMouseLeave(object sender, MouseEventArgs e)
     {
+        _isDragArmed = false;
         _isHoverPaused = false;
         ResumeAutoCloseTimerIfEligible();
     }

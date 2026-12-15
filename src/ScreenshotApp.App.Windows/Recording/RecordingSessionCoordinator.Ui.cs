@@ -115,65 +115,10 @@ public sealed partial class RecordingSessionCoordinator
         RefreshControlBarUi();
     }
 
-    private void HandleWorkerCancelledOnUiThread(long generation)
-    {
-        if (generation != _sessionGeneration || _state == RecordingSessionState.Idle)
-        {
-            return;
-        }
-
-        _sessionGeneration++;
-        IRecordingSessionClient? client = _activeClient;
-        _activeClient = null;
-        if (client is not null)
-        {
-            DetachClientEvents(client);
-            DisposeClientSafe(client);
-        }
-
-        ResetSessionToIdle(notifyEnded: false, deletePartialOutput: true);
-        try
-        {
-            SessionCancelled?.Invoke();
-        }
-        finally
-        {
-            NotifySessionEndedIfNeeded();
-        }
-    }
-
-    private void HandleFailureOnUiThread(long generation, RecordingErrorCode errorCode, string? detail)
-    {
-        if (generation != _sessionGeneration || _state == RecordingSessionState.Idle)
-        {
-            return;
-        }
-
-        _sessionGeneration++;
-        IRecordingSessionClient? client = _activeClient;
-        _activeClient = null;
-        if (client is not null)
-        {
-            DetachClientEvents(client);
-            DisposeClientSafe(client);
-        }
-
-        ResetSessionToIdle(notifyEnded: false, deletePartialOutput: true);
-        RecordingSessionFailureInfo failure = FormatFailureInfo(errorCode, detail);
-        try
-        {
-            NotifySessionEndedIfNeeded();
-        }
-        finally
-        {
-            SessionFailed?.Invoke(failure);
-        }
-    }
-
-    private void ResetSessionToIdle(bool notifyEnded, bool deletePartialOutput)
+    private void ResetSessionToIdle(bool notifyEnded, bool deletePartialOutput, bool deleteTempDirectory = true)
     {
         string? outputToDelete = deletePartialOutput ? _activeOutputFilePath : null;
-        string? tempDirToDelete = _activeTempDirectory;
+        string? tempDirToDelete = deleteTempDirectory ? _activeTempDirectory : null;
 
         _state = RecordingSessionState.Idle;
         _isStartingWorker = false;
@@ -223,7 +168,10 @@ public sealed partial class RecordingSessionCoordinator
     private RecordingControlBarSnapshot BuildControlBarSnapshot()
     {
         bool missingPack = _probeResult is { MissingMediaFeaturePack: true };
-        bool canStart = !(_selectedFormat == RecordingFormat.Mp4 && missingPack);
+        bool canStart = !(_selectedFormat == RecordingFormat.Mp4 && missingPack)
+            && !_isStartingWorker
+            && !_isCancelling
+            && !_isFinalizingTerminal;
         string? noticeText = null;
         bool isWarning = false;
 
@@ -335,6 +283,29 @@ public sealed partial class RecordingSessionCoordinator
         }
     }
 
+    private Task InvokeOnUiThreadAsync(Action action)
+    {
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (_dispatcher.CheckAccess())
+        {
+            action();
+            return Task.CompletedTask;
+        }
+
+        try
+        {
+            return _dispatcher.InvokeAsync(action).Task;
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or TaskCanceledException)
+        {
+            return Task.CompletedTask;
+        }
+    }
+
     private static int ResolveFpsForFormat(RecordingFormat format, RecordingPreferences prefs)
     {
         return format == RecordingFormat.Gif ? prefs.GifFps : prefs.Mp4Fps;
@@ -395,6 +366,41 @@ public sealed partial class RecordingSessionCoordinator
         }
 
         return Math.Max(0L, fallbackBytes);
+    }
+
+    private static ValueTask DisposeClientAsyncSafe(IRecordingSessionClient? client)
+    {
+        if (client is null)
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        try
+        {
+            ValueTask disposeTask = client.DisposeAsync();
+            if (disposeTask.IsCompletedSuccessfully)
+            {
+                disposeTask.GetAwaiter().GetResult();
+                return ValueTask.CompletedTask;
+            }
+
+            return AwaitDisposeAsyncSafe(disposeTask);
+        }
+        catch
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        static async ValueTask AwaitDisposeAsyncSafe(ValueTask pending)
+        {
+            try
+            {
+                await pending.ConfigureAwait(false);
+            }
+            catch
+            {
+            }
+        }
     }
 
     private static void DisposeClientSafe(IRecordingSessionClient? client)

@@ -151,7 +151,9 @@ public sealed partial class RecordingControlBarWindow : Window
         StartRecordButton.IsEnabled = snapshot.CanStartRecording;
         StartRecordButton.ToolTip = snapshot.CanStartRecording
             ? "开始录制当前选区"
-            : "当前系统缺少 Windows 媒体功能包，请先切换为 GIF 格式";
+            : snapshot.MissingMediaFeaturePack && snapshot.Format == RecordingFormat.Mp4
+                ? "当前系统缺少 Windows 媒体功能包，请先切换为 GIF 格式"
+                : "正在启动录屏进程...";
 
         string formatTag = snapshot.Format == RecordingFormat.Gif ? "GIF" : "MP4";
         ReadySummaryText.Text = string.Create(

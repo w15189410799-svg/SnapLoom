@@ -33,10 +33,13 @@ public sealed partial class RecordingSessionCoordinator : IRecordingControlBarCa
     private readonly Func<nint, bool, bool> _tryExcludeFromCapture;
     private readonly string _tempRootDirectory;
 
+    private readonly object _clientLifecycleLock = new();
     private RecordingSessionState _state = RecordingSessionState.Idle;
     private long _sessionGeneration;
     private bool _beforeNotified;
     private bool _isStartingWorker;
+    private bool _isCancelling;
+    private bool _isFinalizingTerminal;
     private int _disposed;
 
     private MonitorInfo? _ownerMonitor;
@@ -54,6 +57,12 @@ public sealed partial class RecordingSessionCoordinator : IRecordingControlBarCa
     private string? _activeOutputFilePath;
     private string? _activeTempDirectory;
     private IRecordingSessionClient? _activeClient;
+    private IRecordingSessionClient? _teardownClient;
+    private string? _teardownOutputToDelete;
+    private string? _teardownTempDirToDelete;
+    private Task? _activeCancelTask;
+    private Task? _activeTerminalFinalizeTask;
+    private Task<RecordingWorkerEvent>? _activeStopTask;
 
     private RecordingRegionFrameWindow? _frameWindow;
     private RecordingControlBarWindow? _controlBarWindow;
@@ -114,7 +123,7 @@ public sealed partial class RecordingSessionCoordinator : IRecordingControlBarCa
 
     public RecordingSessionState State => _state;
 
-    public bool IsSessionActive => _state != RecordingSessionState.Idle;
+    public bool IsSessionActive => _state != RecordingSessionState.Idle || _isCancelling || _isFinalizingTerminal;
 
     public RecordingFormat SelectedFormat => _selectedFormat;
 
@@ -171,7 +180,7 @@ public sealed partial class RecordingSessionCoordinator : IRecordingControlBarCa
         RecordingPreferences prefs = (_preferencesProvider() ?? new RecordingPreferences()).Normalize();
         MediaFoundationProbeResult probeResult = RunProbeSafe();
 
-        _sessionGeneration++;
+        Interlocked.Increment(ref _sessionGeneration);
         _ownerMonitor = prep.OwnerMonitor;
         _alignedSelectionRect = prep.AlignedSelectionRect;
         _alignedRegion = prep.AlignedRegion;
@@ -223,7 +232,12 @@ public sealed partial class RecordingSessionCoordinator : IRecordingControlBarCa
 
     public bool SetFormat(RecordingFormat format)
     {
-        if (_state != RecordingSessionState.Ready || !Enum.IsDefined(format) || _selectedFormat == format)
+        if (_state != RecordingSessionState.Ready ||
+            _isStartingWorker ||
+            _isCancelling ||
+            _isFinalizingTerminal ||
+            !Enum.IsDefined(format) ||
+            _selectedFormat == format)
         {
             return false;
         }
@@ -241,7 +255,11 @@ public sealed partial class RecordingSessionCoordinator : IRecordingControlBarCa
 
     public bool SetCaptureCursor(bool captureCursor)
     {
-        if (_state != RecordingSessionState.Ready || _captureCursor == captureCursor)
+        if (_state != RecordingSessionState.Ready ||
+            _isStartingWorker ||
+            _isCancelling ||
+            _isFinalizingTerminal ||
+            _captureCursor == captureCursor)
         {
             return false;
         }
@@ -269,22 +287,44 @@ public sealed partial class RecordingSessionCoordinator : IRecordingControlBarCa
         }
 
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
-        _sessionGeneration++;
+        Interlocked.Increment(ref _sessionGeneration);
 
-        IRecordingSessionClient? client = _activeClient;
-        _activeClient = null;
-        if (client is not null)
+        IRecordingSessionClient? activeClient;
+        IRecordingSessionClient? teardownClient;
+        string? teardownOutput;
+        string? teardownTempDir;
+        lock (_clientLifecycleLock)
         {
-            DetachClientEvents(client);
-            try
-            {
-                client.Dispose();
-            }
-            catch
-            {
-            }
+            activeClient = _activeClient;
+            teardownClient = _teardownClient;
+            teardownOutput = _teardownOutputToDelete;
+            teardownTempDir = _teardownTempDirToDelete;
+            _activeClient = null;
+            _teardownClient = null;
+            _teardownOutputToDelete = null;
+            _teardownTempDirToDelete = null;
         }
 
-        ResetSessionToIdle(notifyEnded: true, deletePartialOutput: true);
+        if (activeClient is not null)
+        {
+            DetachClientEvents(activeClient);
+            DisposeClientSafe(activeClient);
+        }
+
+        if (teardownClient is not null && !ReferenceEquals(teardownClient, activeClient))
+        {
+            DetachClientEvents(teardownClient);
+            DisposeClientSafe(teardownClient);
+        }
+
+        _isCancelling = false;
+        _isFinalizingTerminal = false;
+        _activeCancelTask = null;
+        _activeTerminalFinalizeTask = null;
+        _activeStopTask = null;
+
+        ResetSessionToIdle(notifyEnded: true, deletePartialOutput: true, deleteTempDirectory: true);
+        TryDeleteFileSafe(teardownOutput);
+        TryDeleteDirectorySafe(teardownTempDir);
     }
 }
