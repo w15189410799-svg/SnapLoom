@@ -4,15 +4,15 @@
 
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?style=flat-square)
 ![.NET](https://img.shields.io/badge/.NET-8.0-512BD4?style=flat-square)
-![Version](https://img.shields.io/badge/Version-v1.9.0-00A8FF?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v2.0.0-00A8FF?style=flat-square)
 ![License](https://img.shields.io/badge/License-GPL--3.0-22C55E?style=flat-square)
 
-**SnapLoom** is an open-source, **100% local offline**, ultra-fast and low-memory screenshot & desktop visual studio for **Windows** (**v1.9.0**).  
-Built around crisp native screenshot ergonomics and pixel-accurate high-DPI alignment, SnapLoom unifies a **Multi-Capture Staging Queue** (paste multiple images at once via `Ctrl+V`, smart collage with one-click beautify frame, or Coding Agent `@path` export), **Dual-Mode Scrolling Capture**, **Dual-Track Multi-Language Offline OCR & Smart Redaction**, **Step Counter / Spotlight / Loupe Async Communication Tools**, a **Live Pinboard Studio**, **Multi-Format Export (PNG / JPEG / Lossy WebP), Safe Filename Templates & `Ctrl+Shift+S` Silent Quick-Save**, **Custom Local CLI Post-Processing Pipelines & Lightweight Local MCP Bridge**, a **Privacy-First Zero-SQLite Local Capture History Library**, and a **Zero-Dependency 7-Tab Native Dark Settings Center** — with zero ads, zero telemetry, zero login, and zero bundled model or SQLite bloat.
+**SnapLoom** is an open-source, **100% local offline**, ultra-fast and low-memory static & dynamic screen capture studio for **Windows** (**v2.0.0**).  
+Built around crisp native screenshot ergonomics and pixel-accurate high-DPI alignment, SnapLoom unifies **Zero-FFmpeg Native Dynamic Screen Recording (MP4 / GIF)**, a **Multi-Capture Staging Queue** (paste multiple images at once via `Ctrl+V`, smart collage with one-click beautify frame, or Coding Agent `@path` export), **Dual-Mode Scrolling Capture**, **Dual-Track Multi-Language Offline OCR & Smart Redaction**, **Step Counter / Spotlight / Loupe Async Communication Tools**, a **Live Pinboard Studio**, **Multi-Format Export (PNG / JPEG / Lossy WebP), Safe Filename Templates & `Ctrl+Shift+S` Silent Quick-Save**, **Custom Local CLI Post-Processing Pipelines & Lightweight Local MCP Bridge**, a **Privacy-First Zero-SQLite Local Capture History Library**, and a **Zero-Dependency 7-Tab Native Dark Settings Center** — with zero ads, zero telemetry, zero login, and zero bundled FFmpeg, model, or SQLite bloat.
 
 ---
 
-## Key Features (v1.9.0)
+## Key Features (v2.0.0)
 
 ### 1. Ultra-Fast Capture, High-DPI 1:1 Alignment & Vector Annotations
 - **Sub-50ms Warm Activation**: Resides quietly in the system tray with a customizable global hotkey (default `F1`); median GDI `SRCCOPY` capture `< 30ms` and warm overlay wake-up `~11ms`.
@@ -69,13 +69,22 @@ Built around crisp native screenshot ergonomics and pixel-accurate high-DPI alig
   - **Sensitive Window Auto-Skip**: Non-admin process inspection automatically skips password managers (KeePass, 1Password, Bitwarden, etc.), credential prompts, and Edge / Firefox private windows, with an honest disclosure that **Chrome / Brave do not expose incognito state once a webpage opens** — paired with one-click tray **Pause History (15 min)** and custom excluded processes in Settings.
 - **Keyboard-First Dark History Gallery**: Lazily instantiated and thoroughly torn down on close; auto-focuses multi-term search with filter chips (`All / Pinned / Redacted / Has Text`) and zero-loop one-key replay: Copy (`Enter`/`Ctrl+C`), Save As (`Ctrl+S`) / Quick-Save (`Ctrl+Shift+S`), Pin (`F3`), Enqueue (`Space`), Beautify (`B`), On-Demand OCR (`O`), Custom CLI Action, Pin Favorite (`P`), Reveal in Explorer, and inline-confirmed Wipe All.
 
-### 8. Multi-Format Export, Safe Filename Templates & Silent Quick-Save (v1.9.0)
+### 8. Multi-Format Export, Safe Filename Templates & Silent Quick-Save
 - **Zero-Bloat Multi-Format Encoding**: Pure Core SkiaSharp export supporting **PNG (lossless default)**, **JPEG (`50%–100%`)**, and **fast lossy WebP (safely capped at `95%` for instant response)**; Save As honors the final path extension strictly while keeping local history originals 100% lossless PNG.
 - **Safe Filename Templates & Collision-Free Writes**: Supports `{yyyy}`, `{MM}`, `{dd}`, `{HH}`, `{mm}`, `{ss}`, `{yyyyMMdd}`, `{HHmmss}`, `{window}`, `{w}`, `{h}` with live Settings preview; automatically strips invalid characters, collapses dangling separators on empty `{window}`, blocks path traversal and Windows reserved device names, and writes unique `_1 / _2` suffixes atomically via `FileMode.CreateNew`.
 - **Full-Chain Silent Quick-Save**: Press `Ctrl+Shift+S` across selection overlay, live pins, beautify preview, dual-pin compare, and the history gallery — or `Shift + Click Save` on the non-activating scrolling capture panel — to save directly without dialogs; optional **Auto-save silently on copy** (off by default; never triggers on history gallery replays or text-only copies).
 
-### 9. Native 7-Tab Dark Settings Center & Low-Memory Footprint
-- **Zero Third-Party UI Packages & Lazy Lifecycle**: Strictly keeps 7 clean tabs — General & Hotkeys (live recorder, bidirectional conflict guard & per-hotkey in-place conflict retry), **Capture & Export** (staging collage & beautify toggle, scrolling speed, default format/quality, live filename template preview, quick-save folder & auto-save on copy), Live Pinboard Studio, Privacy & History, Offline OCR Engine, Pipeline & MCP, and About & Open Source. Created lazily on demand and fully unsubscribed/destroyed on close (`0.00 MB` idle delta).
+### 9. Zero-FFmpeg Native Ultra-Lightweight Dynamic Screen Recording (MP4 / GIF · v2.0.0)
+- **One-Key Region Recording & Capture-Excluded Stealth UI**: Press `R` (or click the Record button) in capture selection to launch native WGC 1:1 physical-pixel region recording (even-aligned, silent yellow-border suppression on Windows 11). Both the hollow click-through border and the non-activating (`WS_EX_NOACTIVATE`) floating control bar apply `WDA_EXCLUDEFROMCAPTURE` so they never leak into recordings, with quick `MP4 / GIF` and cursor toggles in Ready state.
+- **Native MediaFoundation H.264 MP4 & Pure Managed Two-Pass GIF**:
+  - **MP4 (H.264)**: Zero-NuGet pure COM/vtable `IMFSinkWriter` with 16-bit fixed-point **BT.709** color conversion and dual-side color tags (zero BT.601 color shift), lightweight **`moov` FastStart** relocation for instant web playback, automatic hardware-to-software MFT fallback, and friendly Windows N/KN missing Media Feature Pack guidance with one-click GIF fallback;
+  - **GIF (High Quality, Low Peak RAM)**: Pure managed streaming two-pass encoder (incremental 33³ Wu histogram during capture, 255+1 optimal palette + error-threshold adaptive Bayer 4×4 dithering + AVX2 SIMD dirty-rect + zero-allocation hash LZW on stop) producing speckle-free static backgrounds with low peak memory.
+- **Short-Lived `--recorder-worker` Process Isolation**: Reuses the main app directory's WinRT DLLs (zero duplicated bloat) under a Win32 `ChildProcessJobObject` guard and exits immediately after each recording so the OS kernel reclaims 100% of closed-source GPU driver handles, maintaining **`0.00 MB`** idle RAM delta and `MediaResourceTracker == 0`.
+- **Pure `CF_HDROP` Delivery & History Isolation**: Writes only a file drop list (never mixing `CF_DIB`/PNG) so `Ctrl+V` pastes directly as an animated GIF or video into WeChat, Feishu/Lark, GitHub, and Discord, paired with a draggable completion capsule and compatible CLI pipeline triggers (`CustomActionMediaScope` blocks feeding recordings into OCR actions). Physically isolated from the static image history store so it never consumes the 150 MB LRU quota.
+- **Focused Scope**: v2.0.0 focuses strictly on crisp silent dynamic screen capture (no system/microphone audio track).
+
+### 10. Native 7-Tab Dark Settings Center & Low-Memory Footprint
+- **Zero Third-Party UI Packages & Lazy Lifecycle**: Strictly keeps 7 clean tabs — General & Hotkeys (live recorder, bidirectional conflict guard & per-hotkey in-place conflict retry), **Capture & Export** (staging collage & beautify toggle, scrolling speed, multi-format/quality/filename template preview, quick-save folder, plus full MP4/GIF recording preferences with on-demand lazy H.264 hardware/software probing), Live Pinboard Studio, Privacy & History, Offline OCR Engine, Pipeline & MCP (including `CustomActionMediaScope` editing), and About & Open Source. Created lazily on demand and fully unsubscribed/destroyed on close (`0.00 MB` idle delta).
 - **Deterministic Resource Hygiene**: Releases all GDI / DIBSection handles on session exit (`LiveDIBs = 0`), reclaims warm overlays after configurable idle minutes, and supports seamless elevated ↔ standard restart with hotkey handoff and per-user startup registration.
 
 ---
@@ -94,6 +103,7 @@ Built around crisp native screenshot ergonomics and pixel-accurate high-DPI alig
 | **Redaction & OCR** | `M` / `O` (selection active) | `M` one-click offline smart redaction; `O` offline OCR text extraction to clipboard |
 | **Redaction Tweak** | Click auto-redacted block / Hold `Alt` | Dismiss single block (`Ctrl+Z` restores); hold `Alt` to peek at preview (exports remain 100% redacted) |
 | **Scrolling** | `L` (selection active) | Launch dual-mode scrolling capture (`Slow/Normal/Fast`, auto-brake, enqueue/pin/save/`Shift+Click` quick-save/copy) |
+| **Recording** | `R` (selection active) | Start zero-FFmpeg native region recording (MP4/GIF); floating stealth bar toggles format/cursor, delivers pure `CF_HDROP` + draggable capsule |
 | **Annotations** | `V` · `1`–`9` · `0` | `V` Select · `1` Shapes · `2` Line/Polyline · `3` Pen · `4` Highlighter · `5` Mosaic · `6` Text · `7` Eraser · `8` Step Counter · `9` Spotlight · `0` Loupe |
 | **Annot. Helpers** | `Shift` / `Backspace` / `Delete` / `Ctrl+Z` & `Ctrl+Y` | Constrain shape/angle / Pop polyline vertex / Delete selected / Undo & Redo |
 | **Cancel** | Right-click / `Esc` | Right-click steps back cleanly; `Esc` exits capture immediately |
@@ -108,12 +118,12 @@ Built around crisp native screenshot ergonomics and pixel-accurate high-DPI alig
 
 ```text
 src/
-├── ScreenshotApp.Platform.Abstractions   # Pure net8.0 contracts (IOcrService, OcrEngineMode, PixelRect) — zero Windows/WPF deps
-├── ScreenshotApp.Core                    # Pure net8.0 + SkiaSharp: selection, vector annotations, smart redaction & N-col OCR layout, scrolling stitcher, queue/collage, pinboard & settings models
-├── ScreenshotApp.Platform.Windows        # net8.0-windows10.0.19041.0: GDI capture, dual-track OCR router & 206 Range pack manager, DWM snap, OpenClipboard, SendInput, hotkeys, tray, startup, elevation
+├── ScreenshotApp.Platform.Abstractions   # Pure net8.0 contracts (IOcrService, Recording IPC, PixelRect) — zero Windows/WPF deps
+├── ScreenshotApp.Core                    # Pure net8.0 + SkiaSharp: selection, vector annotations, smart redaction & N-col OCR layout, scrolling stitcher, queue/collage, BT.709 NV12 / two-pass GIF / MP4 FastStart codecs, pinboard & settings models
+├── ScreenshotApp.Platform.Windows        # net8.0-windows10.0.19041.0: GDI capture, WGC region capture & pure-vtable MediaFoundation H.264 encoder, dual-track OCR router & 206 Range pack manager, DWM snap, OpenClipboard, SendInput, hotkeys & tray
 ├── ScreenshotApp.OcrWorker               # Pure net8.0 isolated high-accuracy OCR worker (published to ocr-worker\, shares runtime\, 45s idle exit)
 ├── ScreenshotApp.Mcp                     # Pure net8.0 zero-NuGet MCP stdio bridge (published to mcp\SnapLoom.Mcp.exe, strictly <= 1 MB)
-└── ScreenshotApp.App.Windows             # Zero-dependency native WPF shell: PerMonitorV2 overlay, scrolling frame/panel, queue dock, live pinboard studio, 7-tab dark settings center & MCP capsule
+└── ScreenshotApp.App.Windows             # Zero-dependency native WPF shell (plus WPF-free short-lived --recorder-worker entrypoint): PerMonitorV2 overlay, scrolling/recording stealth frame & control bar, queue dock, live pinboard studio & 7-tab dark settings center
 tests/
 ├── ScreenshotApp.Core.Tests              # Pure Core algorithms & state machine unit tests
 ├── ScreenshotApp.Platform.Windows.Tests  # Windows platform & atomic OCR pack management tests
@@ -141,7 +151,7 @@ pwsh -File ./check.ps1
 
 ### Publish Portable Build & Verify Zero Bloat
 ```powershell
-# Default: runs check.ps1 -> publishes framework-dependent win-x64 build + SnapLoom-v1.9.0-win-x64-fd.zip
+# Default: runs check.ps1 -> publishes framework-dependent win-x64 build + SnapLoom-v2.0.0-win-x64-fd.zip
 pwsh -File ./publish.ps1
 
 # Directory & bloat-gate verification only (skip zip and check.ps1)
@@ -151,7 +161,7 @@ pwsh -File ./publish.ps1 -NoZip -SkipChecks
 pwsh -File ./publish.ps1 -SelfContained
 ```
 
-> `publish.ps1` enforces a strict release bloat & isolation gate: **0 `onnxruntime.dll`, 0 `.onnx`, 0 `.so`, 0 SQLite (`e_sqlite3.dll` / `Microsoft.Data.Sqlite.dll` / `SQLitePCLRaw*.dll`)**, zero `OcrWorker`/`SnapLoom.Mcp` assemblies leaked into the main app directory, and the isolated `mcp\` folder strictly **≤ 1.0 MB**.
+> `publish.ps1` enforces a strict release bloat & isolation gate: **0 FFmpeg (`ffmpeg.exe` / `ffprobe.exe` / `avcodec*.dll` / `avformat*.dll` / `x264*.dll` / `openh264*.dll`), 0 `onnxruntime.dll`, 0 `.onnx`, 0 `.so`, 0 SQLite (`e_sqlite3.dll` / `Microsoft.Data.Sqlite.dll` / `SQLitePCLRaw*.dll`)**, zero `OcrWorker`/`SnapLoom.Mcp` assemblies leaked into the main app directory, shared root WinRT DLLs for `--recorder-worker` (no duplicate copies), and the isolated `mcp\` folder strictly **≤ 1.0 MB**.
 
 ---
 

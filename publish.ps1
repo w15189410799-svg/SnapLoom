@@ -7,7 +7,7 @@ param(
     [ValidateSet('Release', 'Debug')]
     [string]$Configuration = 'Release',
 
-    [string]$Version = '1.9.0',
+    [string]$Version = '2.0.0',
 
     [switch]$SelfContained,
 
@@ -157,8 +157,8 @@ try {
 
     $files = @(Get-ChildItem -Path $publishDir -Recurse -File)
 
-    # 发版零主包膨胀与物理隔离硬门禁：严禁发布包混入 onnxruntime 原生库、Linux .so、任何 .onnx 模型、SQLite 原生/托管库，
-    # 且 OcrWorker / SnapLoom.Mcp 依赖不得泄漏到主程序根目录。
+    # 发版零主包膨胀与物理隔离硬门禁：严禁发布包混入 FFmpeg/原生音视频大库、onnxruntime 原生库、Linux .so、任何 .onnx 模型、SQLite 原生/托管库，
+    # 且 OcrWorker / SnapLoom.Mcp 依赖不得泄漏到主程序根目录（--recorder-worker 复用主程序同目录 WinRT DLL，零重复副本）。
     $forbiddenBloat = @(
         $files | Where-Object {
             $_.Name -ieq 'onnxruntime.dll' -or
@@ -171,12 +171,26 @@ try {
             $_.Name -ieq 'Microsoft.Data.Sqlite.dll' -or
             $_.Name -ilike 'SQLitePCLRaw*.dll' -or
             $_.Name -ilike 'System.Data.SQLite*.dll' -or
-            $_.Name -ilike 'libe_sqlite3*'
+            $_.Name -ilike 'libe_sqlite3*' -or
+            $_.Name -ieq 'ffmpeg.exe' -or
+            $_.Name -ieq 'ffprobe.exe' -or
+            $_.Name -ieq 'ffplay.exe' -or
+            $_.Name -ilike 'avcodec*.dll' -or
+            $_.Name -ilike 'avformat*.dll' -or
+            $_.Name -ilike 'avutil*.dll' -or
+            $_.Name -ilike 'swscale*.dll' -or
+            $_.Name -ilike 'swresample*.dll' -or
+            $_.Name -ilike 'avfilter*.dll' -or
+            $_.Name -ilike 'avdevice*.dll' -or
+            $_.Name -ilike 'postproc*.dll' -or
+            $_.Name -ilike 'libx264*.dll' -or
+            $_.Name -ilike 'x264*.dll' -or
+            $_.Name -ilike 'openh264*.dll'
         }
     )
     if ($forbiddenBloat.Count -gt 0) {
         $bloatList = ($forbiddenBloat | ForEach-Object { $_.FullName }) -join '; '
-        throw "Publish bloat gate violated! Forbidden native/model/SQLite files found: $bloatList"
+        throw "Publish bloat gate violated! Forbidden native/model/SQLite/FFmpeg files found: $bloatList"
     }
 
     $mcpFiles = @(Get-ChildItem -Path $mcpPublishDir -Recurse -File)
@@ -221,7 +235,7 @@ try {
     $totalMb = [Math]::Round($totalBytes / 1MB, 2)
     $mcpKb = [Math]::Round($mcpTotalBytes / 1KB, 2)
 
-    Write-Host "    Published $($files.Count) file(s), total $totalMb MB (0 onnxruntime.dll / 0 .onnx / 0 .so / 0 SQLite verified)." -ForegroundColor Green
+    Write-Host "    Published $($files.Count) file(s), total $totalMb MB (0 FFmpeg / 0 avcodec / 0 onnxruntime.dll / 0 .onnx / 0 .so / 0 SQLite verified)." -ForegroundColor Green
     Write-Host "    MCP bridge: $($mcpFiles.Count) file(s), $mcpKb KB (<= 1024 KB verified)." -ForegroundColor Green
     Write-Host "    Executable: $entryExe" -ForegroundColor Green
     Write-Host "    OcrWorker:  $workerEntryExe" -ForegroundColor Green

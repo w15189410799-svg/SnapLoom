@@ -11,6 +11,7 @@ public partial class CaptureSettingsView : UserControl
 {
     private readonly SettingsWindowBridge _bridge;
     private ExportSettingsSection? _exportSection;
+    private RecordingSettingsSection? _recordingSection;
     private bool _isBinding;
 
     public CaptureSettingsView(SettingsWindowBridge bridge)
@@ -21,9 +22,14 @@ public partial class CaptureSettingsView : UserControl
 
         _exportSection = new ExportSettingsSection(_bridge);
         ExportSectionHost.Content = _exportSection;
+
+        _recordingSection = new RecordingSettingsSection(_bridge);
+        RecordingSectionHost.Content = _recordingSection;
     }
 
     internal ExportSettingsSection? ExportSection => _exportSection;
+
+    internal RecordingSettingsSection? RecordingSection => _recordingSection;
 
     public void ApplySnapshot(AppSettingsSnapshot snapshot)
     {
@@ -63,6 +69,7 @@ public partial class CaptureSettingsView : UserControl
         }
 
         _exportSection?.ApplySnapshot(snapshot);
+        _recordingSection?.ApplySnapshot(snapshot);
     }
 
     public void Cleanup()
@@ -70,6 +77,10 @@ public partial class CaptureSettingsView : UserControl
         _exportSection?.Cleanup();
         ExportSectionHost.Content = null;
         _exportSection = null;
+
+        _recordingSection?.Cleanup();
+        RecordingSectionHost.Content = null;
+        _recordingSection = null;
     }
 
     private void OnQueuePreferenceChanged(object sender, RoutedEventArgs e)

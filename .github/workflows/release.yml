@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version without leading v (e.g. 1.9.0)'
+        description: 'Release version without leading v (e.g. 2.0.0)'
         required: true
-        default: '1.9.0'
+        default: '2.0.0'
         type: string
 
 permissions:
@@ -57,7 +57,7 @@ jobs:
       - name: Publish win-x64 portable package
         run: pwsh -File ./publish.ps1 -Runtime win-x64 -Version $env:RELEASE_VERSION -SkipChecks
 
-      - name: Verify zero bloat (onnxruntime/SQLite) and generate SHA256SUMS.txt
+      - name: Verify zero bloat (FFmpeg/onnxruntime/SQLite) and generate SHA256SUMS.txt
         run: |
           $artifactName = "SnapLoom-v$($env:RELEASE_VERSION)-win-x64-fd"
           $publishDir = Join-Path 'publish' $artifactName
@@ -68,7 +68,21 @@ jobs:
               $_.Name -ieq 'onnxruntime.dll' -or
               $_.Name -ieq 'e_sqlite3.dll' -or
               $_.Name -ieq 'Microsoft.Data.Sqlite.dll' -or
-              $_.Name -ilike 'SQLitePCLRaw*.dll'
+              $_.Name -ilike 'SQLitePCLRaw*.dll' -or
+              $_.Name -ieq 'ffmpeg.exe' -or
+              $_.Name -ieq 'ffprobe.exe' -or
+              $_.Name -ieq 'ffplay.exe' -or
+              $_.Name -ilike 'avcodec*.dll' -or
+              $_.Name -ilike 'avformat*.dll' -or
+              $_.Name -ilike 'avutil*.dll' -or
+              $_.Name -ilike 'swscale*.dll' -or
+              $_.Name -ilike 'swresample*.dll' -or
+              $_.Name -ilike 'avfilter*.dll' -or
+              $_.Name -ilike 'avdevice*.dll' -or
+              $_.Name -ilike 'postproc*.dll' -or
+              $_.Name -ilike 'libx264*.dll' -or
+              $_.Name -ilike 'x264*.dll' -or
+              $_.Name -ilike 'openh264*.dll'
             }
           )
           if ($bloatFiles.Count -gt 0) {

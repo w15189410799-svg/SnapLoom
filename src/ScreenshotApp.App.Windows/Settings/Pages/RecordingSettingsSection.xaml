@@ -1,0 +1,265 @@
+<UserControl x:Class="ScreenshotApp.App.Windows.Settings.Pages.RecordingSettingsSection"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Foreground="#FFF1F5F9"
+             FontFamily="Segoe UI, Microsoft YaHei UI">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/ScreenshotApp.App.Windows;component/Settings/SettingsStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+
+  <Border Style="{StaticResource SettingsCardStyle}">
+    <StackPanel>
+      <TextBlock Text="区域录屏与动态截屏（MP4 / GIF · 零 FFmpeg）" Style="{StaticResource SettingsCardTitleStyle}" />
+      <TextBlock Text="选区按 R 键一键启动原生 WGC 区域录屏，采用短生命周期独立子进程隔离硬件驱动（V2.0.0 专注纯粹无声动态截屏）。"
+                 Style="{StaticResource SettingsHintTextStyle}"
+                 Margin="0,4,0,12" />
+
+      <!-- 录制会话进行中提示 -->
+      <Border x:Name="RecordingActiveBanner" Visibility="Collapsed"
+              Background="{StaticResource SettingsAccentSoftBrush}"
+              BorderBrush="#4D00A8FF"
+              BorderThickness="1"
+              CornerRadius="6"
+              Padding="10,7"
+              Margin="0,0,0,10">
+        <TextBlock Text="当前有录屏会话进行中：已保存参数将在下一次录屏生效，就绪态控制条将自动同步格式与光标开关。"
+                   Foreground="{StaticResource SettingsTextPrimaryBrush}"
+                   FontSize="11.5"
+                   TextWrapping="Wrap" />
+      </Border>
+
+      <!-- 1. 本机 H.264 编码环境检测条 -->
+      <Border Background="{StaticResource SettingsSubCardBgBrush}"
+              BorderBrush="{StaticResource SettingsCardBorderBrush}"
+              BorderThickness="1"
+              CornerRadius="6"
+              Padding="12,10"
+              Margin="0,0,0,12">
+        <StackPanel>
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <TextBlock Text="本机 H.264 编码环境"
+                         Style="{StaticResource SettingsRowLabelStyle}"
+                         Margin="0,0,8,0" />
+              <Border x:Name="EnvironmentStatusBadge"
+                      Style="{StaticResource SettingsBadgeBorderStyle}"
+                      Background="{StaticResource SettingsCardBgBrush}"
+                      BorderBrush="{StaticResource SettingsCardBorderBrush}"
+                      BorderThickness="1">
+                <TextBlock x:Name="EnvironmentStatusBadgeText"
+                           Text="尚未检测"
+                           FontSize="11"
+                           FontWeight="SemiBold"
+                           Foreground="{StaticResource SettingsTextSecondaryBrush}" />
+              </Border>
+            </WrapPanel>
+            <Button x:Name="ReprobeEnvironmentButton"
+                    Grid.Column="1"
+                    Content="重新检测"
+                    Style="{StaticResource SettingsSecondaryButtonStyle}"
+                    Padding="10,4"
+                    Click="OnReprobeEnvironmentClick" />
+          </Grid>
+          <TextBlock x:Name="EnvironmentSummaryText"
+                     Text="仅在进入本页签或点击「重新检测」时按需探测本机 Media Foundation 编码器，静默常驻零开销。"
+                     Style="{StaticResource SettingsHintTextStyle}"
+                     Margin="0,6,0,0" />
+        </StackPanel>
+      </Border>
+
+      <!-- 2. 默认录屏格式 -->
+      <TextBlock Text="默认录屏格式" Style="{StaticResource SettingsRowLabelStyle}" Margin="0,0,0,7" />
+      <WrapPanel Margin="0,0,0,12">
+        <RadioButton x:Name="FormatMp4Radio" GroupName="RecordingFormatGroup" Content="MP4 (H.264 高清)"
+                     Style="{StaticResource SettingsSegmentRadioStyle}" Checked="OnFormatChanged" />
+        <RadioButton x:Name="FormatGifRadio" GroupName="RecordingFormatGroup" Content="GIF (纯托管高画质)"
+                     Style="{StaticResource SettingsSegmentRadioStyle}" Checked="OnFormatChanged" />
+      </WrapPanel>
+
+      <Border Height="1" Background="{StaticResource SettingsDividerBrush}" Margin="0,0,0,12" />
+
+      <!-- 3. MP4 参数 -->
+      <TextBlock Text="MP4 帧率" Style="{StaticResource SettingsRowLabelStyle}" Margin="0,0,0,7" />
+      <WrapPanel Margin="0,0,0,12">
+        <RadioButton x:Name="Mp4Fps30Radio" GroupName="RecordingMp4FpsGroup" Content="30 fps (推荐)"
+                     Style="{StaticResource SettingsSegmentRadioStyle}" Checked="OnMp4FpsChanged" />
+        <RadioButton x:Name="Mp4Fps60Radio" GroupName="RecordingMp4FpsGroup" Content="60 fps"
+                     Style="{StaticResource SettingsSegmentRadioStyle}" Checked="OnMp4FpsChanged" />
+      </WrapPanel>
+
+      <Grid Margin="0,0,0,4">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Text="MP4 编码质量 (55% ~ 95%)" Style="{StaticResource SettingsRowLabelStyle}" />
+        <TextBlock x:Name="Mp4QualityValueText" Grid.Column="1" Text="78%"
+                   FontFamily="Consolas, Segoe UI" FontSize="12" FontWeight="SemiBold"
+                   Foreground="{StaticResource SettingsAccentBrush}" VerticalAlignment="Center" />
+      </Grid>
+      <Slider x:Name="Mp4QualitySlider"
+              Minimum="55"
+              Maximum="95"
+              Value="78"
+              TickFrequency="1"
+              IsSnapToTickEnabled="True"
+              IsMoveToPointEnabled="True"
+              Margin="0,2,0,4"
+              ValueChanged="OnMp4QualitySliderValueChanged" />
+      <TextBlock x:Name="Mp4QualityHintText"
+                 Text="推荐 75% ~ 85%（默认 78%）：采用 BT.709 准确色彩与 FastStart 秒播封装，兼顾画质与体积。"
+                 Style="{StaticResource SettingsHintTextStyle}"
+                 Margin="0,0,0,12" />
+
+      <Grid Margin="0,0,0,4">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Text="MP4 单次最大保护时长 (30 秒 ~ 30 分钟)" Style="{StaticResource SettingsRowLabelStyle}" />
+        <TextBlock x:Name="MaxMp4DurationValueText" Grid.Column="1" Text="5 分钟 (300 秒)"
+                   FontFamily="Consolas, Segoe UI" FontSize="12" FontWeight="SemiBold"
+                   Foreground="{StaticResource SettingsAccentBrush}" VerticalAlignment="Center" />
+      </Grid>
+      <Slider x:Name="MaxMp4DurationSlider"
+              Minimum="30"
+              Maximum="1800"
+              Value="300"
+              SmallChange="10"
+              LargeChange="60"
+              TickFrequency="1"
+              IsSnapToTickEnabled="True"
+              IsMoveToPointEnabled="True"
+              Margin="0,2,0,12"
+              ValueChanged="OnMaxMp4DurationSliderValueChanged" />
+
+      <Border Height="1" Background="{StaticResource SettingsDividerBrush}" Margin="0,0,0,12" />
+
+      <!-- 4. GIF 参数与保护上限 -->
+      <TextBlock Text="GIF 帧率" Style="{StaticResource SettingsRowLabelStyle}" Margin="0,0,0,7" />
+      <WrapPanel Margin="0,0,0,12">
+        <RadioButton x:Name="GifFps10Radio" GroupName="RecordingGifFpsGroup" Content="10 fps"
+                     Style="{StaticResource SettingsSegmentRadioStyle}" Checked="OnGifFpsChanged" />
+        <RadioButton x:Name="GifFps12Radio" GroupName="RecordingGifFpsGroup" Content="12 fps (推荐)"
+                     Style="{StaticResource SettingsSegmentRadioStyle}" Checked="OnGifFpsChanged" />
+        <RadioButton x:Name="GifFps15Radio" GroupName="RecordingGifFpsGroup" Content="15 fps"
+                     Style="{StaticResource SettingsSegmentRadioStyle}" Checked="OnGifFpsChanged" />
+      </WrapPanel>
+
+      <Grid Margin="0,0,0,4">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Text="GIF 单次最大保护时长 (5 ~ 60 秒)" Style="{StaticResource SettingsRowLabelStyle}" />
+        <TextBlock x:Name="MaxGifDurationValueText" Grid.Column="1" Text="30 秒"
+                   FontFamily="Consolas, Segoe UI" FontSize="12" FontWeight="SemiBold"
+                   Foreground="{StaticResource SettingsAccentBrush}" VerticalAlignment="Center" />
+      </Grid>
+      <Slider x:Name="MaxGifDurationSlider"
+              Minimum="5"
+              Maximum="60"
+              Value="30"
+              TickFrequency="1"
+              IsSnapToTickEnabled="True"
+              IsMoveToPointEnabled="True"
+              Margin="0,2,0,12"
+              ValueChanged="OnMaxGifDurationSliderValueChanged" />
+
+      <Border Height="1" Background="{StaticResource SettingsDividerBrush}" Margin="0,0,0,12" />
+
+      <!-- 5. 录制鼠标光标 -->
+      <Grid Margin="0,0,0,12">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <StackPanel>
+          <TextBlock Text="录制鼠标光标" Style="{StaticResource SettingsRowLabelStyle}" />
+          <TextBlock Text="默认开启；录屏就绪态也可在悬浮控制条随时临时切换。"
+                     Style="{StaticResource SettingsHintTextStyle}" Margin="0,2,12,0" />
+        </StackPanel>
+        <CheckBox x:Name="CaptureCursorToggle" Grid.Column="1"
+                  Style="{StaticResource SettingsToggleSwitchStyle}"
+                  Checked="OnCaptureCursorChanged" Unchecked="OnCaptureCursorChanged" />
+      </Grid>
+
+      <Border Height="1" Background="{StaticResource SettingsDividerBrush}" Margin="0,0,0,12" />
+
+      <!-- 6. 录屏文件名模板与实时样例预览 -->
+      <TextBlock Text="录屏文件名模板" Style="{StaticResource SettingsRowLabelStyle}" Margin="0,0,0,6" />
+      <Grid Margin="0,0,0,6">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBox x:Name="FileNameTemplateTextBox"
+                 MaxLength="120"
+                 Style="{StaticResource SettingsTextBoxStyle}"
+                 TextChanged="OnTemplateTextChanged"
+                 LostKeyboardFocus="OnTemplateLostKeyboardFocus" />
+        <Button x:Name="ResetTemplateButton" Grid.Column="1" Content="重置默认"
+                Style="{StaticResource SettingsSecondaryButtonStyle}" Margin="8,0,0,0"
+                Click="OnResetTemplateClick" />
+      </Grid>
+      <Border Background="{StaticResource SettingsSubCardBgBrush}"
+              BorderBrush="{StaticResource SettingsCardBorderBrush}"
+              BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,6">
+        <StackPanel>
+          <TextBlock Text="实时样例预览（示例窗口：Visual Studio Code · 1920×1080）"
+                     FontSize="11" Foreground="{StaticResource SettingsTextMutedBrush}" />
+          <TextBlock x:Name="FileNamePreviewText"
+                     FontFamily="Consolas, Segoe UI, Microsoft YaHei UI"
+                     FontSize="12" FontWeight="SemiBold"
+                     Foreground="{StaticResource SettingsTextPrimaryBrush}"
+                     TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+        </StackPanel>
+      </Border>
+      <TextBlock Text="占位符：{yyyy} {MM} {dd} {HH} {mm} {ss} {yyyyMMdd} {HHmmss} {window} {w} {h}（自动清洗非法字符、防路径穿越与重名覆盖）"
+                 Style="{StaticResource SettingsHintTextStyle}"
+                 Margin="0,0,0,12" />
+
+      <Border Height="1" Background="{StaticResource SettingsDividerBrush}" Margin="0,0,0,12" />
+
+      <!-- 7. 录屏输出目录 -->
+      <TextBlock Text="录屏输出目录" Style="{StaticResource SettingsRowLabelStyle}" Margin="0,0,0,6" />
+      <Border Background="{StaticResource SettingsSubCardBgBrush}"
+              BorderBrush="{StaticResource SettingsCardBorderBrush}"
+              BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,8">
+        <TextBlock x:Name="OutputDirectoryText"
+                   FontSize="12"
+                   Foreground="{StaticResource SettingsTextSecondaryBrush}"
+                   TextTrimming="CharacterEllipsis"
+                   TextWrapping="NoWrap" />
+      </Border>
+      <WrapPanel Margin="0,0,0,12">
+        <Button x:Name="BrowseOutputDirectoryButton" Content="选择目录..."
+                Style="{StaticResource SettingsSecondaryButtonStyle}" Margin="0,0,8,0"
+                Click="OnBrowseOutputDirectoryClick" />
+        <Button x:Name="ResetOutputDirectoryButton" Content="重置默认"
+                Style="{StaticResource SettingsSecondaryButtonStyle}" Margin="0,0,8,0"
+                Click="OnResetOutputDirectoryClick" />
+        <Button x:Name="OpenOutputDirectoryButton" Content="打开目录"
+                Style="{StaticResource SettingsSecondaryButtonStyle}"
+                Click="OnOpenOutputDirectoryClick" />
+      </WrapPanel>
+
+      <!-- 8. 交付与隔离轻提示 -->
+      <Border Background="{StaticResource SettingsSubCardBgBrush}"
+              BorderBrush="{StaticResource SettingsCardBorderBrush}"
+              BorderThickness="1" CornerRadius="6" Padding="10,8">
+        <TextBlock x:Name="DeliveryIsolationHintText"
+                   Text="交付与隔离说明：录屏完成后仅写入纯文件列表（CF_HDROP），可直接粘贴至微信、飞书、GitHub 或 Discord 作为动图/视频发送；录屏与本地静图历史库物理隔离，不占用历史配额。"
+                   Style="{StaticResource SettingsHintTextStyle}" />
+      </Border>
+    </StackPanel>
+  </Border>
+</UserControl>

@@ -6,7 +6,7 @@ using ScreenshotApp.Core.Mcp;
 namespace ScreenshotApp.Core.Settings;
 
 /// <summary>
-/// 设置中心左侧导航分区枚举（完整覆盖 V1.9.0 七大核心页签）。
+/// 设置中心左侧导航分区枚举（完整覆盖 V2.0.0 七大核心页签）。
 /// </summary>
 public enum SettingsNavigationSection
 {
@@ -30,12 +30,23 @@ public enum McpBridgeRuntimeStatus
 }
 
 /// <summary>
+/// 本机动态截屏（MediaFoundation H.264）编码环境只读探测快照（纯 Core 模型，严禁引用 Platform.Windows）。
+/// </summary>
+public sealed record RecordingEnvironmentSnapshot(
+    bool IsProbed = false,
+    bool IsMp4Available = false,
+    bool HasHardwareH264Encoder = false,
+    bool HasSoftwareH264Encoder = false,
+    bool MissingMediaFeaturePack = false,
+    string DiagnosticSummary = "");
+
+/// <summary>
 /// 设置中心只读状态快照模型（纯 Core 不可变 record，汇总全部页签配置态与运行态数据）。
 /// </summary>
 public sealed record AppSettingsSnapshot
 {
     // 应用与开源品牌元信息
-    public string AppVersion { get; init; } = "1.9.0";
+    public string AppVersion { get; init; } = "2.0.0";
 
     public string BrandName { get; init; } = "SnapLoom";
 
@@ -71,7 +82,7 @@ public sealed record AppSettingsSnapshot
 
     public string ConfigDirectoryPath { get; init; } = string.Empty;
 
-    // 采拍与导出（连拍队列 + 滚动长截图 + 多格式导出与快速保存）
+    // 采拍与导出（连拍队列 + 滚动长截图 + 多格式导出与快速保存 + 区域录屏 MP4/GIF）
     public QueuePreferences QueuePreferences { get; init; } = new();
 
     public int CurrentQueueCount { get; init; }
@@ -81,6 +92,14 @@ public sealed record AppSettingsSnapshot
     public ExportPreferences ExportPreferences { get; init; } = new();
 
     public string DefaultQuickSaveDirectoryPath { get; init; } = string.Empty;
+
+    public RecordingPreferences RecordingPreferences { get; init; } = new();
+
+    public string DefaultRecordingOutputDirectoryPath { get; init; } = string.Empty;
+
+    public RecordingEnvironmentSnapshot RecordingEnvironment { get; init; } = new();
+
+    public bool IsRecordingSessionActive { get; init; }
 
     // 活贴图与工作台
     public PinPreferences PinPreferences { get; init; } = new();

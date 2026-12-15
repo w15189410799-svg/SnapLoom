@@ -4,15 +4,15 @@
 
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?style=flat-square)
 ![.NET](https://img.shields.io/badge/.NET-8.0-512BD4?style=flat-square)
-![Version](https://img.shields.io/badge/Version-v1.9.0-00A8FF?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v2.0.0-00A8FF?style=flat-square)
 ![License](https://img.shields.io/badge/License-GPL--3.0-22C55E?style=flat-square)
 
-**SnapLoom** 是一款面向 **Windows 平台、100% 本地离线、极速低内存** 的开源截图与桌面视觉工作台（**V1.9.0**）。  
-在对齐极速基础截屏与高 DPI 精准像素对齐手感的基础上，完整整合 **多图连拍暂存队列（一次 `Ctrl+V` 粘贴多图 / 智能拼图与美化出片 / Coding Agent `@path`）**、**双模式稳健滚动长截图**、**双轨多语离线 OCR 与容错智能脱敏**、**活贴图与桌面视觉工作台**、**步骤序号 / 聚光灯 / 局部放大镜异步沟通标注**、**PNG / JPEG / 有损 WebP 多格式导出与 `Ctrl+Shift+S` 静默快速保存**、**自定义本地 CLI 后处理管道与轻量本地 MCP 桥接**、**隐私优先轻量本地截屏历史库（零 SQLite / 秒级多词快搜）** 以及 **零第三方依赖纯原生 7 页签深色设置中心**——全程无广告、无遥测、无强制登录，主发布包零重型模型与 SQLite 膨胀。
+**SnapLoom** 是一款面向 **Windows 平台、100% 本地离线、极速低内存** 的开源静动合一截屏与桌面视觉工作台（**V2.0.0**）。  
+在对齐极速基础截屏与高 DPI 精准像素对齐手感的基础上，完整整合 **零 FFmpeg 原生超轻量动态截屏（MP4 / GIF）**、**多图连拍暂存队列（一次 `Ctrl+V` 粘贴多图 / 智能拼图与美化出片 / Coding Agent `@path`）**、**双模式稳健滚动长截图**、**双轨多语离线 OCR 与容错智能脱敏**、**活贴图与桌面视觉工作台**、**步骤序号 / 聚光灯 / 局部放大镜异步沟通标注**、**PNG / JPEG / 有损 WebP 多格式导出与 `Ctrl+Shift+S` 静默快速保存**、**自定义本地 CLI 后处理管道与轻量本地 MCP 桥接**、**隐私优先轻量本地截屏历史库（零 SQLite / 秒级多词快搜）** 以及 **零第三方依赖纯原生 7 页签深色设置中心**——全程无广告、无遥测、无强制登录，主发布包零 FFmpeg、零重型模型与 SQLite 膨胀。
 
 ---
 
-## 核心特性（V1.9.0）
+## 核心特性（V2.0.0）
 
 ### 1. 极速基础截屏、高 DPI 精准对齐与分组矢量标注
 - **毫秒级热唤起**：系统托盘静默常驻，支持自定义全局热键（默认 `F1`）触发全屏冻结；GDI `SRCCOPY` 全屏抓取中位 `< 30ms`、覆盖窗热唤起约 `11ms`。
@@ -69,13 +69,22 @@
   - **敏感窗口自动跳过**：无需管理员权限自动识别并跳过 KeePass / 1Password / Bitwarden 等密码管理器、系统凭据窗及 Edge / Firefox 无痕窗；同时坦诚提示 **Chrome / Brave 打开具体网页后系统不暴露无痕状态**，访问敏感网页可随时通过托盘「暂停历史记录（15 分钟）」或设置页自定义排除进程。
 - **全键盘深色历史快搜画廊**：单例懒创建、关窗 6 步零残留销毁；打开即聚焦多词搜索框与筛选芯片（`全部 / 收藏 / 已脱敏 / 有文字`），支持全键盘一键复现：复制 (`Enter`/`Ctrl+C`)、另存 (`Ctrl+S`) / 快存 (`Ctrl+Shift+S`)、贴图 (`F3`)、入队 (`Space`)、美化出片 (`B`)、按需补做离线 OCR (`O`)、自定义 CLI 动作、收藏锁定 (`P`)、定位文件与就地内联确认一键焚毁（所有复现均跳过历史回环）。
 
-### 8. 多格式导出、安全命名模板与静默快速保存（V1.9.0）
+### 8. 多格式导出、安全命名模板与静默快速保存
 - **多格式无膨胀编码**：纯 Core SkiaSharp 统一支持 **PNG（无损默认）/ JPEG（质量 50%~100%）/ 有损 WebP（质量安全上限 95%，瞬时编码零卡顿）**；另存为弹窗严格以最终路径扩展名为准，且非 PNG 导出绝不污染本地历史库的无损 PNG 原图。
 - **安全文件名模板与防覆盖落盘**：支持 `{yyyy}`、`{MM}`、`{dd}`、`{HH}`、`{mm}`、`{ss}`、`{yyyyMMdd}`、`{HHmmss}`、`{window}`、`{w}`、`{h}` 占位符与设置页实时预览；自动清洗非法字符、折叠空 `{window}` 连接符、剥离路径穿越并拦截 Windows 保留设备名，重名通过原子 `CreateNew` 自动 `_1 / _2` 递增绝不覆写旧文件。
 - **全链路一键静默快速保存**：截屏选区、活贴图、美化预览窗、双图对比窗与历史画廊均支持 `Ctrl+Shift+S` 免弹窗直接落盘并轻提示，非抢焦点滚动长截图控制条支持 `Shift + 点击保存` 快速落盘；同时提供可选「复制截图时自动静默保存」（默认关闭，历史画廊复现与纯文本复制不误触发）。
 
-### 9. 纯原生深色设置中心与极简低内存架构
-- **零第三方 UI 依赖、按需懒创建**：严格保持克制 7 大页签——「常规与热键（实时录制、双向防撞键与 4 项冲突热键原地重试）」「**采拍与导出**（连拍拼图与美化开关、滚动速度、多格式/质量/文件名模板实时预览、快速保存目录与复制自动保存）」「活贴图工作台」「隐私与历史」「离线 OCR 引擎」「管道与 MCP」「关于与开源」；窗口关闭即彻底退订并销毁，静默常驻 **`0.00 MB`** 增量。
+### 9. 零 FFmpeg 原生超轻量动态截屏（MP4 / GIF · V2.0.0）
+- **一键选区录屏与防穿帮隐身界面**：选区态按 `R` 或点击录屏图标即启动区域录屏（支持单显 1:1 物理像素裁剪、偶数对齐与 Win11 静默抑黄框）；镂空穿透高亮框与 `WS_EX_NOACTIVATE` 悬浮控制条均施加 `WDA_EXCLUDEFROMCAPTURE`，画面零穿帮且不抢焦点，支持就绪态快速切换 `MP4 / GIF` 与光标开关。
+- **原生 MediaFoundation H.264 MP4 与纯托管流式两遍法 GIF**：
+  - **MP4（H.264）**：纯 COM/vtable 直调系统 `IMFSinkWriter`，内置 16 位定点 **BT.709** 色彩转换与双端色彩标签消除偏色、轻量 **`moov` FastStart** 前置重排保障网页秒播，支持硬编转软编自动降级与 Windows N/KN 缺少 Media Feature Pack 友好中文提示（可一键改录 GIF）；
+  - **GIF（高画质低内存）**：纯托管流式两遍法引擎（录制期增量累加 33³ Wu 直方图，停录后算 255+1 调色板 + 色差阈值自适应 Bayer 4×4 抖动 + AVX2 SIMD 脏矩形 + 零分配哈希 LZW），静态画面零雪花且峰值内存可控。
+- **短生命周期 `--recorder-worker` 子进程隔离**：复用主程序同目录 WinRT DLL 实现零重复体积膨胀，由 `ChildProcessJobObject` 防孤儿守护；录完即退出由 OS 内核 100% 回收闭源显卡驱动句柄，常驻进程维持 **`0.00 MB`** 增量与 `MediaResourceTracker == 0`。
+- **纯 `CF_HDROP` 交付与历史库隔离**：落盘后仅写入纯文件列表（绝不混写 `CF_DIB`/PNG），可直接 `Ctrl+V` 粘贴至微信、飞书、GitHub 或 Discord 作为动图/视频发送；同步弹出可拖拽完成胶囊，支持兼容自定义 CLI 管道联动（`CustomActionMediaScope` 强制拦截 OCR 误喂），且与本地静图历史库物理隔离不占用历史配额。
+- **专注边界**：V2.0.0 专注纯粹无声高质量动态截屏，暂不含系统声/麦克风音频轨道。
+
+### 10. 纯原生深色设置中心与极简低内存架构
+- **零第三方 UI 依赖、按需懒创建**：严格保持克制 7 大页签——「常规与热键（实时录制、双向防撞键与 4 项冲突热键原地重试）」「**采拍与导出**（连拍拼图与美化开关、滚动速度、多格式/质量/文件名模板实时预览、快速保存目录，以及按需懒探测本机 H.264 环境的区域录屏 MP4/GIF 全套参数）」「活贴图工作台」「隐私与历史」「离线 OCR 引擎」「管道与 MCP（含 `CustomActionMediaScope` 适用媒体配置）」「关于与开源」；窗口关闭即彻底退订并销毁，静默常驻 **`0.00 MB`** 增量。
 - **低内存与权限平滑交接**：退出会话立即释放全部 GDI / DIBSection（`LiveDIBs = 0`），空闲自动回收覆盖窗；支持托盘一键双向提权 ↔ 降权热键无缝交接与当前用户级开机自启。
 
 ---
@@ -94,6 +103,7 @@
 | **智能脱敏 & OCR** | `M` / `O`（选区态） | `M` 一键本地智能脱敏打码；`O` 极速离线提取文字写入剪贴板 |
 | **脱敏微调** | 悬停单击自动脱敏块 / 按住 `Alt` | 单击撤除单块脱敏（`Ctrl+Z` 原位恢复）；按住 `Alt` 临时透视底层原文（导出仍 100% 完整打码） |
 | **滚动长截图** | `L`（选区态） | 进入滚动长截图：自动/手动双模式、`慢/标/快` 速度切换、移鼠刹车，支持入队/贴图/另存（`Shift+点击` 快存）/复制 |
+| **区域录屏** | `R`（选区态） | 一键启动零 FFmpeg 原生区域录屏（MP4/GIF），悬浮控制条切换格式与光标，落盘纯 `CF_HDROP` 并弹出可拖拽完成胶囊 |
 | **标注工具** | `V` · `1`~`9` · `0` | `V` 选择编辑 · `1` 图形 · `2` 线条/折线 · `3` 画笔 · `4` 记号笔 · `5` 马赛克 · `6` 文字 · `7` 橡皮擦 · `8` 步骤序号 · `9` 聚光灯 · `0` 局部放大镜 |
 | **标注辅助** | `Shift` / `Backspace` / `Delete` / `Ctrl+Z` & `Ctrl+Y` | 正形与 45° 锁角 / 折线回退顶点 / 删除选中标注 / 撤销重做 |
 | **截屏取消** | 右键 / `Esc` | 右键逐层回退（编辑→标注→选区→吸附→退出）；`Esc` 直接退出 |
@@ -108,12 +118,12 @@
 
 ```text
 src/
-├── ScreenshotApp.Platform.Abstractions   # 纯 net8.0 零 Windows 依赖接口契约（IOcrService / OcrEngineMode / PixelRect）
-├── ScreenshotApp.Core                    # 纯 net8.0 + SkiaSharp：选区、矢量标注与三语义橡皮擦、智能脱敏与通用 N 列表格排版、滚动拼接、连拍队列与拼图、活贴图工作台模型、设置快照
-├── ScreenshotApp.Platform.Windows        # net8.0-windows10.0.19041.0：GDI 抓屏、双轨 OCR 路由与 206 Range 离线包管理、DWM 吸附、OpenClipboard、SendInput、热键、托盘、自启、提权降权
+├── ScreenshotApp.Platform.Abstractions   # 纯 net8.0 零 Windows 依赖接口契约（IOcrService / Recording IPC / PixelRect）
+├── ScreenshotApp.Core                    # 纯 net8.0 + SkiaSharp：选区、矢量标注与三语义橡皮擦、智能脱敏与 N 列表格排版、滚动拼接、连拍拼图、BT.709 NV12 / 两遍法 GIF / MP4 FastStart 录屏内核、活贴图与设置快照
+├── ScreenshotApp.Platform.Windows        # net8.0-windows10.0.19041.0：GDI 抓屏、WGC 区域录屏与纯 vtable MediaFoundation H.264 编码、双轨 OCR 路由与 206 Range 离线包、DWM 吸附、OpenClipboard、SendInput、热键与托盘
 ├── ScreenshotApp.OcrWorker               # 纯 net8.0 独立高精度 OCR 子进程（隔离发布于 ocr-worker\，复用共享 runtime\，空闲 45s 自动退出）
 ├── ScreenshotApp.Mcp                     # 纯 net8.0 零 NuGet 极轻 MCP stdio 桥接（隔离发布于 mcp\SnapLoom.Mcp.exe，总增量 ≤ 1 MB）
-└── ScreenshotApp.App.Windows             # 零第三方 UI 依赖纯原生 WPF 壳：PerMonitorV2 覆盖窗、滚动镂空穿透框、悬浮队列胶囊、活贴图工作台、7 页签深色设置中心与 MCP 确认胶囊
+└── ScreenshotApp.App.Windows             # 零第三方 UI 依赖纯原生 WPF 壳（含无 WPF 短生命周期 --recorder-worker 录屏入口）：PerMonitorV2 覆盖窗、滚动/录屏穿透框与隐身控制条、悬浮队列、活贴图工作台与 7 页签深色设置中心
 tests/
 ├── ScreenshotApp.Core.Tests              # 纯 Core 算法与状态机单测
 ├── ScreenshotApp.Platform.Windows.Tests  # Windows 平台适配与 OCR 包原子管理单测
@@ -141,7 +151,7 @@ pwsh -File ./check.ps1
 
 ### 便携版发布与零膨胀校验
 ```powershell
-# 默认：运行 check.ps1 -> 发布 win-x64 轻量框架依赖版并输出 SnapLoom-v1.9.0-win-x64-fd.zip
+# 默认：运行 check.ps1 -> 发布 win-x64 轻量框架依赖版并输出 SnapLoom-v2.0.0-win-x64-fd.zip
 pwsh -File ./publish.ps1
 
 # 仅验证目录与零膨胀门禁（不打包 zip、跳过重复 check）
@@ -151,7 +161,7 @@ pwsh -File ./publish.ps1 -NoZip -SkipChecks
 pwsh -File ./publish.ps1 -SelfContained
 ```
 
-> `publish.ps1` 内置发版硬门禁：自动校验发布包中 **0 `onnxruntime.dll`、0 `.onnx`、0 `.so`、0 SQLite（`e_sqlite3.dll` / `Microsoft.Data.Sqlite.dll` / `SQLitePCLRaw*.dll`）**，`OcrWorker` / `SnapLoom.Mcp` 依赖严禁泄漏至主程序根目录，且独立 `mcp\` 目录严格 **≤ 1.0 MB**。
+> `publish.ps1` 内置发版硬门禁：自动校验发布包中 **0 FFmpeg（`ffmpeg.exe` / `ffprobe.exe` / `avcodec*.dll` / `avformat*.dll` / `x264*.dll` / `openh264*.dll`）、0 `onnxruntime.dll`、0 `.onnx`、0 `.so`、0 SQLite（`e_sqlite3.dll` / `Microsoft.Data.Sqlite.dll` / `SQLitePCLRaw*.dll`）**，`OcrWorker` / `SnapLoom.Mcp` 依赖严禁泄漏至主程序根目录，`--recorder-worker` 共享主目录零重复 WinRT 副本，且独立 `mcp\` 目录严格 **≤ 1.0 MB**。
 
 ---
 

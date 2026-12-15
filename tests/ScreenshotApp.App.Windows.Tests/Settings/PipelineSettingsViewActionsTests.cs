@@ -112,6 +112,83 @@ public sealed class PipelineSettingsViewActionsTests
     }
 
     [Fact]
+    public void PipelineSettingsView_CustomActionMediaScope_PreservesScopeBadgesAndBlocksRecordingOcrPlaceholders()
+    {
+        RunOnStaThread(() =>
+        {
+            PipelineTestHost host = new(new AppSettingsSnapshot());
+            SettingsWindow window = new(host.Bridge, SettingsNavigationSection.Pipeline);
+            try
+            {
+                window.Show();
+                PipelineSettingsView view = Assert.IsType<PipelineSettingsView>(window.CurrentPipelineView);
+
+                // 1. 新建「仅静图」默认动作 -> 卡片无多余媒体徽章
+                Click(view.NewActionButton);
+                Assert.True(view.MediaScopeImageOnlyRadio.IsChecked);
+                view.ActionNameTextBox.Text = "静图上传";
+                view.ActionExecutableTextBox.Text = "python";
+                view.ActionArgumentsTextBox.Text = $"upload.py{Environment.NewLine}{{file}}";
+                Click(view.SaveActionButton);
+
+                CustomActionConfig imgAction = Assert.Single(host.Snapshot.PipelinePreferences.CustomActions);
+                Assert.Equal(CustomActionMediaScope.ImageOnly, imgAction.MediaScope);
+                Assert.Throws<InvalidOperationException>(() =>
+                    FindControlByTag<Border>(view.ActionsListPanel, $"action-media-badge:{imgAction.Id}"));
+
+                // 2. 新建「仅录屏」动作且参数含 {ocr} -> 切换单选即刻显示安全拦截错误并阻止保存
+                Click(view.NewActionButton);
+                view.ActionNameTextBox.Text = "录屏上传";
+                view.ActionExecutableTextBox.Text = "python";
+                view.ActionArgumentsTextBox.Text = $"upload.py{Environment.NewLine}{{file}}{Environment.NewLine}{{ocr}}";
+                view.MediaScopeRecordingOnlyRadio.IsChecked = true;
+
+                Assert.Equal(Visibility.Visible, view.ActionValidationErrorBorder.Visibility);
+                Assert.Contains("OCR", view.ActionValidationErrorText.Text, StringComparison.OrdinalIgnoreCase);
+
+                Click(view.SaveActionButton);
+                Assert.Single(host.Snapshot.PipelinePreferences.CustomActions);
+                Assert.Equal(Visibility.Visible, view.ActionEditorBorder.Visibility);
+
+                // 同样拦截 {ocr_file}
+                view.ActionArgumentsTextBox.Text = $"upload.py{Environment.NewLine}{{ocr_file}}";
+                Assert.Equal(Visibility.Visible, view.ActionValidationErrorBorder.Visibility);
+                Click(view.SaveActionButton);
+                Assert.Single(host.Snapshot.PipelinePreferences.CustomActions);
+
+                // 移除 OCR 占位符后成功保存为 RecordingOnly，并显示「仅录屏」徽章
+                view.ActionArgumentsTextBox.Text = $"upload.py{Environment.NewLine}{{file}}";
+                Assert.Equal(Visibility.Collapsed, view.ActionValidationErrorBorder.Visibility);
+                Click(view.SaveActionButton);
+
+                Assert.Equal(2, host.Snapshot.PipelinePreferences.CustomActions.Count);
+                CustomActionConfig recAction = host.Snapshot.PipelinePreferences.CustomActions[1];
+                Assert.Equal(CustomActionMediaScope.RecordingOnly, recAction.MediaScope);
+                Border recBadge = FindControlByTag<Border>(view.ActionsListPanel, $"action-media-badge:{recAction.Id}");
+                Assert.Equal("仅录屏", Assert.IsType<TextBlock>(recBadge.Child).Text);
+
+                // 3. 编辑既有动作：回显 RecordingOnly -> 改名保存保留原值 -> 再改为 All 显示「静图+录屏」
+                Click(FindControlByTag<Button>(view.ActionsListPanel, $"action-edit:{recAction.Id}"));
+                Assert.True(view.MediaScopeRecordingOnlyRadio.IsChecked);
+                view.ActionNameTextBox.Text = "录屏上传 v2";
+                Click(view.SaveActionButton);
+                Assert.Equal(CustomActionMediaScope.RecordingOnly, host.Snapshot.PipelinePreferences.CustomActions[1].MediaScope);
+
+                Click(FindControlByTag<Button>(view.ActionsListPanel, $"action-edit:{recAction.Id}"));
+                view.MediaScopeAllRadio.IsChecked = true;
+                Click(view.SaveActionButton);
+                Assert.Equal(CustomActionMediaScope.All, host.Snapshot.PipelinePreferences.CustomActions[1].MediaScope);
+                Border allBadge = FindControlByTag<Border>(view.ActionsListPanel, $"action-media-badge:{recAction.Id}");
+                Assert.Equal("静图+录屏", Assert.IsType<TextBlock>(allBadge.Child).Text);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
     public void PipelineSettingsView_TestRunButton_DisplaysExitCodeElapsedAndStdoutWithoutTouchingClipboard()
     {
         RunOnStaThread(() =>

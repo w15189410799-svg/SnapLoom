@@ -31,6 +31,9 @@ try {
         if ($srcContent -match 'Microsoft\.Data\.Sqlite|SQLitePCLRaw|System\.Data\.SQLite|e_sqlite3') {
             throw "Zero-SQLite architecture guard violated in $($srcProj.FullName) : SnapLoom must stay zero-SQLite."
         }
+        if ($srcContent -match 'FFMpegCore|FFmpeg\.AutoGen|Xabe\.FFmpeg|MediaToolkit|ScreenRecorderLib|SharpAvi|Accord\.Video|OpenCvSharp|NAudio') {
+            throw "Zero-FFmpeg architecture guard violated in $($srcProj.FullName) : SnapLoom must stay zero-FFmpeg and free of heavy A/V wrapper dependencies."
+        }
     }
     Write-Host "    Architecture isolation OK." -ForegroundColor Green
 

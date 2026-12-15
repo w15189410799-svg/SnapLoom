@@ -92,6 +92,7 @@ public partial class App
     {
         CloseRecordingCompletionToastIfOpen();
         _queueDockManager?.SuspendForCapture();
+        NotifySettingsWindowStateChanged();
     }
 
     private void OnRecordingSessionEnded()

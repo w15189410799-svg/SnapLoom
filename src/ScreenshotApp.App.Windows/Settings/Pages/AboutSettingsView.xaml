@@ -30,7 +30,7 @@
                   BorderThickness="1"
                   Margin="0,0,8,0">
             <TextBlock x:Name="AboutVersionBadgeText"
-                       Text="v1.9.0"
+                       Text="v2.0.0"
                        FontSize="11"
                        FontWeight="SemiBold"
                        Foreground="{StaticResource SettingsAccentBrush}" />
@@ -47,7 +47,7 @@
           </Border>
         </WrapPanel>
 
-        <TextBlock Text="面向 Windows 的极速低内存多图连拍、长截图、离线 OCR / 脱敏与活贴图视觉工作台。"
+        <TextBlock Text="面向 Windows 的极速低内存多图连拍、零 FFmpeg 动态截屏（MP4/GIF）、长截图、离线 OCR / 脱敏与活贴图视觉工作台。"
                    Style="{StaticResource SettingsHintTextStyle}"
                    Margin="0,8,0,0" />
       </StackPanel>
@@ -57,11 +57,11 @@
     <Border Style="{StaticResource SettingsCardStyle}">
       <StackPanel>
         <TextBlock Text="隐私与轻量工程承诺" Style="{StaticResource SettingsCardTitleStyle}" Margin="0,0,0,8" />
-        <TextBlock Text="• 100% 本地离线处理：截屏、滚动拼接、OCR 文字提取与敏感信息脱敏全部在本机完成，绝不上传图片或剪贴板内容。"
+        <TextBlock Text="• 100% 本地离线处理：截屏、动态录屏（MP4/GIF）、滚动拼接、OCR 文字提取与敏感信息脱敏全部在本机完成，绝不上传图像或视频。"
                    Style="{StaticResource SettingsHintTextStyle}" Margin="0,0,0,4" />
         <TextBlock Text="• 零遥测上报与零强制登录：无广告弹窗、无后台埋点、无账号绑定，配置与数据完全归您掌控。"
                    Style="{StaticResource SettingsHintTextStyle}" Margin="0,0,0,4" />
-        <TextBlock Text="• 静默常驻零模型体积增量：主程序零第三方 UI 包、零内置重型模型，独立推理子进程空闲自动退出且退出后 LiveDIBs = 0。"
+        <TextBlock Text="• 零 FFmpeg 与独立子进程隔离：主程序零第三方 UI 包、零内置重型模型与 FFmpeg；短生命周期 --recorder-worker 录完即退隔绝显卡驱动句柄泄漏，OcrWorker 空闲自动退出，退出后 LiveDIBs = 0。"
                    Style="{StaticResource SettingsHintTextStyle}" />
       </StackPanel>
     </Border>

@@ -10,9 +10,9 @@
     <RootNamespace>ScreenshotApp.App.Windows</RootNamespace>
     <AssemblyName>ScreenshotApp.App.Windows</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.9.0</Version>
+    <Version>2.0.0</Version>
     <Product>SnapLoom</Product>
-    <Description>SnapLoom — Windows ultra-fast screenshot, multi-capture staging queue, scrolling capture, offline OCR/redaction and live pinboard studio.</Description>
+    <Description>SnapLoom — Windows ultra-fast screenshot, zero-FFmpeg MP4/GIF dynamic screen recording, multi-capture staging queue, scrolling capture, offline OCR/redaction and live pinboard studio.</Description>
   </PropertyGroup>
 
   <ItemGroup>

@@ -142,5 +142,7 @@
     </Border>
     <!-- 多格式导出、文件名模板与静默快速保存卡片 -->
     <ContentControl x:Name="ExportSectionHost" Focusable="False" />
+    <!-- 区域录屏与动态截屏（MP4 / GIF）卡片 -->
+    <ContentControl x:Name="RecordingSectionHost" Focusable="False" />
   </StackPanel>
 </UserControl>

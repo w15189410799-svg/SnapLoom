@@ -86,7 +86,7 @@ public partial class SettingsWindow : Window
         {
             case SettingsNavigationSection.Capture:
                 PageTitleText.Text = "采拍与导出";
-                PageSubtitleText.Text = "管理多图连拍拼图、滚动长截图速度，以及多格式导出、文件名模板与快速保存目录。";
+                PageSubtitleText.Text = "管理多图连拍拼图、滚动长截图速度、多格式导出与快速保存，以及区域录屏 MP4/GIF。";
                 _captureView ??= new CaptureSettingsView(_bridge);
                 _captureView.ApplySnapshot(_currentSnapshot);
                 PageContentHost.Content = _captureView;
@@ -309,7 +309,7 @@ public partial class SettingsWindow : Window
         SidebarBrandText.Text = brand;
         Title = $"{brand} 设置";
 
-        string version = string.IsNullOrWhiteSpace(snapshot.AppVersion) ? "1.9.0" : snapshot.AppVersion.Trim();
+        string version = string.IsNullOrWhiteSpace(snapshot.AppVersion) ? "2.0.0" : snapshot.AppVersion.Trim();
         VersionBadgeText.Text = version.StartsWith('v') || version.StartsWith('V') ? version : $"v{version}";
     }
 }

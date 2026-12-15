@@ -11,6 +11,7 @@ using ScreenshotApp.Core.Settings;
 using ScreenshotApp.Platform.Abstractions.Services;
 using ScreenshotApp.Platform.Windows.Diagnostics;
 using ScreenshotApp.Platform.Windows.Ocr;
+using ScreenshotApp.Platform.Windows.Recording;
 using ScreenshotApp.Platform.Windows.Tray;
 
 namespace ScreenshotApp.App.Windows;
@@ -203,7 +204,11 @@ public partial class App
         ClearAllHistory = ClearAllHistoryFromSettings,
         UpdateExportPreferences = ApplyExportPreferencesFromSettings,
         BrowseQuickSaveDirectory = BrowseQuickSaveDirectoryFromSettings,
-        OpenQuickSaveDirectory = OpenQuickSaveDirectoryFromSettings
+        OpenQuickSaveDirectory = OpenQuickSaveDirectoryFromSettings,
+        UpdateRecordingPreferences = ApplyRecordingPreferencesFromSettings,
+        BrowseRecordingOutputDirectory = BrowseRecordingOutputDirectoryFromSettings,
+        OpenRecordingOutputDirectory = OpenRecordingOutputDirectoryFromSettings,
+        ProbeRecordingEnvironment = ProbeRecordingEnvironmentFromSettings
     };
 
     private AppSettingsSnapshot BuildSettingsSnapshot()
@@ -255,6 +260,11 @@ public partial class App
             DefaultQuickSaveDirectoryPath = ResolveQuickSaveDirectory(
                 _appConfig.Export with { QuickSaveDirectory = null },
                 _lastSaveDirectory),
+            RecordingPreferences = _appConfig.Recording,
+            DefaultRecordingOutputDirectoryPath = (_appConfig.Recording with { OutputDirectory = null })
+                .ResolveEffectiveOutputDirectory(_appConfig.Export),
+            RecordingEnvironment = new RecordingEnvironmentSnapshot(),
+            IsRecordingSessionActive = IsRecordingSessionActive,
             PinPreferences = _appConfig.Pin,
             ActivePinCount = _pinWindowManager?.ActiveCount ?? 0,
             DockedPinCount = _pinWindowManager?.DockedCount ?? 0,
@@ -500,6 +510,69 @@ public partial class App
         }
     }
 
+    private void ApplyRecordingPreferencesFromSettings(RecordingPreferences preferences)
+    {
+        ArgumentNullException.ThrowIfNull(preferences);
+        PersistConfigMutation(config => config with { Recording = preferences.Normalize() });
+        _recordingCoordinator?.ApplyPreferences(_appConfig.Recording);
+        NotifySettingsWindowStateChanged();
+    }
+
+    private string? BrowseRecordingOutputDirectoryFromSettings()
+    {
+        string currentDir = _appConfig.Recording.ResolveEffectiveOutputDirectory(_appConfig.Export);
+        OpenFolderDialog dialog = new()
+        {
+            Title = "选择区域录屏输出目录",
+            InitialDirectory = Directory.Exists(currentDir) ? currentDir : string.Empty
+        };
+
+        return _settingsWindow is { IsLoaded: true }
+            ? (dialog.ShowDialog(_settingsWindow) == true ? dialog.FolderName : null)
+            : (dialog.ShowDialog() == true ? dialog.FolderName : null);
+    }
+
+    private void OpenRecordingOutputDirectoryFromSettings()
+    {
+        try
+        {
+            string directory = _appConfig.Recording.ResolveEffectiveOutputDirectory(_appConfig.Export);
+            if (!TryPrepareOpenDirectoryStartInfo(
+                    directory,
+                    out ProcessStartInfo? startInfo,
+                    out _,
+                    out string? errorMessage,
+                    createIfMissing: true)
+                || startInfo is null)
+            {
+                ShowTrayBalloonSafe("打开录屏输出目录失败", errorMessage ?? "目录路径无效。", TrayBalloonIcon.Warning);
+                return;
+            }
+
+            _ = Process.Start(startInfo);
+        }
+        catch (Exception ex)
+        {
+            HandleBackgroundCallbackError(ex);
+            ShowTrayBalloonSafe("打开录屏输出目录失败", ex.Message, TrayBalloonIcon.Warning);
+        }
+    }
+
+    private static RecordingEnvironmentSnapshot ProbeRecordingEnvironmentFromSettings()
+    {
+        MediaFoundationProbeResult result = MediaFoundationProbe.Probe();
+        Debug.Assert(
+            !MediaResourceTracker.HasAnyLiveResources,
+            "Expected MediaResourceTracker live resources == 0 after MediaFoundationProbe.Probe().");
+        return new RecordingEnvironmentSnapshot(
+            IsProbed: true,
+            IsMp4Available: result.IsMp4Available,
+            HasHardwareH264Encoder: result.HasHardwareH264Encoder,
+            HasSoftwareH264Encoder: result.HasSoftwareH264Encoder,
+            MissingMediaFeaturePack: result.MissingMediaFeaturePack,
+            DiagnosticSummary: result.DiagnosticSummary);
+    }
+
     private static string ResolveAppVersion()
     {
         Assembly assembly = typeof(App).Assembly;
@@ -511,7 +584,7 @@ public partial class App
         }
 
         Version? version = assembly.GetName().Version;
-        return version is not null ? $"{version.Major}.{version.Minor}.{version.Build}" : "1.9.0";
+        return version is not null ? $"{version.Major}.{version.Minor}.{version.Build}" : "2.0.0";
     }
 
     private string? BrowseCustomActionExecutableFileFromSettings()

@@ -130,6 +130,18 @@
               </StackPanel>
             </Grid>
 
+            <StackPanel Margin="0,0,0,10">
+              <TextBlock Text="适用媒体" Style="{StaticResource SettingsRowLabelStyle}" Margin="0,0,0,6" />
+              <WrapPanel>
+                <RadioButton x:Name="MediaScopeImageOnlyRadio" GroupName="PipelineActionMediaScope" Content="仅静图 (默认)" IsChecked="True"
+                             Style="{StaticResource SettingsSegmentRadioStyle}" Padding="10,4" Checked="OnActionMediaScopeChanged" />
+                <RadioButton x:Name="MediaScopeRecordingOnlyRadio" GroupName="PipelineActionMediaScope" Content="仅录屏"
+                             Style="{StaticResource SettingsSegmentRadioStyle}" Padding="10,4" Checked="OnActionMediaScopeChanged" />
+                <RadioButton x:Name="MediaScopeAllRadio" GroupName="PipelineActionMediaScope" Content="静图与录屏"
+                             Style="{StaticResource SettingsSegmentRadioStyle}" Padding="10,4" Checked="OnActionMediaScopeChanged" />
+              </WrapPanel>
+            </StackPanel>
+
             <WrapPanel VerticalAlignment="Center" Margin="0,0,0,10">
               <TextBlock Text="超时（秒，5..120）：" Style="{StaticResource SettingsRowLabelStyle}" Margin="0,0,6,0" />
               <TextBox x:Name="ActionTimeoutTextBox" Style="{StaticResource SettingsTextBoxStyle}" Width="68" Text="15"

@@ -122,6 +122,15 @@ public sealed class SettingsWindowBridge
 
     public Action? OpenQuickSaveDirectory { get; init; }
 
+    // 采拍与导出页签动态截屏（MP4 / GIF）回调（保持可空以确保既有单测构造零破坏兼容）
+    public Action<RecordingPreferences>? UpdateRecordingPreferences { get; init; }
+
+    public Func<string?>? BrowseRecordingOutputDirectory { get; init; }
+
+    public Action? OpenRecordingOutputDirectory { get; init; }
+
+    public Func<RecordingEnvironmentSnapshot>? ProbeRecordingEnvironment { get; init; }
+
     internal bool HasStateChangedSubscribers => StateChanged is not null;
 
     internal bool HasRecordedGlobalHotkeySubscribers => RecordedGlobalHotkeyIntercepted is not null;

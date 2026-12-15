@@ -64,6 +64,28 @@ public partial class PipelineSettingsView
             VerticalAlignment = VerticalAlignment.Center
         });
         titleLeft.Children.Add(scopeBadge);
+        if (action.MediaScope != CustomActionMediaScope.ImageOnly)
+        {
+            string mediaScopeLabel = action.MediaScope == CustomActionMediaScope.RecordingOnly
+                ? "仅录屏"
+                : "静图+录屏";
+            Border mediaBadge = new()
+            {
+                Style = (Style)FindResource("SettingsBadgeBorderStyle"),
+                Padding = new Thickness(7, 2, 7, 2),
+                Margin = new Thickness(6, 0, 0, 0),
+                Background = GetBrush("SettingsSuccessBgBrush"),
+                Tag = $"action-media-badge:{action.Id}",
+                Child = new TextBlock
+                {
+                    Text = mediaScopeLabel,
+                    FontSize = 10.5,
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = GetBrush("SettingsSuccessBrush")
+                }
+            };
+            titleLeft.Children.Add(mediaBadge);
+        }
 
         CheckBox enableToggle = new()
         {
@@ -189,6 +211,9 @@ public partial class PipelineSettingsView
             ScopeSingleRadio.IsChecked = config.TargetScope == CustomActionTargetScope.Single;
             ScopeQueueRadio.IsChecked = config.TargetScope == CustomActionTargetScope.Queue;
             ScopeBothRadio.IsChecked = config.TargetScope == CustomActionTargetScope.Both;
+            MediaScopeImageOnlyRadio.IsChecked = config.MediaScope == CustomActionMediaScope.ImageOnly;
+            MediaScopeRecordingOnlyRadio.IsChecked = config.MediaScope == CustomActionMediaScope.RecordingOnly;
+            MediaScopeAllRadio.IsChecked = config.MediaScope == CustomActionMediaScope.All;
             EncodingUtf8Radio.IsChecked = config.OutputEncoding == CustomActionOutputEncoding.Utf8;
             EncodingSystemRadio.IsChecked = config.OutputEncoding == CustomActionOutputEncoding.SystemDefault;
             ActionTimeoutTextBox.Text = config.TimeoutSeconds.ToString(CultureInfo.InvariantCulture);
@@ -211,6 +236,14 @@ public partial class PipelineSettingsView
     }
 
     private void OnActionFormFieldChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!_suppressFormValidation && _isEditingFormOpen && !_isDisposed)
+        {
+            _ = ValidateEditorAndDisplayError(out _);
+        }
+    }
+
+    private void OnActionMediaScopeChanged(object sender, RoutedEventArgs e)
     {
         if (!_suppressFormValidation && _isEditingFormOpen && !_isDisposed)
         {
@@ -300,6 +333,11 @@ public partial class PipelineSettingsView
                 : ScopeQueueRadio.IsChecked == true
                     ? CustomActionTargetScope.Queue
                     : CustomActionTargetScope.Both,
+            MediaScope = MediaScopeRecordingOnlyRadio.IsChecked == true
+                ? CustomActionMediaScope.RecordingOnly
+                : MediaScopeAllRadio.IsChecked == true
+                    ? CustomActionMediaScope.All
+                    : CustomActionMediaScope.ImageOnly,
             OutputEncoding = EncodingSystemRadio.IsChecked == true
                 ? CustomActionOutputEncoding.SystemDefault
                 : CustomActionOutputEncoding.Utf8,

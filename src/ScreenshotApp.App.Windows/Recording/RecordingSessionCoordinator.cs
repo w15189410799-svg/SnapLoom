@@ -279,6 +279,25 @@ public sealed partial class RecordingSessionCoordinator : IRecordingControlBarCa
         _ = SetCaptureCursor(!_captureCursor);
     }
 
+    public void ApplyPreferences(RecordingPreferences preferences)
+    {
+        ArgumentNullException.ThrowIfNull(preferences);
+        if (Volatile.Read(ref _disposed) != 0 ||
+            _state != RecordingSessionState.Ready ||
+            _isStartingWorker ||
+            _isCancelling ||
+            _isFinalizingTerminal)
+        {
+            return;
+        }
+
+        RecordingPreferences normalized = preferences.Normalize();
+        _selectedFormat = normalized.DefaultFormat;
+        _captureCursor = normalized.CaptureCursor;
+        _activeFps = ResolveFpsForFormat(_selectedFormat, normalized);
+        RefreshControlBarUi();
+    }
+
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
