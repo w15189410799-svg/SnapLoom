@@ -131,12 +131,27 @@ public sealed partial class HistoryGalleryWindow : Window
             return;
         }
 
+        if (IsLightboxOpen)
+        {
+            CloseLightbox();
+        }
+
         _ = SearchTextBox.Focus();
         _ = Keyboard.Focus(SearchTextBox);
         if (selectAll)
         {
             SearchTextBox.SelectAll();
         }
+    }
+
+    private void OnWindowPreviewTextInput(object sender, TextCompositionEventArgs e)
+    {
+        if (_isClosed || !IsLightboxOpen)
+        {
+            return;
+        }
+
+        e.Handled = true;
     }
 
     private void OnWindowLoaded(object sender, RoutedEventArgs e)

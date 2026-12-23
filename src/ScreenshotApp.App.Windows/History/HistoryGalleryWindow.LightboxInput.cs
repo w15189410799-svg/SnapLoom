@@ -22,8 +22,9 @@ public sealed partial class HistoryGalleryWindow
             return;
         }
 
+        double fitScale = ComputeLightboxFitScale();
         _isLightboxFitMode = false;
-        _lightboxZoomFactor = Math.Clamp(zoomFactor, MinLightboxZoom, MaxLightboxZoom);
+        _lightboxZoomFactor = Math.Clamp(zoomFactor, ComputeEffectiveMinLightboxZoom(fitScale), MaxLightboxZoom);
         if (resetPan)
         {
             LightboxTranslateTransform.X = 0.0;
@@ -41,7 +42,7 @@ public sealed partial class HistoryGalleryWindow
         }
 
         _isLightboxFitMode = true;
-        _lightboxZoomFactor = Math.Clamp(ComputeLightboxFitScale(), MinLightboxZoom, MaxLightboxZoom);
+        _lightboxZoomFactor = ComputeLightboxFitScale();
         LightboxTranslateTransform.X = 0.0;
         LightboxTranslateTransform.Y = 0.0;
         ApplyLightboxTransform();
@@ -71,36 +72,49 @@ public sealed partial class HistoryGalleryWindow
             return;
         }
 
-        double next = delta > 0
-            ? LightboxZoomFactor * LightboxWheelZoomFactor
-            : LightboxZoomFactor / LightboxWheelZoomFactor;
-        SetLightboxZoom(next);
+        StepLightboxZoom(LightboxWheelZoomFactor, isZoomOut: delta < 0);
+    }
+
+    private void StepLightboxZoom(double factor, bool isZoomOut)
+    {
+        if (!IsLightboxOpen)
+        {
+            return;
+        }
+
+        double fitScale = ComputeLightboxFitScale();
+        if (isZoomOut && _isLightboxFitMode && fitScale <= MinLightboxZoom)
+        {
+            ApplyLightboxTransform();
+            return;
+        }
+
+        double current = _isLightboxFitMode ? fitScale : _lightboxZoomFactor;
+        SetLightboxZoom(isZoomOut ? current / factor : current * factor);
     }
 
     private void HandleLightboxKeyDown(Key key, ModifierKeys modifiers, KeyEventArgs e)
     {
-        if (modifiers == ModifierKeys.None)
+        if (modifiers == ModifierKeys.None && key == Key.Z)
         {
-            if (key == Key.Z)
-            {
-                CloseLightbox();
-            }
-            else if (key is Key.Add or Key.OemPlus)
-            {
-                SetLightboxZoom(LightboxZoomFactor * LightboxButtonZoomFactor);
-            }
-            else if (key is Key.Subtract or Key.OemMinus)
-            {
-                SetLightboxZoom(LightboxZoomFactor / LightboxButtonZoomFactor);
-            }
-            else if (key is Key.D0 or Key.NumPad0)
-            {
-                ResetLightboxToFit();
-            }
-            else if (key is Key.D1 or Key.NumPad1)
-            {
-                SetLightboxZoom(1.0, resetPan: true);
-            }
+            CloseLightbox();
+        }
+        else if ((key == Key.Add && modifiers is ModifierKeys.None or ModifierKeys.Control) ||
+                 (key == Key.OemPlus && modifiers is ModifierKeys.None or ModifierKeys.Shift or ModifierKeys.Control or (ModifierKeys.Control | ModifierKeys.Shift)))
+        {
+            StepLightboxZoom(LightboxButtonZoomFactor, isZoomOut: false);
+        }
+        else if (key is Key.Subtract or Key.OemMinus && modifiers is ModifierKeys.None or ModifierKeys.Control)
+        {
+            StepLightboxZoom(LightboxButtonZoomFactor, isZoomOut: true);
+        }
+        else if (key is Key.D0 or Key.NumPad0 && modifiers is ModifierKeys.None or ModifierKeys.Control)
+        {
+            ResetLightboxToFit();
+        }
+        else if (key is Key.D1 or Key.NumPad1 && modifiers is ModifierKeys.None or ModifierKeys.Control)
+        {
+            SetLightboxZoom(1.0, resetPan: true);
         }
 
         // 灯箱开启期间拦截未处理按键，防止误删或误触底层画廊操作。
@@ -135,10 +149,10 @@ public sealed partial class HistoryGalleryWindow
     }
 
     private void OnLightboxZoomOutClick(object sender, RoutedEventArgs e) =>
-        SetLightboxZoom(LightboxZoomFactor / LightboxButtonZoomFactor);
+        StepLightboxZoom(LightboxButtonZoomFactor, isZoomOut: true);
 
     private void OnLightboxZoomInClick(object sender, RoutedEventArgs e) =>
-        SetLightboxZoom(LightboxZoomFactor * LightboxButtonZoomFactor);
+        StepLightboxZoom(LightboxButtonZoomFactor, isZoomOut: false);
 
     private void OnLightboxActualSizeClick(object sender, RoutedEventArgs e) =>
         SetLightboxZoom(1.0, resetPan: true);

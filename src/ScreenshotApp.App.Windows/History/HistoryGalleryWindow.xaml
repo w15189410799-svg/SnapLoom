@@ -16,7 +16,8 @@
         SnapsToDevicePixels="True"
         UseLayoutRounding="True"
         Loaded="OnWindowLoaded"
-        PreviewKeyDown="OnWindowPreviewKeyDown">
+        PreviewKeyDown="OnWindowPreviewKeyDown"
+        PreviewTextInput="OnWindowPreviewTextInput">
   <Window.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
@@ -493,6 +494,9 @@
           Grid.RowSpan="4"
           Panel.ZIndex="50"
           Visibility="Collapsed"
+          Focusable="True"
+          FocusVisualStyle="{x:Null}"
+          InputMethod.IsInputMethodEnabled="False"
           Background="#EB070709"
           PreviewMouseWheel="OnLightboxPreviewMouseWheel">
       <Grid x:Name="LightboxViewport"

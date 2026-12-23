@@ -16,6 +16,7 @@ public sealed partial class HistoryGalleryWindow
 {
     internal const double MinLightboxZoom = 0.25;
     internal const double MaxLightboxZoom = 5.0;
+    private const double MinFitScaleFloor = 1e-4;
     private const double LightboxWheelZoomFactor = 1.15;
     private const double LightboxButtonZoomFactor = 1.25;
 
@@ -31,9 +32,7 @@ public sealed partial class HistoryGalleryWindow
 
     internal bool IsLightboxOpen => LightboxOverlayGrid.Visibility == Visibility.Visible;
     internal bool IsLightboxFitMode => _isLightboxFitMode;
-    internal double LightboxZoomFactor => _isLightboxFitMode
-        ? Math.Clamp(ComputeLightboxFitScale(), MinLightboxZoom, MaxLightboxZoom)
-        : _lightboxZoomFactor;
+    internal double LightboxZoomFactor => _isLightboxFitMode ? ComputeLightboxFitScale() : _lightboxZoomFactor;
     internal string LightboxZoomDisplayText => LightboxZoomText.Text;
     internal Task LastLightboxDecodeTask => _lastLightboxDecodeTask;
 
@@ -61,10 +60,12 @@ public sealed partial class HistoryGalleryWindow
         LightboxImage.Source = currentPreview;
 
         _isLightboxFitMode = true;
-        _lightboxZoomFactor = 1.0;
+        _lightboxZoomFactor = ComputeLightboxFitScale();
         CancelLightboxPanning();
         LightboxOverlayGrid.Visibility = Visibility.Visible;
         ApplyLightboxTransform();
+        _ = LightboxOverlayGrid.Focus();
+        _ = Keyboard.Focus(LightboxOverlayGrid);
 
         bool needsFullRes = currentPreview is null ||
             (entry.Width > 0 && currentPreview.PixelWidth < entry.Width) ||
@@ -92,8 +93,17 @@ public sealed partial class HistoryGalleryWindow
         LightboxScaleTransform.ScaleY = 1.0;
         LightboxTranslateTransform.X = 0.0;
         LightboxTranslateTransform.Y = 0.0;
+        bool hadLightboxFocus = LightboxOverlayGrid.IsKeyboardFocusWithin;
         LightboxZoomText.Text = "适应";
         LightboxOverlayGrid.Visibility = Visibility.Collapsed;
+        if (hadLightboxFocus && !_isClosed)
+        {
+            Keyboard.ClearFocus();
+            if (_items.Count > 0)
+            {
+                FocusHistoryList();
+            }
+        }
     }
 
     private void UpdatePreviewLightboxAffordance()
@@ -201,8 +211,10 @@ public sealed partial class HistoryGalleryWindow
             return 1.0;
         }
 
-        return Math.Max(0.05, Math.Min(1.0, Math.Min(availW / _lightboxNaturalWidth, availH / _lightboxNaturalHeight)));
+        return Math.Max(MinFitScaleFloor, Math.Min(1.0, Math.Min(availW / _lightboxNaturalWidth, availH / _lightboxNaturalHeight)));
     }
+
+    private static double ComputeEffectiveMinLightboxZoom(double fitScale) => Math.Min(MinLightboxZoom, fitScale);
 
     private void ApplyLightboxTransform()
     {
@@ -216,12 +228,13 @@ public sealed partial class HistoryGalleryWindow
             return;
         }
 
-        double clamped = Math.Clamp(_lightboxZoomFactor, MinLightboxZoom, MaxLightboxZoom);
+        double fitScale = ComputeLightboxFitScale();
+        double clamped = Math.Clamp(_lightboxZoomFactor, ComputeEffectiveMinLightboxZoom(fitScale), MaxLightboxZoom);
         _lightboxZoomFactor = clamped;
-        double relativeScale = clamped / ComputeLightboxFitScale();
+        double relativeScale = clamped / fitScale;
         LightboxScaleTransform.ScaleX = relativeScale;
         LightboxScaleTransform.ScaleY = relativeScale;
-        int percent = (int)Math.Round(clamped * 100.0, MidpointRounding.AwayFromZero);
+        int percent = Math.Max(1, (int)Math.Round(clamped * 100.0, MidpointRounding.AwayFromZero));
         LightboxZoomText.Text = string.Create(CultureInfo.InvariantCulture, $"{percent}%");
     }
 }
