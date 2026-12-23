@@ -172,7 +172,11 @@ public partial class App
                 isChecked: autoSaveWorkspaceOnExit)
         ];
 
-        return TrayMenuItem.SubMenu("贴图工作台", items, iconKey: "IconWorkspaceLayersGeometry");
+        string menuTitle = activePinCount > 0
+            ? $"贴图工作台 ({activePinCount})"
+            : "贴图工作台";
+
+        return TrayMenuItem.SubMenu(menuTitle, items, iconKey: "IconWorkspaceLayersGeometry");
     }
 
     private void SaveCurrentPinWorkspace()

@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Input;
+using ScreenshotApp.App.Windows.Recording;
 using ScreenshotApp.App.Windows.Settings;
 using ScreenshotApp.App.Windows.Settings.Pages;
 using ScreenshotApp.Core.Collage;
@@ -334,9 +335,9 @@ public sealed class SettingsWindowCallbacksAndTrayTests
         Assert.Contains("定位悬浮队列胶囊 (2)", texts);
         Assert.Contains("清空连拍队列 (2)", texts);
         Assert.Contains("设置...", texts);
-        Assert.Contains("贴图工作台", texts);
+        Assert.Contains("贴图工作台 (1)", texts);
         Assert.Contains("离线 OCR 引擎", texts);
-        Assert.Contains("以管理员身份重启 (支持管理员窗口热键)", texts);
+        Assert.Contains("管理员模式重启", texts);
         Assert.Equal("退出", texts[^1]);
         Assert.True(items[^1].IsDanger);
         Assert.Equal("IconPowerExitGeometry", items[^1].IconKey);
@@ -351,5 +352,94 @@ public sealed class SettingsWindowCallbacksAndTrayTests
         TrayMenuItem settingsItem = Assert.Single(items, i => i.Text == "设置...");
         settingsItem.OnClick!.Invoke();
         Assert.True(settingsOpened);
+    }
+
+    [Fact]
+    public void CreateSlimTrayMenuItems_FoldsLivePinBatchIntoWorkspaceKeepsClickThroughRescueAndRecordingSafetyAtTopLevel()
+    {
+        bool stopRecordingCalled = false;
+        bool disableClickThroughCalled = false;
+        bool toggleVisibilityCalled = false;
+        bool closeAllPinsCalled = false;
+        bool saveWorkspaceCalled = false;
+
+        List<TrayMenuItem> livePinItems = App.CreateLivePinTrayMenuItems(
+            activePinCount: 3,
+            clickThroughCount: 1,
+            dockedPinCount: 1,
+            areAllHidden: false,
+            onToggleVisibility: () => toggleVisibilityCalled = true,
+            onDisableAllClickThrough: () => disableClickThroughCalled = true,
+            onDockAllPins: static () => { },
+            onUndockAllPins: static () => { },
+            onEnqueueAllPins: static () => { },
+            onCloseAllPins: () => closeAllPinsCalled = true);
+
+        TrayMenuItem pinWorkspace = App.CreatePinWorkspaceTrayMenuItem(
+            activePinCount: 3,
+            savedSnapshotItemCount: 1,
+            autoSaveWorkspaceOnExit: false,
+            onSaveWorkspace: () => saveWorkspaceCalled = true,
+            onRestoreWorkspace: static () => { },
+            onClearWorkspaceSnapshot: static () => { },
+            onToggleAutoSaveOnExit: static () => { });
+
+        IReadOnlyList<TrayMenuItem> recordingItems = App.CreateRecordingTrayMenuItems(
+            RecordingSessionState.Recording,
+            onStopRecording: () => stopRecordingCalled = true,
+            onCancelRecording: static () => { });
+
+        List<TrayMenuItem> items = App.CreateSlimTrayMenuItems(
+            HotkeyBinding.DefaultF1,
+            HotkeyBindState.Bound,
+            HotkeyBindState.Bound,
+            livePinItems: livePinItems,
+            queuedItems: 0,
+            pinWorkspaceItem: pinWorkspace,
+            ocrItem: TrayMenuItem.SubMenu("离线 OCR 引擎", []),
+            privilegeItem: App.CreatePrivilegeTrayMenuItem(false, true, static () => { }, static () => { }),
+            onTriggerCapture: static () => { },
+            onPinFromClipboard: static () => { },
+            onRebindPinHotkey: static () => { },
+            onShowQueueDock: static () => { },
+            onClearQueue: static () => { },
+            onOpenSettings: static () => { },
+            onExit: static () => { },
+            recordingItems: recordingItems);
+
+        string[] topLevelLabels = items.Where(i => !i.IsSeparator).Select(i => i.Text).ToArray();
+
+        // 1. 录屏停止/取消与解除穿透安全兜底入口在一级菜单清晰可达
+        Assert.Equal("停止当前录屏", topLevelLabels[0]);
+        Assert.Equal("取消当前录屏", topLevelLabels[1]);
+        Assert.Contains("解除全部贴图穿透 (1)", topLevelLabels);
+
+        // 2. 其余 5 个贴图批量操作绝不摊平在一级菜单，全部折叠进「贴图工作台 (3)」子菜单顶部
+        Assert.DoesNotContain("隐藏全部贴图 (3)", topLevelLabels);
+        Assert.DoesNotContain("全部贴边收纳 (2)", topLevelLabels);
+        Assert.DoesNotContain("全部展开贴边 (1)", topLevelLabels);
+        Assert.DoesNotContain("全部贴图打包入队 (3 张)", topLevelLabels);
+        Assert.DoesNotContain("关闭全部贴图 (3)", topLevelLabels);
+
+        TrayMenuItem mergedWorkspace = Assert.Single(items, i => i.Text == "贴图工作台 (3)");
+        Assert.Equal("隐藏全部贴图 (3)", mergedWorkspace.Children[0].Text);
+        Assert.Equal("全部贴边收纳 (2)", mergedWorkspace.Children[1].Text);
+        Assert.Equal("全部展开贴边 (1)", mergedWorkspace.Children[2].Text);
+        Assert.Equal("全部贴图打包入队 (3 张)", mergedWorkspace.Children[3].Text);
+        Assert.Equal("关闭全部贴图 (3)", mergedWorkspace.Children[4].Text);
+        Assert.True(mergedWorkspace.Children[5].IsSeparator);
+        Assert.Equal("保存当前贴图工作台 (3)", mergedWorkspace.Children[6].Text);
+
+        items.Single(i => i.Text == "停止当前录屏").OnClick!.Invoke();
+        items.Single(i => i.Text == "解除全部贴图穿透 (1)").OnClick!.Invoke();
+        mergedWorkspace.Children[0].OnClick!.Invoke();
+        mergedWorkspace.Children[4].OnClick!.Invoke();
+        mergedWorkspace.Children[6].OnClick!.Invoke();
+
+        Assert.True(stopRecordingCalled);
+        Assert.True(disableClickThroughCalled);
+        Assert.True(toggleVisibilityCalled);
+        Assert.True(closeAllPinsCalled);
+        Assert.True(saveWorkspaceCalled);
     }
 }

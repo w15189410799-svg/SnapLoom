@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media.Imaging;
 using System.Windows.Shell;
 using ScreenshotApp.App.Windows.Beautify;
@@ -55,15 +56,30 @@ public sealed class ModernChromeAndIconTests
         {
             int liveDibsBefore = GdiResourceTracker.LiveDIBs;
 
-            // 1. SettingsWindow + About 页品牌徽标 + 最大化外框防溢补偿
+            // 1. SettingsWindow 侧栏 0px 贯通无边框布局 + 3 组导航分组 + About 页品牌徽标 + 最大化外框防溢补偿
             MockSettingsHost settingsHost = new(new AppSettingsSnapshot { AppVersion = "2.0.0" });
             SettingsWindow settingsWindow = new(settingsHost.Bridge, SettingsNavigationSection.About);
             try
             {
                 settingsWindow.Show();
-                AssertModernChromeWindow(settingsWindow, settingsWindow.TitleBar);
-                Assert.Equal("SnapLoom 设置", settingsWindow.TitleBar.TitleText);
-                Assert.Equal("v2.0.0", settingsWindow.TitleBar.SubtitleBadgeText);
+                Assert.NotNull(settingsWindow.Icon);
+                Assert.NotNull(settingsWindow.SidebarBrandLogoImage.Source);
+                Assert.Equal("SnapLoom", settingsWindow.SidebarBrandText.Text);
+                Assert.Equal("SnapLoom 设置", settingsWindow.Title);
+                Assert.Equal("v2.0.0", settingsWindow.VersionBadgeText.Text);
+                Assert.Equal(7, settingsWindow.NavigationStack.Children.OfType<RadioButton>().Count());
+                Assert.Equal(
+                    ["偏好设置", "隐私与扩展", "应用"],
+                    settingsWindow.NavigationStack.Children.OfType<TextBlock>().Select(t => t.Text).ToArray());
+
+                WindowChrome? settingsChrome = WindowChrome.GetWindowChrome(settingsWindow);
+                Assert.NotNull(settingsChrome);
+                Assert.Equal(SettingsWindow.FullHeightSidebarCaptionHeight, settingsChrome!.CaptionHeight);
+                Assert.Equal(new Thickness(0), settingsChrome.GlassFrameThickness);
+                Assert.False(settingsChrome.UseAeroCaptionButtons);
+                Assert.True(WindowChrome.GetIsHitTestVisibleInChrome(settingsWindow.MinimizeButton));
+                Assert.True(WindowChrome.GetIsHitTestVisibleInChrome(settingsWindow.MaximizeRestoreButton));
+                Assert.True(WindowChrome.GetIsHitTestVisibleInChrome(settingsWindow.CloseButton));
 
                 AboutSettingsView aboutView = Assert.IsType<AboutSettingsView>(settingsWindow.CurrentAboutView);
                 Assert.NotNull(aboutView.AboutBrandLogoImage.Source);
@@ -72,8 +88,10 @@ public sealed class ModernChromeAndIconTests
                 Assert.Equal(new Thickness(0), settingsWindow.WindowChromeRoot.Padding);
                 settingsWindow.WindowState = WindowState.Maximized;
                 Assert.True(settingsWindow.WindowChromeRoot.Padding.Top >= 6.0);
+                Assert.Equal("向下还原", settingsWindow.MaximizeRestoreButton.ToolTip);
                 settingsWindow.WindowState = WindowState.Normal;
                 Assert.Equal(new Thickness(0), settingsWindow.WindowChromeRoot.Padding);
+                Assert.Equal("最大化", settingsWindow.MaximizeRestoreButton.ToolTip);
             }
             finally
             {

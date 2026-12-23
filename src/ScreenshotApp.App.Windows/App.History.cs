@@ -487,19 +487,22 @@ public partial class App
             items.Add(TrayMenuItem.Command("历史记录...", onOpenHistory, iconKey: "IconHistoryClockGeometry"));
         }
 
+        bool isPaused = historyEnabled && remainingPauseDuration > TimeSpan.Zero;
+        List<TrayMenuItem> managementChildren = [];
+
         if (historyEnabled)
         {
-            if (remainingPauseDuration > TimeSpan.Zero)
+            if (isPaused)
             {
                 int remainingMinutes = Math.Max(1, (int)Math.Ceiling(remainingPauseDuration.TotalMinutes));
-                items.Add(TrayMenuItem.Command(
+                managementChildren.Add(TrayMenuItem.Command(
                     $"恢复历史记录 (剩余 {remainingMinutes} 分钟)",
                     onResumeHistory,
                     iconKey: "IconScrollAutoPlayGeometry"));
             }
             else
             {
-                items.Add(TrayMenuItem.Command(
+                managementChildren.Add(TrayMenuItem.Command(
                     "暂停历史记录 (15 分钟)",
                     onPauseHistory,
                     iconKey: "IconScrollPauseGeometry"));
@@ -509,12 +512,21 @@ public partial class App
         if (historyEnabled || storedCount > 0)
         {
             string clearLabel = storedCount > 0 ? $"清空截屏历史 ({storedCount})" : "清空截屏历史";
-            items.Add(TrayMenuItem.Command(
+            managementChildren.Add(TrayMenuItem.Command(
                 clearLabel,
                 onClearHistory,
                 isEnabled: storedCount > 0,
                 iconKey: "IconTrashGeometry",
                 isDanger: true));
+        }
+
+        if (managementChildren.Count > 0)
+        {
+            string managementTitle = isPaused ? "历史管理 (已暂停)" : "历史管理";
+            items.Add(TrayMenuItem.SubMenu(
+                managementTitle,
+                managementChildren,
+                iconKey: "IconSmartRedactGeometry"));
         }
 
         return items;

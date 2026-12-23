@@ -673,7 +673,24 @@ public partial class App : Application, IDisposable
                 shortcutText: HotkeyBinding.DefaultPinF3.DisplayName));
         }
 
-        menu.AddRange(livePinItems);
+        List<TrayMenuItem> workspaceBatchItems = [];
+        for (int i = 0; i < livePinItems.Count; i++)
+        {
+            TrayMenuItem liveItem = livePinItems[i];
+            if (liveItem.IsSeparator)
+            {
+                continue;
+            }
+
+            if (IsClickThroughRescueMenuItem(liveItem))
+            {
+                menu.Add(liveItem);
+            }
+            else
+            {
+                workspaceBatchItems.Add(liveItem);
+            }
+        }
 
         if (queuedItems > 0)
         {
@@ -688,19 +705,67 @@ public partial class App : Application, IDisposable
                 isDanger: true));
         }
 
+        List<TrayMenuItem> historySubMenus = [];
         if (historyItems is { Count: > 0 })
         {
-            menu.AddRange(historyItems);
+            for (int i = 0; i < historyItems.Count; i++)
+            {
+                TrayMenuItem histItem = historyItems[i];
+                if (histItem.IsSeparator)
+                {
+                    continue;
+                }
+
+                if (histItem.Children.Count > 0)
+                {
+                    historySubMenus.Add(histItem);
+                }
+                else
+                {
+                    menu.Add(histItem);
+                }
+            }
         }
 
+        TrayMenuItem mergedPinWorkspaceItem = MergeLivePinItemsIntoWorkspaceSubMenu(pinWorkspaceItem, workspaceBatchItems);
+
         menu.Add(TrayMenuItem.Separator());
-        menu.Add(TrayMenuItem.Command("设置...", onOpenSettings, iconKey: "IconSettingsSlidersGeometry"));
-        menu.Add(pinWorkspaceItem);
+        menu.Add(mergedPinWorkspaceItem);
+        menu.AddRange(historySubMenus);
         menu.Add(ocrItem);
+        menu.Add(TrayMenuItem.Command("设置...", onOpenSettings, iconKey: "IconSettingsSlidersGeometry"));
         menu.Add(privilegeItem);
         menu.Add(TrayMenuItem.Separator());
         menu.Add(TrayMenuItem.Command("退出", onExit, iconKey: "IconPowerExitGeometry", isDanger: true));
         return menu;
+    }
+
+    private static bool IsClickThroughRescueMenuItem(TrayMenuItem item)
+    {
+        return string.Equals(item.IconKey, "IconClickThroughGeometry", StringComparison.Ordinal) ||
+            item.Text.StartsWith("解除全部贴图穿透", StringComparison.Ordinal);
+    }
+
+    private static TrayMenuItem MergeLivePinItemsIntoWorkspaceSubMenu(
+        TrayMenuItem pinWorkspaceItem,
+        IReadOnlyList<TrayMenuItem> workspaceBatchItems)
+    {
+        if (workspaceBatchItems.Count == 0)
+        {
+            return pinWorkspaceItem;
+        }
+
+        List<TrayMenuItem> mergedChildren = [.. workspaceBatchItems];
+        if (pinWorkspaceItem.Children.Count > 0)
+        {
+            mergedChildren.Add(TrayMenuItem.Separator());
+            mergedChildren.AddRange(pinWorkspaceItem.Children);
+        }
+
+        return TrayMenuItem.SubMenu(
+            pinWorkspaceItem.Text,
+            mergedChildren,
+            iconKey: pinWorkspaceItem.IconKey ?? "IconWorkspaceLayersGeometry");
     }
 
     private void RefreshTrayTooltip()

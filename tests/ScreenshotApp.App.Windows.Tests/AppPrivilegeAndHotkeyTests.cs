@@ -210,7 +210,7 @@ public sealed class AppPrivilegeAndHotkeyTests
             onRestartAsAdministrator: () => elevateInvoked = true,
             onRestartAsStandardUser: () => downgradeInvoked = true);
 
-        Assert.Equal("切换回普通模式 (退出管理员重启)", elevatedItem.Text);
+        Assert.Equal("普通模式重启", elevatedItem.Text);
         Assert.True(elevatedItem.IsEnabled);
         Assert.False(elevatedItem.IsChecked);
         elevatedItem.OnClick!.Invoke();
@@ -230,7 +230,7 @@ public sealed class AppPrivilegeAndHotkeyTests
             onRestartAsAdministrator: () => elevateInvoked = true,
             onRestartAsStandardUser: static () => { });
 
-        Assert.Equal("以管理员身份重启 (支持管理员窗口热键)", standardItem.Text);
+        Assert.Equal("管理员模式重启", standardItem.Text);
         Assert.True(standardItem.IsEnabled);
         standardItem.OnClick!.Invoke();
         Assert.True(elevateInvoked);

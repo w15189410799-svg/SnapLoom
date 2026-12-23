@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Shapes;
 using ScreenshotApp.Core.Lifecycle;
 using ScreenshotApp.Core.Settings;
 
@@ -8,6 +9,10 @@ namespace ScreenshotApp.App.Windows.Settings.Pages;
 
 public partial class GeneralSettingsView : UserControl
 {
+    private static readonly SolidColorBrush SoftReadyDotBrush = CreateFrozenBrush(0xCC, 0x34, 0xD3, 0x99);
+    private static readonly SolidColorBrush PresetIdleBgBrush = CreateFrozenBrush(0xFF, 0x1B, 0x1B, 0x20);
+    private static readonly SolidColorBrush PresetIdleBorderBrush = CreateFrozenBrush(0x1A, 0xFF, 0xFF, 0xFF);
+
     private readonly SettingsWindowBridge _bridge;
     private AppSettingsSnapshot? _lastSnapshot;
     private bool _isBinding;
@@ -28,10 +33,10 @@ public partial class GeneralSettingsView : UserControl
         try
         {
             CurrentHotkeyBadgeText.Text = snapshot.CaptureHotkey.DisplayName;
-            ApplyStatusBadge(CaptureHotkeyStatusBadge, CaptureHotkeyStatusText, snapshot.IsCaptureHotkeyRegistered);
-            ApplyStatusBadge(PinHotkeyStatusBadge, PinHotkeyStatusText, snapshot.IsPinHotkeyRegistered);
-            ApplyStatusBadge(PinVisibilityHotkeyStatusBadge, PinVisibilityHotkeyStatusText, snapshot.IsPinVisibilityHotkeyRegistered);
-            ApplyStatusBadge(DisableClickThroughHotkeyStatusBadge, DisableClickThroughHotkeyStatusText, snapshot.IsDisableClickThroughHotkeyRegistered);
+            ApplyStatusBadge(CaptureHotkeyStatusBadge, CaptureHotkeyStatusDot, CaptureHotkeyStatusText, snapshot.IsCaptureHotkeyRegistered);
+            ApplyStatusBadge(PinHotkeyStatusBadge, PinHotkeyStatusDot, PinHotkeyStatusText, snapshot.IsPinHotkeyRegistered);
+            ApplyStatusBadge(PinVisibilityHotkeyStatusBadge, PinVisibilityHotkeyStatusDot, PinVisibilityHotkeyStatusText, snapshot.IsPinVisibilityHotkeyRegistered);
+            ApplyStatusBadge(DisableClickThroughHotkeyStatusBadge, DisableClickThroughHotkeyStatusDot, DisableClickThroughHotkeyStatusText, snapshot.IsDisableClickThroughHotkeyRegistered);
 
             RebindCaptureHotkeyButton.Visibility = !snapshot.IsCaptureHotkeyRegistered && _bridge.TryRebindCaptureHotkey is not null
                 ? Visibility.Visible
@@ -199,11 +204,26 @@ public partial class GeneralSettingsView : UserControl
 
     private void HideHotkeyFeedback() => HotkeyFeedbackBorder.Visibility = Visibility.Collapsed;
 
-    private void ApplyStatusBadge(Border badge, TextBlock label, bool isRegistered)
+    private void ApplyStatusBadge(Border badge, Ellipse dot, TextBlock label, bool isRegistered)
     {
-        badge.Background = (Brush)FindResource(isRegistered ? "SettingsSuccessBgBrush" : "SettingsWarningBgBrush");
-        label.Foreground = (Brush)FindResource(isRegistered ? "SettingsSuccessBrush" : "SettingsWarningBrush");
-        label.Text = isRegistered ? "已就绪" : "注册冲突";
+        if (isRegistered)
+        {
+            badge.Background = Brushes.Transparent;
+            badge.Padding = new Thickness(0);
+            dot.Fill = SoftReadyDotBrush;
+            dot.Visibility = Visibility.Visible;
+            label.Foreground = (Brush)FindResource("SettingsTextSecondaryBrush");
+            label.FontWeight = FontWeights.Normal;
+            label.Text = "已就绪";
+            return;
+        }
+
+        badge.Background = (Brush)FindResource("SettingsWarningBgBrush");
+        badge.Padding = new Thickness(9, 3, 9, 3);
+        dot.Visibility = Visibility.Collapsed;
+        label.Foreground = (Brush)FindResource("SettingsWarningBrush");
+        label.FontWeight = FontWeights.SemiBold;
+        label.Text = "注册冲突";
     }
 
     private void UpdatePresetButtonHighlight(Button button, AppSettingsSnapshot snapshot, HotkeyBinding preset)
@@ -213,9 +233,16 @@ public partial class GeneralSettingsView : UserControl
             snapshot.CaptureHotkey.VirtualKey == preset.VirtualKey;
         button.Background = isActive
             ? (Brush)FindResource("SettingsAccentSoftBrush")
-            : new SolidColorBrush(Color.FromRgb(0x20, 0x28, 0x35));
+            : PresetIdleBgBrush;
         button.BorderBrush = isActive
             ? (Brush)FindResource("SettingsAccentBrush")
-            : new SolidColorBrush(Color.FromArgb(0x2E, 0xFF, 0xFF, 0xFF));
+            : PresetIdleBorderBrush;
+    }
+
+    private static SolidColorBrush CreateFrozenBrush(byte a, byte r, byte g, byte b)
+    {
+        SolidColorBrush brush = new(Color.FromArgb(a, r, g, b));
+        brush.Freeze();
+        return brush;
     }
 }

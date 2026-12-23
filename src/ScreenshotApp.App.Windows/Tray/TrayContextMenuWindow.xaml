@@ -8,8 +8,8 @@
         Topmost="True"
         ShowActivated="True"
         SizeToContent="WidthAndHeight"
-        Background="#FF161A22"
-        Foreground="#FFF3F4F6"
+        Background="#FF18181B"
+        Foreground="#FFF4F4F6"
         FontFamily="Segoe UI, Microsoft YaHei UI"
         SnapsToDevicePixels="True"
         UseLayoutRounding="True"
@@ -23,12 +23,12 @@
   </Window.Resources>
 
   <Border x:Name="MenuFrameBorder"
-          Background="#FF161A22"
-          BorderBrush="#22FFFFFF"
+          Background="#FF18181B"
+          BorderBrush="#14FFFFFF"
           BorderThickness="1"
-          Padding="5"
-          MinWidth="228"
-          MaxWidth="360">
+          Padding="4"
+          MinWidth="188"
+          MaxWidth="248">
     <StackPanel x:Name="ItemsStackPanel" Orientation="Vertical" />
   </Border>
 </Window>

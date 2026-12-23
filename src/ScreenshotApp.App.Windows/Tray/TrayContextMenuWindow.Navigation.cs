@@ -39,6 +39,8 @@ public sealed partial class TrayContextMenuWindow
 
     internal void CloseActiveSubMenuForTesting() => CloseActiveSubMenu();
 
+    internal void SetHighlightedIndexForTesting(int index) => SetHighlightedIndex(index);
+
     internal bool IsFocusWithinMenuTreeForTesting() => IsFocusWithinMenuTree();
 
     internal void CloseEntireMenuTree()
@@ -262,15 +264,36 @@ public sealed partial class TrayContextMenuWindow
 
         if (_highlightedIndex >= 0 && _highlightedIndex < _rows.Count)
         {
-            _rows[_highlightedIndex].Container.Background = Brushes.Transparent;
+            ApplyRowVisualState(_rows[_highlightedIndex], isHighlighted: false);
         }
 
         _highlightedIndex = index;
 
         if (_highlightedIndex >= 0 && _highlightedIndex < _rows.Count)
         {
-            MenuRowEntry entry = _rows[_highlightedIndex];
+            ApplyRowVisualState(_rows[_highlightedIndex], isHighlighted: true);
+        }
+    }
+
+    private static void ApplyRowVisualState(MenuRowEntry entry, bool isHighlighted)
+    {
+        if (isHighlighted)
+        {
             entry.Container.Background = entry.Item.IsDanger ? DangerHoverRowBrush : HoverRowBrush;
+            entry.TitleText.Foreground = entry.Item.IsDanger ? DangerHoverTextBrush : HoverTextBrush;
+            if (entry.IconPath is not null && !entry.Item.IsChecked)
+            {
+                entry.IconPath.Stroke = entry.Item.IsDanger ? DangerHoverTextBrush : HoverIconBrush;
+            }
+
+            return;
+        }
+
+        entry.Container.Background = Brushes.Transparent;
+        entry.TitleText.Foreground = entry.Item.IsDanger ? DangerIdleTextBrush : DefaultTextBrush;
+        if (entry.IconPath is not null && !entry.Item.IsChecked)
+        {
+            entry.IconPath.Stroke = entry.Item.IsDanger ? DangerIdleIconBrush : DefaultIconBrush;
         }
     }
 
@@ -367,7 +390,7 @@ public sealed partial class TrayContextMenuWindow
             try
             {
                 Point topLeft = entry.Container.PointToScreen(new Point(0, 0));
-                Point bottomRight = entry.Container.PointToScreen(new Point(0, entry.Container.ActualHeight > 0 ? entry.Container.ActualHeight : 32));
+                Point bottomRight = entry.Container.PointToScreen(new Point(0, entry.Container.ActualHeight > 0 ? entry.Container.ActualHeight : RowHeightDip));
                 return ((int)Math.Round(topLeft.Y), (int)Math.Round(bottomRight.Y));
             }
             catch
@@ -376,8 +399,8 @@ public sealed partial class TrayContextMenuWindow
         }
 
         double scaleY = _targetMonitor?.ScaleY ?? 1.0;
-        int rowHeightPhys = Math.Max(1, DpiScaleMath.ToPhysicalPixel(32.0, scaleY));
-        int top = _lastPhysicalBounds.Top + DpiScaleMath.ToPhysicalPixel(5.0, scaleY) + (entry.Index * rowHeightPhys);
+        int rowHeightPhys = Math.Max(1, DpiScaleMath.ToPhysicalPixel(RowHeightDip, scaleY));
+        int top = _lastPhysicalBounds.Top + DpiScaleMath.ToPhysicalPixel(OuterPaddingDip, scaleY) + (entry.Index * rowHeightPhys);
         return (top, top + rowHeightPhys);
     }
 

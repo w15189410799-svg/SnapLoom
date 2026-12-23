@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using ScreenshotApp.App.Windows.Tray;
 using ScreenshotApp.Platform.Abstractions.Models;
@@ -112,8 +113,32 @@ public sealed class TrayContextMenuWindowTests
 
                 Assert.Equal(4, menu.RowCount);
                 Assert.Equal(2, menu.SeparatorCount);
+                Assert.Equal(188.0, menu.MenuFrameBorder.MinWidth);
+                Assert.Equal(248.0, menu.MenuFrameBorder.MaxWidth);
+                Assert.Equal(new Thickness(4), menu.MenuFrameBorder.Padding);
                 Assert.True(menu.LastPhysicalBounds.Right <= 1920);
                 Assert.True(menu.LastPhysicalBounds.Bottom <= 1040);
+
+                // 验证紧凑尺寸（28px 行高 / 12px Regular 字号 / 13.5px 细线图标）与危险项「默认中性、仅悬停柔和微红」
+                TrayContextMenuWindow.MenuRowEntry dangerRow = menu.Rows[3];
+                Assert.Equal(28.0, dangerRow.Container.Height);
+                Assert.Equal(12.0, dangerRow.TitleText.FontSize);
+                Assert.Equal(FontWeights.Normal, dangerRow.TitleText.FontWeight);
+                Assert.NotNull(dangerRow.IconPath);
+                Assert.Equal(13.5, dangerRow.IconPath!.Width);
+                Assert.Same(Brushes.Transparent, dangerRow.Container.Background);
+                Assert.Same(TrayContextMenuWindow.DangerIdleTextBrush, dangerRow.TitleText.Foreground);
+                Assert.Same(TrayContextMenuWindow.DangerIdleIconBrush, dangerRow.IconPath.Stroke);
+
+                menu.SetHighlightedIndexForTesting(3);
+                Assert.Same(TrayContextMenuWindow.DangerHoverRowBrush, dangerRow.Container.Background);
+                Assert.Same(TrayContextMenuWindow.DangerHoverTextBrush, dangerRow.TitleText.Foreground);
+                Assert.Same(TrayContextMenuWindow.DangerHoverTextBrush, dangerRow.IconPath.Stroke);
+
+                menu.SetHighlightedIndexForTesting(-1);
+                Assert.Same(Brushes.Transparent, dangerRow.Container.Background);
+                Assert.Same(TrayContextMenuWindow.DangerIdleTextBrush, dangerRow.TitleText.Foreground);
+                Assert.Same(TrayContextMenuWindow.DangerIdleIconBrush, dangerRow.IconPath.Stroke);
 
                 // 点击第一条命令：执行回调并立即自动销毁窗体
                 Assert.True(menu.InvokeRowForTesting(0));

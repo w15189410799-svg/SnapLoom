@@ -72,7 +72,7 @@ public sealed class PrivacyHistorySettingsViewTests
                 window.Show();
 
                 // 1. 验证 7 页签导航与「隐私与历史」标题更新
-                Assert.Equal(7, window.NavigationStack.Children.Count);
+                Assert.Equal(7, window.NavigationStack.Children.OfType<RadioButton>().Count());
                 Assert.Equal("隐私与历史", window.PageTitleText.Text);
                 Assert.Equal("v1.8.0", window.VersionBadgeText.Text);
 

@@ -2,8 +2,8 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              Height="38"
-             Background="#FF0B0E14"
-             Foreground="#FFF3F4F6"
+             Background="#FF141417"
+             Foreground="#FFF4F4F6"
              FontFamily="Segoe UI, Microsoft YaHei UI"
              SnapsToDevicePixels="True"
              UseLayoutRounding="True"
@@ -14,7 +14,7 @@
       <Setter Property="Width" Value="44" />
       <Setter Property="Height" Value="37" />
       <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="#FF9CA3AF" />
+      <Setter Property="Foreground" Value="#FF9A9AA6" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="Focusable" Value="False" />
       <Setter Property="IsTabStop" Value="False" />
@@ -28,8 +28,8 @@
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="BtnBg" Property="Background" Value="#16FFFFFF" />
-                <Setter Property="Foreground" Value="#FFF3F4F6" />
+                <Setter TargetName="BtnBg" Property="Background" Value="#14FFFFFF" />
+                <Setter Property="Foreground" Value="#FFF4F4F6" />
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
                 <Setter TargetName="BtnBg" Property="Background" Value="#24FFFFFF" />
@@ -66,7 +66,7 @@
   </UserControl.Resources>
 
   <Border Background="{Binding Background, RelativeSource={RelativeSource AncestorType=UserControl}}"
-          BorderBrush="#11FFFFFF"
+          BorderBrush="#0FFFFFFF"
           BorderThickness="0,0,0,1">
     <DockPanel LastChildFill="True">
       <!-- 右侧极简线性窗控按钮 -->
@@ -113,14 +113,14 @@
         <TextBlock x:Name="TitleTextBlock"
                    FontSize="12.5"
                    FontWeight="SemiBold"
-                   Foreground="#FFF3F4F6"
+                   Foreground="#FFF4F4F6"
                    VerticalAlignment="Center"
                    TextTrimming="CharacterEllipsis"
                    IsHitTestVisible="False" />
         <Border x:Name="SubtitleBadgeBorder"
                 Visibility="Collapsed"
-                Background="#14FFFFFF"
-                BorderBrush="#1AFFFFFF"
+                Background="#12FFFFFF"
+                BorderBrush="#15FFFFFF"
                 BorderThickness="1"
                 CornerRadius="6"
                 Padding="6,1"
@@ -130,7 +130,7 @@
           <TextBlock x:Name="SubtitleBadgeTextBlock"
                      FontSize="10.5"
                      FontWeight="Medium"
-                     Foreground="#FF9CA3AF" />
+                     Foreground="#FF9A9AA6" />
         </Border>
       </StackPanel>
     </DockPanel>

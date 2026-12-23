@@ -266,8 +266,18 @@ public sealed class PinWindowWorkspaceSnapshotTests : IDisposable
                 () => clearCalls++,
                 () => toggleCalls++);
 
-            Assert.Equal("贴图工作台", subMenu.Text);
+            Assert.Equal("贴图工作台 (2)", subMenu.Text);
             Assert.Equal(5, subMenu.Children.Count);
+
+            TrayMenuItem emptyActiveSubMenu = App.CreatePinWorkspaceTrayMenuItem(
+                activePinCount: 0,
+                savedSnapshotItemCount: 0,
+                autoSaveWorkspaceOnExit: false,
+                static () => { },
+                static () => { },
+                static () => { },
+                static () => { });
+            Assert.Equal("贴图工作台", emptyActiveSubMenu.Text);
             Assert.Equal("保存当前贴图工作台 (2)", subMenu.Children[0].Text);
             Assert.True(subMenu.Children[0].IsEnabled);
             Assert.Equal("恢复上次贴图工作台 (3 张)", subMenu.Children[1].Text);

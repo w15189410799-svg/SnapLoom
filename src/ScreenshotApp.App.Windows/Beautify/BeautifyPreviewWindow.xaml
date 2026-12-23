@@ -11,8 +11,8 @@
         ShowInTaskbar="True"
         Topmost="True"
         WindowStartupLocation="CenterScreen"
-        Background="#FF0E1117"
-        Foreground="#FFF3F4F6"
+        Background="#FF0A0A0C"
+        Foreground="#FFF4F4F6"
         FontFamily="Segoe UI, Microsoft YaHei UI"
         SnapsToDevicePixels="True"
         UseLayoutRounding="True">
@@ -26,8 +26,8 @@
       <DrawingBrush x:Key="PreviewCheckerboardBrush" TileMode="Tile" Viewport="0,0,16,16" ViewportUnits="Absolute">
         <DrawingBrush.Drawing>
           <DrawingGroup>
-            <GeometryDrawing Brush="#FF0C0F15" Geometry="M 0,0 H 16 V 16 H 0 Z" />
-            <GeometryDrawing Brush="#FF121620" Geometry="M 0,0 H 8 V 8 H 0 Z M 8,8 H 16 V 16 H 8 Z" />
+            <GeometryDrawing Brush="#FF0A0A0C" Geometry="M 0,0 H 16 V 16 H 0 Z" />
+            <GeometryDrawing Brush="#FF111114" Geometry="M 0,0 H 8 V 8 H 0 Z M 8,8 H 16 V 16 H 8 Z" />
           </DrawingGroup>
         </DrawingBrush.Drawing>
       </DrawingBrush>
@@ -109,7 +109,7 @@
 
   <Border x:Name="WindowChromeRoot"
           Background="{StaticResource SettingsWindowBgBrush}"
-          BorderBrush="#1AFFFFFF"
+          BorderBrush="#15FFFFFF"
           BorderThickness="1">
     <DockPanel LastChildFill="True">
       <chrome:CustomWindowTitleBar x:Name="TitleBar"
@@ -134,8 +134,8 @@
       </Grid>
 
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="14,0,14,12" IsHitTestVisible="False">
-        <Border x:Name="ResolutionBadge" Background="#E00E1117" BorderBrush="#2AFFFFFF" BorderThickness="1" CornerRadius="5" Padding="8,3">
-          <TextBlock x:Name="ResolutionBadgeText" Foreground="#FFE2E8F0" FontFamily="Consolas, Segoe UI, Microsoft YaHei UI" FontSize="11.5" FontWeight="SemiBold" Text="0 × 0 px" />
+        <Border x:Name="ResolutionBadge" Background="#E0141417" BorderBrush="#1FFFFFFF" BorderThickness="1" CornerRadius="5" Padding="8,3">
+          <TextBlock x:Name="ResolutionBadgeText" Foreground="#FFF4F4F6" FontFamily="Consolas, Segoe UI, Microsoft YaHei UI" FontSize="11.5" FontWeight="SemiBold" Text="0 × 0 px" />
         </Border>
         <Border x:Name="StatusBadge" Visibility="Collapsed" Margin="8,0,0,0" Background="#E00C2B1B" BorderBrush="#8822C55E" BorderThickness="1" CornerRadius="5" Padding="8,3">
           <TextBlock x:Name="StatusBadgeText" Foreground="#FF86EFAC" FontSize="11.5" FontWeight="SemiBold" />
@@ -218,7 +218,7 @@
         <Border Grid.Row="1"
                 BorderBrush="{StaticResource SettingsDividerBrush}"
                 BorderThickness="0,1,0,0"
-                Background="#FF0D1017"
+                Background="#FF111114"
                 Padding="16,12,16,10">
           <StackPanel>
             <Button x:Name="CopyBeautifiedButton"

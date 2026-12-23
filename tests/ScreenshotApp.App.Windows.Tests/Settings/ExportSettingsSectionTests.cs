@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using ScreenshotApp.App.Windows.Settings;
 using ScreenshotApp.App.Windows.Settings.Pages;
 using ScreenshotApp.Core.Configuration;
@@ -79,7 +80,7 @@ public sealed class ExportSettingsSectionTests
                 window.Show();
 
                 // 1. 严格维持 7 页签，第 2 页签已升级为「采拍与导出」，默认版本徽章为 v2.0.0
-                Assert.Equal(7, window.NavigationStack.Children.Count);
+                Assert.Equal(7, window.NavigationStack.Children.OfType<RadioButton>().Count());
                 Assert.Equal("采拍与导出", window.PageTitleText.Text);
                 Assert.Equal("v2.0.0", window.VersionBadgeText.Text);
 

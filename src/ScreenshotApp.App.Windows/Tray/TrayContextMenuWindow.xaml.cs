@@ -19,16 +19,23 @@ namespace ScreenshotApp.App.Windows.Tray;
 /// </summary>
 public sealed partial class TrayContextMenuWindow : Window
 {
-    private static readonly SolidColorBrush HoverRowBrush = CreateFrozenBrush(0x1A, 0xFF, 0xFF, 0xFF);
-    private static readonly SolidColorBrush DangerHoverRowBrush = CreateFrozenBrush(0x28, 0xEF, 0x44, 0x44);
-    private static readonly SolidColorBrush DefaultTextBrush = CreateFrozenBrush(0xFF, 0xF3, 0xF4, 0xF6);
-    private static readonly SolidColorBrush DangerTextBrush = CreateFrozenBrush(0xFF, 0xFC, 0xA5, 0xA5);
-    private static readonly SolidColorBrush DefaultIconBrush = CreateFrozenBrush(0xFF, 0xD1, 0xD5, 0xDB);
-    private static readonly SolidColorBrush CheckedIconBrush = CreateFrozenBrush(0xFF, 0x60, 0xA5, 0xFA);
-    private static readonly SolidColorBrush DangerIconBrush = CreateFrozenBrush(0xFF, 0xF8, 0x71, 0x71);
-    private static readonly SolidColorBrush ShortcutTextBrush = CreateFrozenBrush(0xFF, 0x6B, 0x72, 0x80);
-    private static readonly SolidColorBrush ChevronBrush = CreateFrozenBrush(0xFF, 0x9C, 0xA3, 0xAF);
-    private static readonly SolidColorBrush SeparatorBrush = CreateFrozenBrush(0x14, 0xFF, 0xFF, 0xFF);
+    internal const double RowHeightDip = 28.0;
+    internal const double OuterPaddingDip = 4.0;
+    internal const double MaxMenuWidthDip = 248.0;
+
+    internal static readonly SolidColorBrush HoverRowBrush = CreateFrozenBrush(0x14, 0xFF, 0xFF, 0xFF);
+    internal static readonly SolidColorBrush DangerHoverRowBrush = CreateFrozenBrush(0x22, 0xEF, 0x44, 0x44);
+    internal static readonly SolidColorBrush DefaultTextBrush = CreateFrozenBrush(0xFF, 0xEC, 0xEC, 0xF0);
+    internal static readonly SolidColorBrush HoverTextBrush = CreateFrozenBrush(0xFF, 0xFF, 0xFF, 0xFF);
+    internal static readonly SolidColorBrush DangerIdleTextBrush = CreateFrozenBrush(0xFF, 0xD4, 0xD4, 0xDC);
+    internal static readonly SolidColorBrush DangerHoverTextBrush = CreateFrozenBrush(0xFF, 0xFC, 0xA5, 0xA5);
+    internal static readonly SolidColorBrush DefaultIconBrush = CreateFrozenBrush(0xFF, 0xA1, 0xA1, 0xAA);
+    internal static readonly SolidColorBrush HoverIconBrush = CreateFrozenBrush(0xFF, 0xF4, 0xF4, 0xF6);
+    internal static readonly SolidColorBrush CheckedIconBrush = CreateFrozenBrush(0xFF, 0x64, 0x90, 0xF8);
+    internal static readonly SolidColorBrush DangerIdleIconBrush = CreateFrozenBrush(0xFF, 0xA1, 0xA1, 0xAA);
+    private static readonly SolidColorBrush ShortcutTextBrush = CreateFrozenBrush(0xFF, 0x67, 0x67, 0x73);
+    private static readonly SolidColorBrush ChevronBrush = CreateFrozenBrush(0xFF, 0x85, 0x85, 0x93);
+    private static readonly SolidColorBrush SeparatorBrush = CreateFrozenBrush(0x0E, 0xFF, 0xFF, 0xFF);
 
     private static readonly TimeSpan SubMenuHoverDelay = TimeSpan.FromMilliseconds(140);
 
@@ -170,7 +177,7 @@ public sealed partial class TrayContextMenuWindow : Window
     {
         _targetMonitor = targetMonitor;
 
-        MenuFrameBorder.Measure(new Size(360, 1200));
+        MenuFrameBorder.Measure(new Size(MaxMenuWidthDip, 1200));
         Size measured = MenuFrameBorder.DesiredSize;
         int initialPhysW = Math.Max(1, DpiScaleMath.ToPhysicalPixel(measured.Width, targetMonitor.ScaleX));
         int initialPhysH = Math.Max(1, DpiScaleMath.ToPhysicalPixel(measured.Height, targetMonitor.ScaleY));
@@ -217,7 +224,7 @@ public sealed partial class TrayContextMenuWindow : Window
                 {
                     Height = 1,
                     Background = SeparatorBrush,
-                    Margin = new Thickness(8, 4, 8, 4),
+                    Margin = new Thickness(8, 3, 8, 3),
                     IsHitTestVisible = false
                 });
                 _separatorCount++;
@@ -228,9 +235,9 @@ public sealed partial class TrayContextMenuWindow : Window
             previousWasSeparator = false;
             int rowIndex = _rows.Count;
             bool hasSubMenu = item.Children.Count > 0;
-            Border rowContainer = CreateRowVisual(item, rowIndex, hasSubMenu);
-            _rows.Add(new MenuRowEntry(rowIndex, item, rowContainer, hasSubMenu));
-            ItemsStackPanel.Children.Add(rowContainer);
+            MenuRowEntry entry = CreateRowEntry(item, rowIndex, hasSubMenu);
+            _rows.Add(entry);
+            ItemsStackPanel.Children.Add(entry.Container);
         }
 
         // 移除尾部多余分隔线
@@ -241,10 +248,10 @@ public sealed partial class TrayContextMenuWindow : Window
         }
     }
 
-    private Border CreateRowVisual(TrayMenuItem item, int rowIndex, bool hasSubMenu)
+    private MenuRowEntry CreateRowEntry(TrayMenuItem item, int rowIndex, bool hasSubMenu)
     {
         Grid grid = new();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(21) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
@@ -258,10 +265,11 @@ public sealed partial class TrayContextMenuWindow : Window
         TextBlock titleText = new()
         {
             Text = item.Text,
-            FontSize = 12.5,
+            FontSize = 12,
+            FontWeight = FontWeights.Normal,
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            Foreground = item.IsDanger ? DangerTextBrush : DefaultTextBrush,
+            Foreground = item.IsDanger ? DangerIdleTextBrush : DefaultTextBrush,
             IsHitTestVisible = false
         };
         Grid.SetColumn(titleText, 1);
@@ -274,15 +282,15 @@ public sealed partial class TrayContextMenuWindow : Window
                 Path chevron = new()
                 {
                     Data = chevronGeo,
-                    Width = 11,
-                    Height = 11,
+                    Width = 10,
+                    Height = 10,
                     Stretch = Stretch.Uniform,
                     Stroke = ChevronBrush,
-                    StrokeThickness = 1.5,
+                    StrokeThickness = 1.35,
                     StrokeStartLineCap = PenLineCap.Round,
                     StrokeEndLineCap = PenLineCap.Round,
                     StrokeLineJoin = PenLineJoin.Round,
-                    Margin = new Thickness(14, 0, 0, 0),
+                    Margin = new Thickness(12, 0, 0, 0),
                     VerticalAlignment = VerticalAlignment.Center,
                     SnapsToDevicePixels = true,
                     IsHitTestVisible = false
@@ -298,7 +306,7 @@ public sealed partial class TrayContextMenuWindow : Window
                 Text = item.ShortcutText,
                 FontSize = 11,
                 Foreground = ShortcutTextBrush,
-                Margin = new Thickness(18, 0, 0, 0),
+                Margin = new Thickness(14, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 IsHitTestVisible = false
             };
@@ -308,9 +316,9 @@ public sealed partial class TrayContextMenuWindow : Window
 
         Border container = new()
         {
-            Height = 32,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(8, 0, 10, 0),
+            Height = RowHeightDip,
+            CornerRadius = new CornerRadius(5),
+            Padding = new Thickness(8, 0, 8, 0),
             Background = Brushes.Transparent,
             Cursor = item.IsEnabled ? Cursors.Hand : Cursors.Arrow,
             Opacity = item.IsEnabled ? 1.0 : 0.42,
@@ -322,7 +330,7 @@ public sealed partial class TrayContextMenuWindow : Window
         container.MouseEnter += OnRowMouseEnter;
         container.MouseLeave += OnRowMouseLeave;
         container.MouseLeftButtonUp += OnRowMouseLeftButtonUp;
-        return container;
+        return new MenuRowEntry(rowIndex, item, container, titleText, iconPath, hasSubMenu);
     }
 
     private Path? CreateRowIconPath(TrayMenuItem item)
@@ -335,16 +343,16 @@ public sealed partial class TrayContextMenuWindow : Window
 
         Brush stroke = item.IsChecked
             ? CheckedIconBrush
-            : item.IsDanger ? DangerIconBrush : DefaultIconBrush;
+            : item.IsDanger ? DangerIdleIconBrush : DefaultIconBrush;
 
         return new Path
         {
             Data = geometry,
-            Width = 15,
-            Height = 15,
+            Width = 13.5,
+            Height = 13.5,
             Stretch = Stretch.Uniform,
             Stroke = stroke,
-            StrokeThickness = item.IsChecked ? 1.8 : 1.45,
+            StrokeThickness = item.IsChecked ? 1.65 : 1.35,
             StrokeStartLineCap = PenLineCap.Round,
             StrokeEndLineCap = PenLineCap.Round,
             StrokeLineJoin = PenLineJoin.Round,
@@ -362,5 +370,11 @@ public sealed partial class TrayContextMenuWindow : Window
         return brush;
     }
 
-    internal sealed record MenuRowEntry(int Index, TrayMenuItem Item, Border Container, bool HasSubMenu);
+    internal sealed record MenuRowEntry(
+        int Index,
+        TrayMenuItem Item,
+        Border Container,
+        TextBlock TitleText,
+        Path? IconPath,
+        bool HasSubMenu);
 }

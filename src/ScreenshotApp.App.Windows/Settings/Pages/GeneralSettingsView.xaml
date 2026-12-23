@@ -1,7 +1,7 @@
 <UserControl x:Class="ScreenshotApp.App.Windows.Settings.Pages.GeneralSettingsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             Foreground="#FFF1F5F9"
+             Foreground="#FFF4F4F6"
              FontFamily="Segoe UI, Microsoft YaHei UI"
              PreviewMouseDown="OnViewPreviewMouseDown">
   <UserControl.Resources>
@@ -13,53 +13,56 @@
   </UserControl.Resources>
 
   <StackPanel>
-    <!-- 截屏热键卡片 -->
+    <!-- 截屏热键 -->
+    <TextBlock Text="截屏热键" Style="{StaticResource SettingsSectionHeaderStyle}" Margin="2,0,0,10" />
     <Border Style="{StaticResource SettingsCardStyle}">
       <StackPanel>
-        <TextBlock Text="截屏热键" Style="{StaticResource SettingsCardTitleStyle}" />
-        <TextBlock Text="选择一键预设或录制自定义组合键，支持全局极速唤醒截屏。"
-                   Style="{StaticResource SettingsHintTextStyle}" Margin="0,4,0,12" />
-
-        <Border Background="{StaticResource SettingsSubCardBgBrush}"
-                BorderBrush="{StaticResource SettingsCardBorderBrush}"
-                BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,0,0,10">
-          <Grid>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
+        <Grid Margin="0,0,0,12">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-              <Border Background="#FF1E293B" BorderBrush="#38FFFFFF" BorderThickness="1"
-                      CornerRadius="6" Padding="12,5" Margin="0,0,10,0">
-                <TextBlock x:Name="CurrentHotkeyBadgeText" Text="F1" FontSize="15" FontWeight="Bold"
+              <Border Background="{StaticResource SettingsSubCardBgBrush}"
+                      BorderBrush="#22FFFFFF"
+                      BorderThickness="1"
+                      CornerRadius="6"
+                      Padding="12,4"
+                      Margin="0,0,12,0">
+                <TextBlock x:Name="CurrentHotkeyBadgeText" Text="F1" FontSize="14.5" FontWeight="SemiBold"
                            Foreground="{StaticResource SettingsTextPrimaryBrush}" />
               </Border>
-              <Border x:Name="CaptureHotkeyStatusBadge" Style="{StaticResource SettingsBadgeBorderStyle}"
-                      Background="{StaticResource SettingsSuccessBgBrush}">
-                <TextBlock x:Name="CaptureHotkeyStatusText" Text="已就绪" FontSize="11.5" FontWeight="SemiBold"
-                           Foreground="{StaticResource SettingsSuccessBrush}" />
+              <Border x:Name="CaptureHotkeyStatusBadge" CornerRadius="10" Padding="0" Background="Transparent" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <Ellipse x:Name="CaptureHotkeyStatusDot" Width="6" Height="6" Fill="#CC34D399" VerticalAlignment="Center" Margin="0,0,6,0" />
+                  <TextBlock x:Name="CaptureHotkeyStatusText" Text="已就绪" FontSize="11.5"
+                             Foreground="{StaticResource SettingsTextSecondaryBrush}" VerticalAlignment="Center" />
+                </StackPanel>
               </Border>
             </StackPanel>
+            <TextBlock Text="选择一键预设或录制自定义组合键，支持全局极速唤醒截屏。"
+                       Style="{StaticResource SettingsHintTextStyle}" Margin="0,6,0,0" />
+          </StackPanel>
 
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-              <Button x:Name="RebindCaptureHotkeyButton"
-                      Content="重试注册"
-                      Visibility="Collapsed"
-                      Style="{StaticResource SettingsSecondaryButtonStyle}"
-                      Padding="10,5"
-                      Margin="0,0,8,0"
-                      Click="OnRebindCaptureHotkeyClick" />
-              <Button x:Name="RecordHotkeyButton"
-                      Content="录制自定义热键"
-                      Style="{StaticResource SettingsPrimaryButtonStyle}"
-                      Focusable="True"
-                      Click="OnRecordHotkeyClick"
-                      PreviewKeyDown="OnRecordButtonPreviewKeyDown"
-                      PreviewKeyUp="OnRecordButtonPreviewKeyUp"
-                      LostKeyboardFocus="OnRecordButtonLostKeyboardFocus" />
-            </StackPanel>
-          </Grid>
-        </Border>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button x:Name="RebindCaptureHotkeyButton"
+                    Content="重试注册"
+                    Visibility="Collapsed"
+                    Style="{StaticResource SettingsSecondaryButtonStyle}"
+                    Padding="10,5"
+                    Margin="0,0,8,0"
+                    Click="OnRebindCaptureHotkeyClick" />
+            <Button x:Name="RecordHotkeyButton"
+                    Content="录制自定义热键"
+                    Style="{StaticResource SettingsPrimaryButtonStyle}"
+                    Focusable="True"
+                    Click="OnRecordHotkeyClick"
+                    PreviewKeyDown="OnRecordButtonPreviewKeyDown"
+                    PreviewKeyUp="OnRecordButtonPreviewKeyUp"
+                    LostKeyboardFocus="OnRecordButtonLostKeyboardFocus" />
+          </StackPanel>
+        </Grid>
 
         <WrapPanel Margin="0,0,0,6">
           <Button x:Name="PresetF1Button" Content="F1" Style="{StaticResource SettingsSecondaryButtonStyle}"
@@ -81,10 +84,10 @@
           <TextBlock x:Name="HotkeyFeedbackText" FontSize="11.5" TextWrapping="Wrap" />
         </Border>
 
-        <Border Height="1" Background="{StaticResource SettingsDividerBrush}" Margin="0,8,0,10" />
-        <TextBlock Text="内置贴图全局热键（固定）" Style="{StaticResource SettingsRowLabelStyle}" Margin="0,0,0,8" />
+        <Border Height="1" Background="{StaticResource SettingsDividerBrush}" Margin="0,8,0,12" />
+        <TextBlock Text="内置贴图全局热键（固定）" Style="{StaticResource SettingsHintTextStyle}" FontWeight="Medium" Margin="0,0,0,10" />
 
-        <Grid Margin="0,0,0,6">
+        <Grid Margin="0,0,0,8">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="96" />
             <ColumnDefinition Width="*" />
@@ -96,13 +99,17 @@
             <Button x:Name="RebindPinHotkeyButton" Content="重试注册" Visibility="Collapsed"
                     Style="{StaticResource SettingsSecondaryButtonStyle}" Padding="8,3" Margin="0,0,8,0"
                     Click="OnRebindPinHotkeyClick" />
-            <Border x:Name="PinHotkeyStatusBadge" Style="{StaticResource SettingsBadgeBorderStyle}">
-              <TextBlock x:Name="PinHotkeyStatusText" Text="已就绪" FontSize="11" FontWeight="SemiBold" />
+            <Border x:Name="PinHotkeyStatusBadge" CornerRadius="10" Padding="0" Background="Transparent" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Ellipse x:Name="PinHotkeyStatusDot" Width="6" Height="6" Fill="#CC34D399" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <TextBlock x:Name="PinHotkeyStatusText" Text="已就绪" FontSize="11.5"
+                           Foreground="{StaticResource SettingsTextSecondaryBrush}" VerticalAlignment="Center" />
+              </StackPanel>
             </Border>
           </StackPanel>
         </Grid>
 
-        <Grid Margin="0,0,0,6">
+        <Grid Margin="0,0,0,8">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="96" />
             <ColumnDefinition Width="*" />
@@ -114,8 +121,12 @@
             <Button x:Name="RebindPinVisibilityHotkeyButton" Content="重试注册" Visibility="Collapsed"
                     Style="{StaticResource SettingsSecondaryButtonStyle}" Padding="8,3" Margin="0,0,8,0"
                     Click="OnRebindPinVisibilityHotkeyClick" />
-            <Border x:Name="PinVisibilityHotkeyStatusBadge" Style="{StaticResource SettingsBadgeBorderStyle}">
-              <TextBlock x:Name="PinVisibilityHotkeyStatusText" Text="已就绪" FontSize="11" FontWeight="SemiBold" />
+            <Border x:Name="PinVisibilityHotkeyStatusBadge" CornerRadius="10" Padding="0" Background="Transparent" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Ellipse x:Name="PinVisibilityHotkeyStatusDot" Width="6" Height="6" Fill="#CC34D399" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <TextBlock x:Name="PinVisibilityHotkeyStatusText" Text="已就绪" FontSize="11.5"
+                           Foreground="{StaticResource SettingsTextSecondaryBrush}" VerticalAlignment="Center" />
+              </StackPanel>
             </Border>
           </StackPanel>
         </Grid>
@@ -132,19 +143,22 @@
             <Button x:Name="RebindDisableClickThroughHotkeyButton" Content="重试注册" Visibility="Collapsed"
                     Style="{StaticResource SettingsSecondaryButtonStyle}" Padding="8,3" Margin="0,0,8,0"
                     Click="OnRebindDisableClickThroughHotkeyClick" />
-            <Border x:Name="DisableClickThroughHotkeyStatusBadge" Style="{StaticResource SettingsBadgeBorderStyle}">
-              <TextBlock x:Name="DisableClickThroughHotkeyStatusText" Text="已就绪" FontSize="11" FontWeight="SemiBold" />
+            <Border x:Name="DisableClickThroughHotkeyStatusBadge" CornerRadius="10" Padding="0" Background="Transparent" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Ellipse x:Name="DisableClickThroughHotkeyStatusDot" Width="6" Height="6" Fill="#CC34D399" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <TextBlock x:Name="DisableClickThroughHotkeyStatusText" Text="已就绪" FontSize="11.5"
+                           Foreground="{StaticResource SettingsTextSecondaryBrush}" VerticalAlignment="Center" />
+              </StackPanel>
             </Border>
           </StackPanel>
         </Grid>
       </StackPanel>
     </Border>
 
-    <!-- 系统与权限卡片 -->
+    <!-- 系统与权限 -->
+    <TextBlock Text="系统与权限" Style="{StaticResource SettingsSectionHeaderStyle}" />
     <Border Style="{StaticResource SettingsCardStyle}">
       <StackPanel>
-        <TextBlock Text="系统与权限" Style="{StaticResource SettingsCardTitleStyle}" Margin="0,0,0,10" />
-
         <Grid Margin="0,0,0,4">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
@@ -183,12 +197,11 @@
       </StackPanel>
     </Border>
 
-    <!-- 低内存与配置卡片 -->
+    <!-- 低内存与配置 -->
+    <TextBlock Text="低内存与配置" Style="{StaticResource SettingsSectionHeaderStyle}" />
     <Border Style="{StaticResource SettingsCardStyle}">
       <StackPanel>
-        <TextBlock Text="低内存与配置" Style="{StaticResource SettingsCardTitleStyle}" Margin="0,0,0,10" />
-
-        <TextBlock Text="空闲销毁隐藏覆盖窗档位" Style="{StaticResource SettingsRowLabelStyle}" Margin="0,0,0,7" />
+        <TextBlock Text="空闲销毁隐藏覆盖窗档位" Style="{StaticResource SettingsRowLabelStyle}" Margin="0,0,0,8" />
         <WrapPanel Margin="0,0,0,6">
           <RadioButton x:Name="Idle1MinRadio" GroupName="IdleTimeoutGroup" Content="1 分钟"
                        Style="{StaticResource SettingsSegmentRadioStyle}" Checked="OnIdleTimeoutChanged" />

@@ -203,23 +203,32 @@ public sealed class HistoryGallerySearchAndReplayTests
     }
 
     [Fact]
-    public void TrayMenu_IncludesOpenHistoryGalleryTopEntry_AlongsidePauseAndClear()
+    public void TrayMenu_IncludesOpenHistoryGalleryTopEntry_AndFoldsPauseAndClearIntoHistorySubMenu()
     {
         bool openClicked = false;
+        bool pauseClicked = false;
+        bool clearClicked = false;
         List<TrayMenuItem> historyItems = App.CreateHistoryTrayMenuItems(
             historyEnabled: true,
             remainingPauseDuration: TimeSpan.Zero,
             storedCount: 3,
-            onPauseHistory: static () => { },
+            onPauseHistory: () => pauseClicked = true,
             onResumeHistory: static () => { },
-            onClearHistory: static () => { },
+            onClearHistory: () => clearClicked = true,
             onOpenHistory: () => openClicked = true);
 
-        Assert.Equal(3, historyItems.Count);
+        Assert.Equal(2, historyItems.Count);
         Assert.Equal("历史记录...", historyItems[0].Text);
         Assert.True(historyItems[0].IsEnabled);
+        Assert.Empty(historyItems[0].Children);
         historyItems[0].OnClick!.Invoke();
         Assert.True(openClicked);
+
+        TrayMenuItem managementSubMenu = historyItems[1];
+        Assert.Equal("历史管理", managementSubMenu.Text);
+        Assert.Equal(2, managementSubMenu.Children.Count);
+        Assert.Equal("暂停历史记录 (15 分钟)", managementSubMenu.Children[0].Text);
+        Assert.Equal("清空截屏历史 (3)", managementSubMenu.Children[1].Text);
 
         List<TrayMenuItem> slim = App.CreateSlimTrayMenuItems(
             HotkeyBinding.DefaultF1,
@@ -229,7 +238,7 @@ public sealed class HistoryGallerySearchAndReplayTests
             queuedItems: 0,
             pinWorkspaceItem: TrayMenuItem.SubMenu("贴图工作台", []),
             ocrItem: TrayMenuItem.SubMenu("离线 OCR 引擎", []),
-            privilegeItem: TrayMenuItem.Command("权限", static () => { }),
+            privilegeItem: TrayMenuItem.Command("管理员模式重启", static () => { }),
             onTriggerCapture: static () => { },
             onPinFromClipboard: static () => { },
             onRebindPinHotkey: static () => { },
@@ -241,8 +250,15 @@ public sealed class HistoryGallerySearchAndReplayTests
 
         string[] labels = slim.Where(i => !i.IsSeparator).Select(i => i.Text).ToArray();
         Assert.Contains("历史记录...", labels);
-        Assert.Contains("暂停历史记录 (15 分钟)", labels);
-        Assert.Contains("清空截屏历史 (3)", labels);
+        Assert.Contains("历史管理", labels);
+        Assert.DoesNotContain("暂停历史记录 (15 分钟)", labels);
+        Assert.DoesNotContain("清空截屏历史 (3)", labels);
+
+        TrayMenuItem slimHistorySub = Assert.Single(slim, i => i.Text == "历史管理");
+        slimHistorySub.Children[0].OnClick!.Invoke();
+        slimHistorySub.Children[1].OnClick!.Invoke();
+        Assert.True(pauseClicked);
+        Assert.True(clearClicked);
     }
 
     internal static HistoryEntry SeedEntry(

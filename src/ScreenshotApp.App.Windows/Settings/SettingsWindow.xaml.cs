@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
 using ScreenshotApp.App.Windows.Chrome;
 using ScreenshotApp.App.Windows.Settings.Pages;
 using ScreenshotApp.Core.Lifecycle;
@@ -9,6 +10,11 @@ namespace ScreenshotApp.App.Windows.Settings;
 
 public partial class SettingsWindow : Window
 {
+    internal const double FullHeightSidebarCaptionHeight = 40.0;
+
+    private static readonly Geometry MaximizeGeometry = CreateFrozenGeometry("M 0.8,0.8 H 9.2 V 9.2 H 0.8 Z");
+    private static readonly Geometry RestoreGeometry = CreateFrozenGeometry("M 0.8,2.8 H 7.2 V 9.2 H 0.8 Z M 2.8,2.8 V 0.8 H 9.2 V 7.2 H 7.2");
+
     private readonly SettingsWindowBridge _bridge;
     private SettingsNavigationSection _activeSection;
     private AppSettingsSnapshot _currentSnapshot;
@@ -31,7 +37,9 @@ public partial class SettingsWindow : Window
         _bridge = bridge;
 
         InitializeComponent();
-        DarkWindowChromeHelper.Apply(this, WindowChromeRoot);
+        DarkWindowChromeHelper.Apply(this, WindowChromeRoot, FullHeightSidebarCaptionHeight);
+        SidebarBrandLogoImage.Source = DarkWindowChromeHelper.BrandLogoImage;
+        UpdateMaximizeGlyph(WindowState);
 
         _currentSnapshot = _bridge.GetSnapshot();
         UpdateHeaderVersion(_currentSnapshot);
@@ -163,6 +171,12 @@ public partial class SettingsWindow : Window
         _ocrView?.ApplySnapshot(_currentSnapshot);
         _pipelineView?.ApplySnapshot(_currentSnapshot);
         _aboutView?.ApplySnapshot(_currentSnapshot);
+    }
+
+    protected override void OnStateChanged(EventArgs e)
+    {
+        base.OnStateChanged(e);
+        UpdateMaximizeGlyph(WindowState);
     }
 
     protected override void OnDeactivated(EventArgs e)
@@ -305,17 +319,44 @@ public partial class SettingsWindow : Window
         });
     }
 
+    private void OnMinimizeClick(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState.Minimized;
+    }
+
+    private void OnMaximizeRestoreClick(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState == WindowState.Maximized
+            ? WindowState.Normal
+            : WindowState.Maximized;
+    }
+
+    private void OnCloseClick(object sender, RoutedEventArgs e)
+    {
+        Close();
+    }
+
+    private void UpdateMaximizeGlyph(WindowState state)
+    {
+        bool maximized = state == WindowState.Maximized;
+        MaximizeGlyphPath.Data = maximized ? RestoreGeometry : MaximizeGeometry;
+        MaximizeRestoreButton.ToolTip = maximized ? "向下还原" : "最大化";
+    }
+
     private void UpdateHeaderVersion(AppSettingsSnapshot snapshot)
     {
         string brand = string.IsNullOrWhiteSpace(snapshot.BrandName) ? "SnapLoom" : snapshot.BrandName.Trim();
         SidebarBrandText.Text = brand;
-        string windowTitle = $"{brand} 设置";
-        Title = windowTitle;
-        TitleBar.TitleText = windowTitle;
+        Title = $"{brand} 设置";
 
         string version = string.IsNullOrWhiteSpace(snapshot.AppVersion) ? "2.0.0" : snapshot.AppVersion.Trim();
-        string formattedVersion = version.StartsWith('v') || version.StartsWith('V') ? version : $"v{version}";
-        VersionBadgeText.Text = formattedVersion;
-        TitleBar.SubtitleBadgeText = formattedVersion;
+        VersionBadgeText.Text = version.StartsWith('v') || version.StartsWith('V') ? version : $"v{version}";
+    }
+
+    private static Geometry CreateFrozenGeometry(string pathData)
+    {
+        Geometry geometry = Geometry.Parse(pathData);
+        geometry.Freeze();
+        return geometry;
     }
 }

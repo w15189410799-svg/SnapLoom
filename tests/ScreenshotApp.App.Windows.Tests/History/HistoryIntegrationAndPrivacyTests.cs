@@ -248,13 +248,15 @@ public sealed class HistoryIntegrationAndPrivacyTests
             onResumeHistory: () => resumedClicked = true,
             onClearHistory: () => clearedClicked = true);
 
-        Assert.Equal(2, activeItems.Count);
-        Assert.Equal("暂停历史记录 (15 分钟)", activeItems[0].Text);
-        Assert.True(activeItems[0].IsEnabled);
-        Assert.Equal("清空截屏历史", activeItems[1].Text);
-        Assert.False(activeItems[1].IsEnabled);
+        TrayMenuItem activeManagement = Assert.Single(activeItems);
+        Assert.Equal("历史管理", activeManagement.Text);
+        Assert.Equal(2, activeManagement.Children.Count);
+        Assert.Equal("暂停历史记录 (15 分钟)", activeManagement.Children[0].Text);
+        Assert.True(activeManagement.Children[0].IsEnabled);
+        Assert.Equal("清空截屏历史", activeManagement.Children[1].Text);
+        Assert.False(activeManagement.Children[1].IsEnabled);
 
-        activeItems[0].OnClick!.Invoke();
+        activeManagement.Children[0].OnClick!.Invoke();
         Assert.True(pausedClicked);
 
         List<TrayMenuItem> pausedItems = App.CreateHistoryTrayMenuItems(
@@ -265,12 +267,14 @@ public sealed class HistoryIntegrationAndPrivacyTests
             onResumeHistory: () => resumedClicked = true,
             onClearHistory: () => clearedClicked = true);
 
-        Assert.Equal("恢复历史记录 (剩余 12 分钟)", pausedItems[0].Text);
-        Assert.Equal("清空截屏历史 (7)", pausedItems[1].Text);
-        Assert.True(pausedItems[1].IsEnabled);
+        TrayMenuItem pausedManagement = Assert.Single(pausedItems);
+        Assert.Equal("历史管理 (已暂停)", pausedManagement.Text);
+        Assert.Equal("恢复历史记录 (剩余 12 分钟)", pausedManagement.Children[0].Text);
+        Assert.Equal("清空截屏历史 (7)", pausedManagement.Children[1].Text);
+        Assert.True(pausedManagement.Children[1].IsEnabled);
 
-        pausedItems[0].OnClick!.Invoke();
-        pausedItems[1].OnClick!.Invoke();
+        pausedManagement.Children[0].OnClick!.Invoke();
+        pausedManagement.Children[1].OnClick!.Invoke();
         Assert.True(resumedClicked);
         Assert.True(clearedClicked);
 
@@ -282,7 +286,7 @@ public sealed class HistoryIntegrationAndPrivacyTests
             queuedItems: 0,
             pinWorkspaceItem: TrayMenuItem.SubMenu("贴图工作台", []),
             ocrItem: TrayMenuItem.SubMenu("离线 OCR 引擎", []),
-            privilegeItem: TrayMenuItem.Command("权限", static () => { }),
+            privilegeItem: TrayMenuItem.Command("管理员模式重启", static () => { }),
             onTriggerCapture: static () => { },
             onPinFromClipboard: static () => { },
             onRebindPinHotkey: static () => { },
@@ -293,8 +297,13 @@ public sealed class HistoryIntegrationAndPrivacyTests
             historyItems: pausedItems);
 
         string[] labels = slimMenu.Where(i => !i.IsSeparator).Select(i => i.Text).ToArray();
-        Assert.Contains("恢复历史记录 (剩余 12 分钟)", labels);
-        Assert.Contains("清空截屏历史 (7)", labels);
+        Assert.Contains("历史管理 (已暂停)", labels);
+        Assert.DoesNotContain("恢复历史记录 (剩余 12 分钟)", labels);
+        Assert.DoesNotContain("清空截屏历史 (7)", labels);
         Assert.Equal("退出", labels[^1]);
+
+        TrayMenuItem slimPausedSub = Assert.Single(slimMenu, i => i.Text == "历史管理 (已暂停)");
+        Assert.Equal("恢复历史记录 (剩余 12 分钟)", slimPausedSub.Children[0].Text);
+        Assert.Equal("清空截屏历史 (7)", slimPausedSub.Children[1].Text);
     }
 }

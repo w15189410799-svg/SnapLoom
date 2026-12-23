@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using ScreenshotApp.App.Windows.Settings;
 using ScreenshotApp.App.Windows.Settings.Pages;
@@ -71,9 +72,15 @@ public sealed class SettingsWindowTests
                 GeneralSettingsView general = Assert.IsType<GeneralSettingsView>(window.CurrentGeneralView);
                 Assert.Equal("Ctrl+Shift+A", general.CurrentHotkeyBadgeText.Text);
                 Assert.Equal("已就绪", general.CaptureHotkeyStatusText.Text);
+                Assert.Same(Brushes.Transparent, general.CaptureHotkeyStatusBadge.Background);
+                Assert.Equal(Visibility.Visible, general.CaptureHotkeyStatusDot.Visibility);
                 Assert.Equal("注册冲突", general.PinHotkeyStatusText.Text);
+                Assert.NotSame(Brushes.Transparent, general.PinHotkeyStatusBadge.Background);
+                Assert.Equal(Visibility.Collapsed, general.PinHotkeyStatusDot.Visibility);
                 Assert.Equal("已就绪", general.PinVisibilityHotkeyStatusText.Text);
+                Assert.Equal(Visibility.Visible, general.PinVisibilityHotkeyStatusDot.Visibility);
                 Assert.Equal("注册冲突", general.DisableClickThroughHotkeyStatusText.Text);
+                Assert.Equal(Visibility.Collapsed, general.DisableClickThroughHotkeyStatusDot.Visibility);
                 Assert.True(general.StartupToggle.IsChecked);
                 Assert.Contains("管理员", general.PrivilegeStatusText.Text, StringComparison.Ordinal);
                 Assert.Equal("切换回普通模式", general.PrivilegeToggleButton.Content);

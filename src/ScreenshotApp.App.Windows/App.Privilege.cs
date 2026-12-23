@@ -152,7 +152,7 @@ public partial class App
         if (isProcessElevated)
         {
             return TrayMenuItem.Command(
-                "切换回普通模式 (退出管理员重启)",
+                "普通模式重启",
                 onRestartAsStandardUser,
                 isChecked: false,
                 isEnabled: canRestartExecutable,
@@ -160,7 +160,7 @@ public partial class App
         }
 
         return TrayMenuItem.Command(
-            "以管理员身份重启 (支持管理员窗口热键)",
+            "管理员模式重启",
             onRestartAsAdministrator,
             isEnabled: canRestartExecutable,
             iconKey: "IconShieldAdminGeometry");
