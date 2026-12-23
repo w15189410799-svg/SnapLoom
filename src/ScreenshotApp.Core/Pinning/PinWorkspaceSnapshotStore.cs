@@ -488,6 +488,7 @@ public sealed class PinWorkspaceSnapshotStore
             PreDockScale = item.PreDockScale is { } pds ? SanitizeScale(pds) : null,
             PreDockThumbnailCollapsed = item.PreDockThumbnailCollapsed,
             AnnotationsPayload = item.AnnotationsPayload,
+            Marker = SanitizeMarkerForSave(item.Marker),
             Image = null
         };
     }
@@ -510,8 +511,25 @@ public sealed class PinWorkspaceSnapshotStore
             PreDockScale = item.PreDockScale is { } pds ? SanitizeScale(pds) : null,
             PreDockThumbnailCollapsed = item.PreDockThumbnailCollapsed,
             AnnotationsPayload = item.AnnotationsPayload,
+            Marker = SanitizeMarkerForLoad(item.Marker),
             Image = image
         };
+    }
+
+    private static PinMarker? SanitizeMarkerForSave(PinMarker? marker)
+    {
+        if (marker is null)
+        {
+            return null;
+        }
+
+        PinMarker normalized = marker.Normalize();
+        return normalized.IsEmpty ? null : normalized;
+    }
+
+    private static PinMarker SanitizeMarkerForLoad(PinMarker? marker)
+    {
+        return marker is null ? PinMarker.Empty : marker.Normalize();
     }
 
     private static string SanitizeItemId(string? rawId)

@@ -21,11 +21,17 @@ namespace ScreenshotApp.App.Windows.Pinning;
 public sealed partial class PinEdgeShelfWindow : Window
 {
     private const int HandleDragThresholdPhysicalPixels = 4;
+    internal const byte HandleIdleAlphaByte = 224;
 
-    private static readonly SolidColorBrush HandleIdleBackgroundBrush = CreateFrozenBrush(Color.FromRgb(0x14, 0x22, 0x33));
-    private static readonly SolidColorBrush HandleHoverBackgroundBrush = CreateFrozenBrush(Color.FromRgb(0x1E, 0x3A, 0x5F));
-    private static readonly SolidColorBrush HandleIdleAccentBrush = CreateFrozenBrush(Color.FromRgb(0x38, 0xBD, 0xF8));
-    private static readonly SolidColorBrush HandleHoverAccentBrush = CreateFrozenBrush(Color.FromRgb(0x7D, 0xD3, 0xFC));
+    private static readonly SolidColorBrush HandleIdleBackgroundBrush = CreateFrozenBrush(Color.FromRgb(0x18, 0x18, 0x1B));
+    private static readonly SolidColorBrush HandleHoverBackgroundBrush = CreateFrozenBrush(Color.FromRgb(0x23, 0x23, 0x29));
+    private static readonly SolidColorBrush HandleIdleAccentBrush = CreateFrozenBrush(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF));
+    private static readonly SolidColorBrush HandleHoverAccentBrush = CreateFrozenBrush(Color.FromRgb(0x4B, 0x7B, 0xF5));
+    private static readonly SolidColorBrush HandleIdleChevronBrush = CreateFrozenBrush(Color.FromRgb(0xA1, 0xA1, 0xAA));
+    private static readonly SolidColorBrush HandleHoverChevronBrush = CreateFrozenBrush(Color.FromRgb(0xF4, 0xF4, 0xF6));
+    private static readonly SolidColorBrush HandleIdleOuterBorderBrush = CreateFrozenBrush(Color.FromArgb(0x1E, 0xFF, 0xFF, 0xFF));
+    private static readonly SolidColorBrush HandleHoverOuterBorderBrush = CreateFrozenBrush(Color.FromArgb(0x32, 0xFF, 0xFF, 0xFF));
+    private static readonly SolidColorBrush DrawerOuterBorderBrush = CreateFrozenBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF));
     private static readonly Geometry ExpandRightChevron = CreateFrozenGeometry("M 1.5,1.5 L 6.5,6 L 1.5,10.5");
     private static readonly Geometry ExpandLeftChevron = CreateFrozenGeometry("M 6.5,1.5 L 1.5,6 L 6.5,10.5");
 
@@ -33,6 +39,7 @@ public sealed partial class PinEdgeShelfWindow : Window
     private readonly PinEdgeShelfCallbacks _callbacks;
 
     private nint _hwnd;
+    private HwndSource? _layeredStyleHwndSource;
     private bool _toolWindowStyleApplied;
     private PinDockEdge _dockEdge;
     private int _preferredCenterY;
@@ -108,6 +115,10 @@ public sealed partial class PinEdgeShelfWindow : Window
 
     internal StackPanel CardsPanelControl => CardsPanel;
 
+    internal StackPanel HandleColorDotsPanelControl => HandleColorDotsPanel;
+
+    internal byte EffectiveAlphaByte => (!_isExpanded && !_isHovered) ? HandleIdleAlphaByte : (byte)255;
+
     internal Button DrawerUndockAllButtonControl => DrawerUndockAllButton;
 
     internal Button DrawerCollapseButtonControl => DrawerCollapseButton;
@@ -155,8 +166,14 @@ public sealed partial class PinEdgeShelfWindow : Window
 
         if (_items.Count == 0)
         {
+            ClosePreviewWindow(returnFocusToShelf: false);
             ClearDrawerCards();
             return true;
+        }
+
+        if (ReferenceEquals(_previewedPin, pin))
+        {
+            ClosePreviewWindow(returnFocusToShelf: _isExpanded && IsFocusWithinShelfTree());
         }
 
         RefreshVisualsAndLayout(activate: false);
@@ -189,6 +206,7 @@ public sealed partial class PinEdgeShelfWindow : Window
         if (_isExpanded)
         {
             RebuildDrawerCards();
+            RefreshPreviewIfOpen();
         }
     }
 
@@ -217,6 +235,8 @@ public sealed partial class PinEdgeShelfWindow : Window
         }
 
         _isClosing = true;
+        _isCardContextMenuOpen = false;
+        ClosePreviewWindow(returnFocusToShelf: false);
         ClearDrawerCards();
         base.OnClosing(e);
     }
@@ -225,7 +245,10 @@ public sealed partial class PinEdgeShelfWindow : Window
     {
         _isClosed = true;
         _isClosing = false;
+        _isCardContextMenuOpen = false;
+        ClosePreviewWindow(returnFocusToShelf: false);
         ClearDrawerCards();
+        DetachLayeredStyleHook();
         SourceInitialized -= OnSourceInitialized;
         Deactivated -= OnShelfDeactivated;
         PreviewKeyDown -= OnShelfPreviewKeyDown;

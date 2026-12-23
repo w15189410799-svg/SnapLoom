@@ -78,6 +78,7 @@
   <Geometry x:Key="IconEyeOffGeometry">M 2.5,2.5 L 13.5,13.5 M 5.8,4.1 C 6.5,3.8 7.2,3.6 8,3.6 C 10.2,3.6 12.4,4.8 14.0,8 C 13.3,9.3 12.5,10.3 11.6,11.0 M 9.5,12.1 C 9.0,12.3 8.5,12.4 8,12.4 C 5.8,12.4 3.6,11.2 2.0,8 C 2.7,6.7 3.5,5.7 4.4,5.0</Geometry>
   <Geometry x:Key="IconStopSquareGeometry">M 4.2,4.2 H 11.8 V 11.8 H 4.2 Z</Geometry>
   <Geometry x:Key="IconChevronRightGeometry">M 6.0,4.0 L 10.2,8.0 L 6.0,12.0</Geometry>
+  <Geometry x:Key="IconBookmarkTagGeometry">M 4.0,2.5 H 12.0 A 1.0,1.0 0 0 1 13.0,3.5 V 13.5 L 8.0,10.4 L 3.0,13.5 V 3.5 A 1.0,1.0 0 0 1 4.0,2.5 Z</Geometry>
 
   <Style x:Key="VectorStrokeIcon16Style" TargetType="Path">
     <Setter Property="Width" Value="16" />

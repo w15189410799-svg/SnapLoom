@@ -15,12 +15,22 @@ public static class PinEdgeShelfMath
     public const int DefaultHandleHeightLogicalPixels = 76;
     public const int DefaultMarginLogicalPixels = 8;
 
-    public const int DefaultDrawerWidthLogicalPixels = 216;
-    public const int DefaultDrawerHeaderHeightLogicalPixels = 34;
-    public const int DefaultDrawerCardHeightLogicalPixels = 104;
+    public const int DefaultDrawerWidthLogicalPixels = 276;
+    public const int DefaultDrawerHeaderHeightLogicalPixels = 36;
+    public const int DefaultDrawerCardHeightLogicalPixels = 138;
     public const int DefaultDrawerCardSpacingLogicalPixels = 6;
     public const int DefaultDrawerPaddingLogicalPixels = 8;
     public const double MaxDrawerWorkAreaHeightRatio = 0.75;
+
+    public const int DefaultPreviewGapLogicalPixels = 8;
+    public const int DefaultPreviewHeaderHeightLogicalPixels = 36;
+    public const int DefaultPreviewFooterHeightLogicalPixels = 44;
+    public const int DefaultPreviewCanvasPaddingLogicalPixels = 12;
+    public const int MinPreviewWidthLogicalPixels = 280;
+    public const int MinPreviewHeightLogicalPixels = 200;
+    public const double MaxPreviewRemainingWidthRatio = 0.85;
+    public const double MaxPreviewWorkAreaWidthRatio = 0.58;
+    public const double MaxPreviewWorkAreaHeightRatio = 0.72;
 
     /// <summary>
     /// 计算聚合收纳把手（收起态）在目标显示器外侧物理边上的物理像素边界。
@@ -60,7 +70,7 @@ public static class PinEdgeShelfMath
 
     /// <summary>
     /// 计算缩略预览抽屉（展开态）紧贴屏幕外侧边向屏内展开的物理像素边界：
-    /// 宽度约 216 逻辑像素，高度按收纳数量自适应并限制不超过工作区高度的 75%（超出支持滚轮滚动）。
+    /// 宽度约 276 逻辑像素，高度按收纳数量自适应并限制不超过工作区高度的 75%（超出支持滚轮滚动）。
     /// </summary>
     public static PixelRect ComputeShelfDrawerBounds(
         PinDockEdge edge,
@@ -110,6 +120,83 @@ public static class PinEdgeShelfMath
             : workArea.Right - drawerWidth;
 
         return new PixelRect(resolvedLeft, resolvedTop, drawerWidth, drawerHeight);
+    }
+
+    /// <summary>
+    /// 计算紧邻抽屉向屏幕内侧展开的侧边清晰大图预览窗物理像素边界：
+    /// - 右侧抽屉向左留 8 DIP 间隙展开，左侧抽屉向右留 8 DIP 间隙展开；
+    /// - 宽度不超过剩余工作区宽度的 85% 且不超过工作区总宽 58%，高度不超过工作区总高 72%；
+    /// - 保持图片真实宽高比并叠加顶部信息栏 + 底部操作栏固定高度，严格夹紧在工作区内支持负坐标副屏与混合 DPI。
+    /// </summary>
+    public static PixelRect ComputeShelfPreviewBounds(
+        PinDockEdge shelfEdge,
+        PixelRect drawerBounds,
+        int imageWidth,
+        int imageHeight,
+        int anchorCenterY,
+        MonitorInfo targetMonitor)
+    {
+        ArgumentNullException.ThrowIfNull(targetMonitor);
+        ValidateDockEdge(shelfEdge);
+
+        PixelRect workArea = PinEdgeDockingMath.GetEffectiveWorkArea(targetMonitor);
+        double dpiX = SanitizeDpiScale(targetMonitor.ScaleX);
+        double dpiY = SanitizeDpiScale(targetMonitor.ScaleY);
+
+        int safeImgW = Math.Max(1, imageWidth);
+        int safeImgH = Math.Max(1, imageHeight);
+        int gapPx = Math.Max(4, ScaleLogical(DefaultPreviewGapLogicalPixels, dpiX));
+        int marginY = Math.Max(4, ScaleLogical(DefaultMarginLogicalPixels, dpiY));
+
+        int remainingWidth = shelfEdge == PinDockEdge.Right
+            ? Math.Max(1, Math.Min(workArea.Right, drawerBounds.Left) - gapPx - workArea.Left)
+            : Math.Max(1, workArea.Right - (Math.Max(workArea.Left, drawerBounds.Right) + gapPx));
+
+        int maxByRemainingW = Math.Max(1, (int)Math.Floor(remainingWidth * MaxPreviewRemainingWidthRatio));
+        int maxByTotalW = Math.Max(1, (int)Math.Floor(workArea.Width * MaxPreviewWorkAreaWidthRatio));
+        int maxPreviewW = Math.Max(1, Math.Min(Math.Min(maxByRemainingW, maxByTotalW), workArea.Width));
+
+        int availHeight = Math.Max(1, workArea.Height - (marginY * 2));
+        int maxByTotalH = Math.Max(1, (int)Math.Floor(workArea.Height * MaxPreviewWorkAreaHeightRatio));
+        int maxPreviewH = Math.Max(1, Math.Min(availHeight, maxByTotalH));
+
+        int headerH = ScaleLogical(DefaultPreviewHeaderHeightLogicalPixels, dpiY);
+        int footerH = ScaleLogical(DefaultPreviewFooterHeightLogicalPixels, dpiY);
+        int padX = ScaleLogical(DefaultPreviewCanvasPaddingLogicalPixels, dpiX);
+        int padY = ScaleLogical(DefaultPreviewCanvasPaddingLogicalPixels, dpiY);
+        int borderX = Math.Max(2, ScaleLogical(2, dpiX));
+        int borderY = Math.Max(2, ScaleLogical(2, dpiY));
+        int chromeW = (padX * 2) + borderX;
+        int chromeH = headerH + footerH + (padY * 2) + borderY;
+
+        int maxCanvasW = Math.Max(1, maxPreviewW - chromeW);
+        int maxCanvasH = Math.Max(1, maxPreviewH - chromeH);
+        (int canvasW, int canvasH) = ComputeThumbnailPixelSize(safeImgW, safeImgH, maxCanvasW, maxCanvasH);
+
+        int minPreviewW = Math.Min(maxPreviewW, ScaleLogical(MinPreviewWidthLogicalPixels, dpiX));
+        int minPreviewH = Math.Min(maxPreviewH, ScaleLogical(MinPreviewHeightLogicalPixels, dpiY));
+
+        int previewWidth = Math.Clamp(canvasW + chromeW, minPreviewW, maxPreviewW);
+        int previewHeight = Math.Clamp(canvasH + chromeH, minPreviewH, maxPreviewH);
+
+        int desiredLeft = shelfEdge == PinDockEdge.Right
+            ? drawerBounds.Left - gapPx - previewWidth
+            : drawerBounds.Right + gapPx;
+        int resolvedLeft = Math.Clamp(
+            desiredLeft,
+            workArea.Left,
+            Math.Max(workArea.Left, workArea.Right - previewWidth));
+
+        int minTop = workArea.Top + marginY;
+        int maxTop = Math.Max(minTop, workArea.Bottom - marginY - previewHeight);
+        if (workArea.Height < previewHeight + (marginY * 2))
+        {
+            minTop = workArea.Top;
+            maxTop = Math.Max(minTop, workArea.Bottom - previewHeight);
+        }
+
+        int resolvedTop = Math.Clamp(anchorCenterY - (previewHeight / 2), minTop, maxTop);
+        return new PixelRect(resolvedLeft, resolvedTop, previewWidth, previewHeight);
     }
 
     /// <summary>

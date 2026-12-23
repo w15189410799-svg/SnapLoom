@@ -25,7 +25,7 @@ public sealed partial class PinEdgeShelfWindow
     {
         if (_isExpanded && !_suppressDeactivateCollapse && !_isClosed && !_isClosing)
         {
-            CollapseDrawer();
+            ScheduleDeactivateCollapseCheck();
         }
     }
 
@@ -33,6 +33,13 @@ public sealed partial class PinEdgeShelfWindow
     {
         if (e.Key == Key.Escape && _isExpanded)
         {
+            if (HasActivePreview)
+            {
+                ClosePreviewWindow(returnFocusToShelf: true);
+                e.Handled = true;
+                return;
+            }
+
             CollapseDrawer();
             e.Handled = true;
         }
@@ -44,6 +51,7 @@ public sealed partial class PinEdgeShelfWindow
         {
             _isHovered = true;
             UpdateVisualDirectionAndBadge();
+            ApplyShelfOpacity();
         }
     }
 
@@ -53,6 +61,7 @@ public sealed partial class PinEdgeShelfWindow
         {
             _isHovered = false;
             UpdateVisualDirectionAndBadge();
+            ApplyShelfOpacity();
         }
     }
 
@@ -222,6 +231,7 @@ public sealed partial class PinEdgeShelfWindow
         _suppressDeactivateCollapse = true;
         try
         {
+            ClosePreviewWindow(returnFocusToShelf: false);
             _callbacks.RequestUndockAll(this);
         }
         finally
@@ -235,6 +245,7 @@ public sealed partial class PinEdgeShelfWindow
         _suppressDeactivateCollapse = true;
         try
         {
+            ClosePreviewWindow(returnFocusToShelf: false);
             _callbacks.RequestCloseAll(this);
         }
         finally

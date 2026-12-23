@@ -60,6 +60,7 @@ public sealed class PinWorkspaceSnapshotStoreTests : IDisposable
                     PreDockScale = 1.25,
                     PreDockThumbnailCollapsed = true,
                     AnnotationsPayload = annotationsDoc.RootElement.Clone(),
+                    Marker = new PinMarker { Color = PinMarkerColor.Amber, Number = 2, Bookmark = " 关键对照 " },
                     Image = CreateTestImage(40, 24, 90)
                 },
                 new PinWorkspaceSnapshotItem
@@ -86,6 +87,13 @@ public sealed class PinWorkspaceSnapshotStoreTests : IDisposable
         Assert.Equal(2, firstPngs.Length);
         Assert.Empty(Directory.GetFiles(_tempDir, "*.tmp"));
 
+        using (JsonDocument manifestDoc = JsonDocument.Parse(File.ReadAllText(store.ManifestFilePath)))
+        {
+            JsonElement itemsEl = manifestDoc.RootElement.GetProperty("items");
+            Assert.True(itemsEl[0].TryGetProperty("marker", out _));
+            Assert.False(itemsEl[1].TryGetProperty("marker", out _));
+        }
+
         PinWorkspaceSnapshotLoadResult loaded = store.Load();
         Assert.True(loaded.HasItems);
         Assert.NotNull(loaded.Snapshot);
@@ -107,6 +115,11 @@ public sealed class PinWorkspaceSnapshotStoreTests : IDisposable
         Assert.True(item0.PreDockThumbnailCollapsed);
         Assert.True(item0.AnnotationsPayload.HasValue);
         Assert.Equal(1, item0.AnnotationsPayload.Value.GetProperty("version").GetInt32());
+        Assert.NotNull(item0.Marker);
+        Assert.Equal(PinMarkerColor.Amber, item0.Marker!.Color);
+        Assert.Equal(2, item0.Marker.Number);
+        Assert.Equal("关键对照", item0.Marker.Bookmark);
+        Assert.Equal(PinMarker.Empty, loaded.Snapshot.Items[1].Marker);
         Assert.NotNull(item0.Image);
         Assert.Equal(40, item0.Image!.Width);
         Assert.Equal(24, item0.Image.Height);
@@ -196,6 +209,7 @@ public sealed class PinWorkspaceSnapshotStoreTests : IDisposable
             Assert.True(loaded.HasItems);
             Assert.Single(loaded.Snapshot!.Items);
             Assert.Equal("ok", loaded.Snapshot.Items[0].Id);
+            Assert.Equal(PinMarker.Empty, loaded.Snapshot.Items[0].Marker);
             Assert.Equal(5, loaded.SkippedItemCount);
 
             // Save 遇到含 null 元素的 Items 列表也必须安全跳过不抛异常

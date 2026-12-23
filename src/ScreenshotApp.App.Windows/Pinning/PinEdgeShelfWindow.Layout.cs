@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Shapes;
 using ScreenshotApp.Core.Geometry;
 using ScreenshotApp.Core.Pinning;
 using ScreenshotApp.Platform.Abstractions.Models;
@@ -44,6 +45,7 @@ public sealed partial class PinEdgeShelfWindow
         _isHovered = false;
         HandleRoot.Visibility = Visibility.Collapsed;
         DrawerRoot.Visibility = Visibility.Visible;
+        UpdateVisualDirectionAndBadge();
         RebuildDrawerCards();
 
         MonitorInfo monitor = _callbacks.ResolveTargetMonitor(this);
@@ -64,6 +66,9 @@ public sealed partial class PinEdgeShelfWindow
 
     internal void CollapseDrawer()
     {
+        ClosePreviewWindow(returnFocusToShelf: false);
+        _isCardContextMenuOpen = false;
+
         if (!_isExpanded)
         {
             return;
@@ -106,6 +111,10 @@ public sealed partial class PinEdgeShelfWindow
         {
             CollapseDrawer();
         }
+        else
+        {
+            ClosePreviewWindow(returnFocusToShelf: false);
+        }
 
         _isBatchHidden = true;
         if (IsVisible)
@@ -136,6 +145,7 @@ public sealed partial class PinEdgeShelfWindow
             return;
         }
 
+        ClosePreviewWindow(returnFocusToShelf: false);
         ClearDrawerCards();
         if (IsLoaded || _hwnd != nint.Zero)
         {
@@ -177,7 +187,11 @@ public sealed partial class PinEdgeShelfWindow
         }
 
         PresentAtCurrentBounds(activate);
-        if (!_isExpanded)
+        if (_isExpanded)
+        {
+            RefreshPreviewIfOpen();
+        }
+        else
         {
             _callbacks.HandleBoundsUpdated(this, _currentPhysicalBounds);
         }
@@ -198,6 +212,7 @@ public sealed partial class PinEdgeShelfWindow
 
         SyncDpiFromVisual();
         ApplyLogicalSizingForCurrentDpi();
+        ApplyShelfOpacity();
         _ = Win32WindowHelper.SetTopmostPhysicalBounds(_hwnd, _currentPhysicalBounds, activate);
 
         if (activate)
@@ -217,7 +232,57 @@ public sealed partial class PinEdgeShelfWindow
         if (!_toolWindowStyleApplied && _hwnd != nint.Zero)
         {
             Win32WindowHelper.ApplyOverlayToolWindowStyle(_hwnd);
+            _ = Win32WindowHelper.TryApplyImmersiveDarkMode(_hwnd, enabled: true);
+            _ = Win32WindowHelper.TryApplyRoundedCorners(_hwnd, smallRadius: false);
+            EnsureLayeredStyleHook();
             _toolWindowStyleApplied = true;
+        }
+    }
+
+    private void ApplyShelfOpacity()
+    {
+        if (_hwnd == nint.Zero || _isClosed || _isClosing)
+        {
+            return;
+        }
+
+        EnsureLayeredStyleHook();
+        _ = Win32WindowHelper.ApplyPinOpacityAndClickThrough(_hwnd, EffectiveAlphaByte, clickThrough: false);
+    }
+
+    private void EnsureLayeredStyleHook()
+    {
+        if (_layeredStyleHwndSource is not null || _hwnd == nint.Zero)
+        {
+            return;
+        }
+
+        HwndSource? source = HwndSource.FromHwnd(_hwnd);
+        if (source is not null)
+        {
+            source.AddHook(OnLayeredStyleWndProc);
+            _layeredStyleHwndSource = source;
+        }
+    }
+
+    private nint OnLayeredStyleWndProc(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
+    {
+        bool requireLayered = EffectiveAlphaByte < 255;
+        if (Win32WindowHelper.TryHandlePinLayeredStyleMessage(msg, wParam, lParam, requireLayered, clickThrough: false, out nint result))
+        {
+            handled = true;
+            return result;
+        }
+
+        return nint.Zero;
+    }
+
+    private void DetachLayeredStyleHook()
+    {
+        if (_layeredStyleHwndSource is not null)
+        {
+            _layeredStyleHwndSource.RemoveHook(OnLayeredStyleWndProc);
+            _layeredStyleHwndSource = null;
         }
     }
 
@@ -245,7 +310,7 @@ public sealed partial class PinEdgeShelfWindow
     {
         int count = _items.Count;
         CountBadgeText.Text = count > 99 ? "99+" : count.ToString(CultureInfo.InvariantCulture);
-        DrawerTitleText.Text = string.Format(CultureInfo.InvariantCulture, "已收纳 ({0})", count);
+        DrawerTitleText.Text = string.Format(CultureInfo.InvariantCulture, "已收纳 · {0}", count);
 
         bool isLeft = _dockEdge == PinDockEdge.Left;
         HandleAccentBar.HorizontalAlignment = isLeft ? HorizontalAlignment.Right : HorizontalAlignment.Left;
@@ -254,11 +319,43 @@ public sealed partial class PinEdgeShelfWindow
 
         HandleRoot.Background = _isHovered ? HandleHoverBackgroundBrush : HandleIdleBackgroundBrush;
         HandleAccentBar.Background = _isHovered ? HandleHoverAccentBrush : HandleIdleAccentBrush;
+        HandleChevron.Stroke = _isHovered ? HandleHoverChevronBrush : HandleIdleChevronBrush;
+        OuterBorder.BorderBrush = _isExpanded
+            ? DrawerOuterBorderBrush
+            : (_isHovered ? HandleHoverOuterBorderBrush : HandleIdleOuterBorderBrush);
+
+        UpdateHandleColorDots();
 
         string sideLabel = isLeft ? "左侧" : "右侧";
         HandleRoot.ToolTip = count <= 1
             ? $"{sideLabel}收纳 1 张贴图 · 单击直接展开 · 右键预览 · 上下拖动调位置"
             : string.Format(CultureInfo.InvariantCulture, "{0}收纳 {1} 张贴图 · 单击预览选择 · 上下拖动调位置", sideLabel, count);
+    }
+
+    private void UpdateHandleColorDots()
+    {
+        HandleColorDotsPanel.Children.Clear();
+        List<PinMarkerColor> seen = [];
+
+        for (int i = 0; i < _items.Count && seen.Count < 3; i++)
+        {
+            PinMarkerColor color = _items[i].Marker.Color;
+            if (color == PinMarkerColor.None || seen.Contains(color))
+            {
+                continue;
+            }
+
+            seen.Add(color);
+            HandleColorDotsPanel.Children.Add(new Ellipse
+            {
+                Width = 4,
+                Height = 4,
+                Fill = PinMarkerVisuals.GetAccentBrush(color),
+                Margin = new Thickness(1, 0, 1, 0)
+            });
+        }
+
+        HandleColorDotsPanel.Visibility = seen.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private static SolidColorBrush CreateFrozenBrush(Color color)

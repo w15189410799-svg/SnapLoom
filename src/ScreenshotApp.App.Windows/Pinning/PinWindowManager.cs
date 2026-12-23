@@ -79,6 +79,8 @@ public sealed partial class PinWindowManager : IDisposable
             ActiveTextExtracted = pinActiveTextExtractedHandler,
             BeautifyDelivered = beautifyDeliveredHandler,
             PinActivated = OnPinWindowActivated,
+            MarkerChanged = OnPinWindowMarkerChanged,
+            AllocateNextMarkerNumber = AllocateNextMarkerNumber,
             CloseAll = CloseAll,
             GetActiveCount = () => ActiveCount,
             OperationFailed = operationFailedHandler

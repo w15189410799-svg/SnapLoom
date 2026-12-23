@@ -52,6 +52,7 @@ public sealed partial class PinWindow
             return true;
         }
 
+        CloseMarkerEditor(commit: true);
         DismissComparePrompt();
 
         if (_isAnnotationEditMode)
@@ -103,6 +104,7 @@ public sealed partial class PinWindow
         Cursor = Cursors.Cross;
         UpdateHoverControlsVisibility(isPointerInside: false);
         UpdateBorderVisual();
+        UpdateMarkerBadgeVisual();
         if (IsVisible)
         {
             Activate();
@@ -135,6 +137,7 @@ public sealed partial class PinWindow
         {
             Cursor = IsDocked ? Cursors.Hand : Cursors.SizeAll;
             UpdateBorderVisual();
+            UpdateMarkerBadgeVisual();
             UpdateHoverControlsVisibility(IsMouseOver);
         }
     }

@@ -7,7 +7,7 @@
         ShowInTaskbar="False"
         Topmost="True"
         WindowStartupLocation="Manual"
-        Background="#FF142233"
+        Background="#FF141417"
         UseLayoutRounding="False"
         SnapsToDevicePixels="True"
         FocusVisualStyle="{x:Null}">
@@ -15,11 +15,12 @@
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="/ScreenshotApp.App.Windows;component/Resources/VectorIcons.xaml" />
+        <ResourceDictionary Source="/ScreenshotApp.App.Windows;component/Settings/SettingsStyles.xaml" />
       </ResourceDictionary.MergedDictionaries>
 
       <Style x:Key="ShelfContextMenuStyle" TargetType="ContextMenu">
-        <Setter Property="Background" Value="#F4181C22" />
-        <Setter Property="BorderBrush" Value="#4AFFFFFF" />
+        <Setter Property="Background" Value="#FF18181B" />
+        <Setter Property="BorderBrush" Value="#14FFFFFF" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="4" />
         <Setter Property="HasDropShadow" Value="True" />
@@ -29,7 +30,7 @@
               <Border Background="{TemplateBinding Background}"
                       BorderBrush="{TemplateBinding BorderBrush}"
                       BorderThickness="{TemplateBinding BorderThickness}"
-                      CornerRadius="7"
+                      CornerRadius="8"
                       Padding="{TemplateBinding Padding}">
                 <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
               </Border>
@@ -39,7 +40,7 @@
       </Style>
 
       <Style x:Key="ShelfMenuItemStyle" TargetType="MenuItem">
-        <Setter Property="Foreground" Value="#FFF1F5F9" />
+        <Setter Property="Foreground" Value="#FFECECF0" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI" />
         <Setter Property="FontSize" Value="12" />
@@ -50,9 +51,9 @@
             <ControlTemplate TargetType="MenuItem">
               <Border x:Name="ItemBorder"
                       Background="{TemplateBinding Background}"
-                      CornerRadius="4"
+                      CornerRadius="5"
                       Padding="{TemplateBinding Padding}"
-                      MinWidth="156">
+                      MinWidth="148">
                 <ContentPresenter ContentSource="Header"
                                   RecognizesAccessKey="True"
                                   VerticalAlignment="Center" />
@@ -62,7 +63,8 @@
         </Setter>
         <Style.Triggers>
           <Trigger Property="IsHighlighted" Value="True">
-            <Setter Property="Background" Value="#2EFFFFFF" />
+            <Setter Property="Background" Value="#16FFFFFF" />
+            <Setter Property="Foreground" Value="#FFFFFFFF" />
           </Trigger>
           <Trigger Property="IsEnabled" Value="False">
             <Setter Property="Opacity" Value="0.4" />
@@ -70,12 +72,98 @@
         </Style.Triggers>
       </Style>
 
+      <Style x:Key="ShelfSubMenuItemStyle" TargetType="MenuItem" BasedOn="{StaticResource ShelfMenuItemStyle}">
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="MenuItem">
+              <Border x:Name="ItemBorder"
+                      Background="{TemplateBinding Background}"
+                      CornerRadius="5"
+                      Padding="{TemplateBinding Padding}"
+                      MinWidth="148">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="14" />
+                  </Grid.ColumnDefinitions>
+                  <ContentPresenter Grid.Column="0"
+                                    ContentSource="Header"
+                                    RecognizesAccessKey="True"
+                                    VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1"
+                             Text="▸"
+                             Foreground="#FF858593"
+                             FontSize="10"
+                             HorizontalAlignment="Right"
+                             VerticalAlignment="Center" />
+                  <Popup x:Name="PART_Popup"
+                         Placement="Right"
+                         HorizontalOffset="2"
+                         VerticalOffset="-4"
+                         IsOpen="{TemplateBinding IsSubmenuOpen}"
+                         AllowsTransparency="True"
+                         Focusable="False"
+                         PopupAnimation="Fade">
+                    <Border Background="#FF18181B"
+                            BorderBrush="#14FFFFFF"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="4">
+                      <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                    </Border>
+                  </Popup>
+                </Grid>
+              </Border>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <Style x:Key="ShelfCheckableMenuItemStyle" TargetType="MenuItem" BasedOn="{StaticResource ShelfMenuItemStyle}">
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="MenuItem">
+              <Border x:Name="ItemBorder"
+                      Background="{TemplateBinding Background}"
+                      CornerRadius="5"
+                      Padding="{TemplateBinding Padding}"
+                      MinWidth="120">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="18" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <Path x:Name="CheckGlyph"
+                        Grid.Column="0"
+                        Data="{StaticResource IconCheckmarkGeometry}"
+                        Style="{StaticResource VectorStrokeIcon16Style}"
+                        Stroke="#FF4B7BF5"
+                        StrokeThickness="2"
+                        Visibility="Hidden"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center" />
+                  <ContentPresenter Grid.Column="1"
+                                    ContentSource="Header"
+                                    RecognizesAccessKey="True"
+                                    VerticalAlignment="Center" />
+                </Grid>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                  <Setter TargetName="CheckGlyph" Property="Visibility" Value="Visible" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
       <Style x:Key="ShelfDangerMenuItemStyle" TargetType="MenuItem" BasedOn="{StaticResource ShelfMenuItemStyle}">
-        <Setter Property="Foreground" Value="#FFFCA5A5" />
+        <Setter Property="Foreground" Value="#FFD4D4DC" />
         <Style.Triggers>
           <Trigger Property="IsHighlighted" Value="True">
-            <Setter Property="Background" Value="#38EF4444" />
-            <Setter Property="Foreground" Value="#FFFFFFFF" />
+            <Setter Property="Background" Value="#2AEF4444" />
+            <Setter Property="Foreground" Value="#FFFCA5A5" />
           </Trigger>
         </Style.Triggers>
       </Style>
@@ -86,21 +174,21 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="Separator">
-              <Border Height="1" Background="#24FFFFFF" />
+              <Border Height="1" Background="#14FFFFFF" />
             </ControlTemplate>
           </Setter.Value>
         </Setter>
       </Style>
 
       <Style x:Key="ShelfHeaderButtonStyle" TargetType="Button">
-        <Setter Property="Foreground" Value="#FFE0F2FE" />
-        <Setter Property="Background" Value="#2638BDF8" />
-        <Setter Property="BorderBrush" Value="#5538BDF8" />
+        <Setter Property="Foreground" Value="#FFD4D4DC" />
+        <Setter Property="Background" Value="#FF202026" />
+        <Setter Property="BorderBrush" Value="#1EFFFFFF" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI" />
         <Setter Property="FontSize" Value="11" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Padding" Value="7,2" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="Padding" Value="8,2.5" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Focusable" Value="False" />
         <Setter Property="Template">
@@ -110,16 +198,18 @@
                       Background="{TemplateBinding Background}"
                       BorderBrush="{TemplateBinding BorderBrush}"
                       BorderThickness="{TemplateBinding BorderThickness}"
-                      CornerRadius="4"
+                      CornerRadius="5"
                       Padding="{TemplateBinding Padding}">
                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Border>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                  <Setter TargetName="BtnBorder" Property="Background" Value="#4538BDF8" />
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#FF2A2A33" />
+                  <Setter TargetName="BtnBorder" Property="BorderBrush" Value="#30FFFFFF" />
+                  <Setter Property="Foreground" Value="#FFFFFFFF" />
                 </Trigger>
                 <Trigger Property="IsPressed" Value="True">
-                  <Setter TargetName="BtnBorder" Property="Background" Value="#6038BDF8" />
+                  <Setter TargetName="BtnBorder" Property="Opacity" Value="0.86" />
                 </Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>
@@ -128,7 +218,7 @@
       </Style>
 
       <Style x:Key="ShelfIconButtonStyle" TargetType="Button">
-        <Setter Property="Foreground" Value="#FFCBD5E1" />
+        <Setter Property="Foreground" Value="#FF9A9AA6" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Width" Value="22" />
@@ -138,13 +228,13 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="Button">
-              <Border x:Name="BtnBorder" Background="{TemplateBinding Background}" CornerRadius="4">
+              <Border x:Name="BtnBorder" Background="{TemplateBinding Background}" CornerRadius="5">
                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Border>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                  <Setter TargetName="BtnBorder" Property="Background" Value="#2EFFFFFF" />
-                  <Setter Property="Foreground" Value="#FFFFFFFF" />
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#1EFFFFFF" />
+                  <Setter Property="Foreground" Value="#FFF4F4F6" />
                 </Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>
@@ -170,15 +260,15 @@
   </Window.Resources>
 
   <Border x:Name="OuterBorder"
-          Background="#FF142233"
-          BorderBrush="#FF38BDF8"
+          Background="#FF141417"
+          BorderBrush="#1EFFFFFF"
           BorderThickness="1"
           SnapsToDevicePixels="True">
     <Grid>
-      <!-- 收起态：紧凑聚合把手 -->
+      <!-- 收起态：精致中性炭黑聚合把手 -->
       <Border x:Name="HandleRoot"
               Visibility="Visible"
-              Background="#FF142233"
+              Background="#FF18181B"
               Cursor="Hand"
               ToolTipService.InitialShowDelay="220"
               SnapsToDevicePixels="True">
@@ -192,22 +282,60 @@
           </ContextMenu>
         </Border.ContextMenu>
         <Grid>
-          <Border x:Name="HandleAccentBar" Width="3" HorizontalAlignment="Right" Background="#FF38BDF8" IsHitTestVisible="False" />
+          <Border x:Name="HandleAccentBar"
+                  Width="2"
+                  Height="24"
+                  CornerRadius="1"
+                  Margin="1.5,0"
+                  HorizontalAlignment="Right"
+                  VerticalAlignment="Center"
+                  Background="#38FFFFFF"
+                  IsHitTestVisible="False" />
           <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
-            <Path x:Name="HandleChevron" Width="7" Height="10" HorizontalAlignment="Center" Margin="0,0,0,5" Stretch="Uniform" Stroke="#FFE0F2FE" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
-            <Border x:Name="CountBadgeBorder" Background="#FF0284C7" BorderBrush="#887DD3FC" BorderThickness="1" CornerRadius="7" MinWidth="16" Height="16" Padding="3,0" HorizontalAlignment="Center">
-              <TextBlock x:Name="CountBadgeText" Text="1" Foreground="#FFFFFFFF" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <Path x:Name="HandleChevron"
+                  Width="6.5"
+                  Height="9.5"
+                  HorizontalAlignment="Center"
+                  Margin="0,0,0,5"
+                  Stretch="Uniform"
+                  Stroke="#FFA1A1AA"
+                  StrokeThickness="1.5"
+                  StrokeStartLineCap="Round"
+                  StrokeEndLineCap="Round"
+                  StrokeLineJoin="Round" />
+            <Border x:Name="CountBadgeBorder"
+                    Background="#FF26262E"
+                    BorderBrush="#24FFFFFF"
+                    BorderThickness="1"
+                    CornerRadius="7"
+                    MinWidth="16"
+                    Height="16"
+                    Padding="3,0"
+                    HorizontalAlignment="Center">
+              <TextBlock x:Name="CountBadgeText"
+                         Text="1"
+                         Foreground="#FFF4F4F6"
+                         FontFamily="Segoe UI, Microsoft YaHei UI"
+                         FontSize="10"
+                         FontWeight="SemiBold"
+                         HorizontalAlignment="Center"
+                         VerticalAlignment="Center" />
             </Border>
+            <StackPanel x:Name="HandleColorDotsPanel"
+                        Orientation="Horizontal"
+                        HorizontalAlignment="Center"
+                        Margin="0,5,0,0"
+                        Visibility="Collapsed" />
           </StackPanel>
         </Grid>
       </Border>
 
-      <!-- 展开态：缩略预览抽屉 -->
+      <!-- 展开态：中性炭黑大图缩略预览抽屉 -->
       <Grid x:Name="DrawerRoot"
             Visibility="Collapsed"
-            Background="#FF111827">
+            Background="#FF141417">
         <Grid.RowDefinitions>
-          <RowDefinition Height="34" />
+          <RowDefinition Height="36" />
           <RowDefinition Height="1" />
           <RowDefinition Height="*" />
         </Grid.RowDefinitions>
@@ -220,8 +348,8 @@
           </Grid.ColumnDefinitions>
           <TextBlock x:Name="DrawerTitleText"
                      Grid.Column="0"
-                     Text="已收纳 (2)"
-                     Foreground="#FFF1F5F9"
+                     Text="已收纳 · 2"
+                     Foreground="#FFF4F4F6"
                      FontFamily="Segoe UI, Microsoft YaHei UI"
                      FontSize="12"
                      FontWeight="SemiBold"
@@ -241,11 +369,11 @@
                   Style="{StaticResource ShelfIconButtonStyle}"
                   Click="OnDrawerCollapseButtonClick">
             <Path x:Name="DrawerCollapseChevron"
-                  Width="7"
-                  Height="10"
+                  Width="6.5"
+                  Height="9.5"
                   Stretch="Uniform"
                   Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                  StrokeThickness="1.8"
+                  StrokeThickness="1.5"
                   StrokeStartLineCap="Round"
                   StrokeEndLineCap="Round"
                   StrokeLineJoin="Round"
@@ -253,7 +381,7 @@
           </Button>
         </Grid>
 
-        <Border Grid.Row="1" Background="#28FFFFFF" />
+        <Border Grid.Row="1" Background="#12FFFFFF" />
 
         <ScrollViewer x:Name="CardsScrollViewer"
                       Grid.Row="2"

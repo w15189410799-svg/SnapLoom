@@ -57,6 +57,9 @@ public sealed record PinWorkspaceSnapshotItem
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public JsonElement? AnnotationsPayload { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PinMarker? Marker { get; init; }
+
     /// <summary>
     /// 运行态关联的贴图内存图像（序列化到 workspace.json 时忽略，由同目录独立 PNG 文件持久化）。
     /// </summary>

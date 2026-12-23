@@ -110,6 +110,7 @@ public sealed partial class PinWindow
 
         if (enabled)
         {
+            CloseMarkerEditor(commit: true);
             ExitRulerMode();
             DismissComparePrompt();
         }
@@ -178,6 +179,7 @@ public sealed partial class PinWindow
             ExitAnnotationEditMode(commitPending: true);
         }
 
+        CloseMarkerEditor(commit: true);
         ExitRulerMode();
         DismissComparePrompt();
 
@@ -278,6 +280,12 @@ public sealed partial class PinWindow
         if (_isClickThrough)
         {
             FrameBorder.BorderBrush = ClickThroughBorderBrush;
+            return;
+        }
+
+        if (_marker.Color != PinMarkerColor.None)
+        {
+            FrameBorder.BorderBrush = PinMarkerVisuals.GetAccentBrush(_marker.Color);
             return;
         }
 

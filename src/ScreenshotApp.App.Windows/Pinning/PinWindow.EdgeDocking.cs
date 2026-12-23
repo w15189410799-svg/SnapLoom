@@ -73,6 +73,7 @@ public sealed partial class PinWindow
             ExitAnnotationEditMode(commitPending: true);
         }
 
+        CloseMarkerEditor(commit: true);
         ExitRulerMode();
         DismissComparePrompt();
         CancelPendingLeftDrag();
@@ -95,6 +96,7 @@ public sealed partial class PinWindow
         _edgeTabClickCandidate = false;
 
         HideStatusBadge();
+        UpdateMarkerBadgeVisual();
         UpdateHoverControlsVisibility(isPointerInside: false);
         EnsureHandle();
         ApplyWin32OpacityAndClickThrough();
@@ -160,6 +162,7 @@ public sealed partial class PinWindow
         _currentPhysicalBounds = restoredPhysicalBounds;
 
         UpdateEdgeTabVisual();
+        UpdateMarkerBadgeVisual();
         if (_isBatchHidden)
         {
             ApplyScaleVisualAndBounds();
@@ -197,6 +200,7 @@ public sealed partial class PinWindow
             PreDockScale = IsDocked ? _preDockScale : null,
             PreDockThumbnailCollapsed = IsDocked && _preDockThumbnailCollapsed,
             AnnotationsPayload = PinAnnotationPayloadCodec.Serialize(snapshotAnnotations),
+            Marker = _marker.IsEmpty ? null : _marker,
             Image = _baseImage
         };
     }
@@ -239,6 +243,7 @@ public sealed partial class PinWindow
         _edgeTabClickCandidate = false;
 
         ApplyRestoredAnnotations(PinAnnotationPayloadCodec.Deserialize(item.AnnotationsPayload));
+        ApplyRestoredMarker(item.Marker);
         UpdateEdgeTabVisual();
         UpdateScalingRenderMode();
         ApplyLogicalSizingForCurrentDpi();

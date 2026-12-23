@@ -95,6 +95,10 @@ public sealed class PinWindowCallbacks
 
     public Action<PinWindow>? PinActivated { get; init; }
 
+    public Action<PinWindow>? MarkerChanged { get; init; }
+
+    public Func<int>? AllocateNextMarkerNumber { get; init; }
+
     public Action? CloseAll { get; init; }
 
     public Func<int>? GetActiveCount { get; init; }
@@ -416,6 +420,8 @@ public sealed partial class PinWindow : Window
             ExitRulerMode();
         }
 
+        CloseMarkerEditor(commit: true);
+
         if (_isAnnotationEditMode)
         {
             ExitAnnotationEditMode(commitPending: true);
@@ -445,7 +451,7 @@ public sealed partial class PinWindow : Window
             return;
         }
 
-        if (_isAnnotationEditMode || _isRulerMode)
+        if (_isAnnotationEditMode || _isRulerMode || _isMarkerEditorOpen)
         {
             HoverCloseButton.Visibility = Visibility.Collapsed;
             return;
@@ -465,6 +471,7 @@ public sealed partial class PinWindow : Window
         SyncExtractTextMenuItemState();
         SyncCompareMenuState();
         SyncCustomActionsMenuState();
+        SyncMarkerMenuState();
         SyncOpacityAndClickThroughMenuState();
         SyncThumbnailAndQueueMenuState();
         SyncEdgeDockingMenuState();
@@ -511,6 +518,7 @@ public sealed partial class PinWindow : Window
 
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
+        CleanupMarkerEditorOnClose();
         ExitRulerMode();
         CleanupComparePromptOnClose();
         CleanupAnnotationEditOnClose();
@@ -520,6 +528,7 @@ public sealed partial class PinWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         CancelOcrOnClose();
+        CleanupMarkerEditorOnClose();
         ExitRulerMode();
         CleanupComparePromptOnClose();
         CleanupAnnotationEditOnClose();
@@ -620,6 +629,7 @@ public sealed partial class PinWindow : Window
         HoverCloseButton.Width = isCompact ? 16.0 : 22.0;
         HoverCloseButton.Height = isCompact ? 16.0 : 22.0;
         HoverCloseButton.Margin = isCompact ? new Thickness(1) : new Thickness(5);
+        UpdateMarkerBadgeMaxWidth();
     }
 
     private void UpdateScalingRenderMode()
@@ -905,8 +915,16 @@ public sealed partial class PinWindow : Window
         }
 
         if (IsDescendantOf(e.OriginalSource as DependencyObject, HoverCloseButton) ||
-            IsDescendantOf(e.OriginalSource as DependencyObject, ComparePromptBanner))
+            IsDescendantOf(e.OriginalSource as DependencyObject, ComparePromptBanner) ||
+            IsDescendantOf(e.OriginalSource as DependencyObject, MarkerEditorHost))
         {
+            return;
+        }
+
+        if (_isMarkerEditorOpen)
+        {
+            CloseMarkerEditor(commit: true);
+            e.Handled = true;
             return;
         }
 
@@ -1071,6 +1089,11 @@ public sealed partial class PinWindow : Window
             return;
         }
 
+        if (TryHandleMarkerEditorKeyDown(e))
+        {
+            return;
+        }
+
         if (TryHandleAnnotationKeyDown(e))
         {
             return;
@@ -1111,6 +1134,11 @@ public sealed partial class PinWindow : Window
 
             case Key.B when !ctrlPressed && !altPressed && !shiftPressed:
                 RequestBeautify();
+                e.Handled = true;
+                break;
+
+            case Key.K when !ctrlPressed && !altPressed && !shiftPressed:
+                _ = OpenMarkerEditor();
                 e.Handled = true;
                 break;
 

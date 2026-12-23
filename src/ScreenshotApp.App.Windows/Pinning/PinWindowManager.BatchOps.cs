@@ -1,4 +1,5 @@
 using ScreenshotApp.Core.Imaging;
+using ScreenshotApp.Core.Pinning;
 using ScreenshotApp.Platform.Abstractions.Models;
 using ScreenshotApp.Platform.Abstractions.Primitives;
 
@@ -181,6 +182,29 @@ public sealed partial class PinWindowManager
     private void OnPinWindowClickThroughStateChanged(PinWindow window, bool enabled)
     {
         NotifyLiveStateChanged();
+    }
+
+    private void OnPinWindowMarkerChanged(PinWindow window)
+    {
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            return;
+        }
+
+        PinEdgeShelfWindow? shelf = FindEdgeShelfForPin(window);
+        shelf?.RefreshDisplay();
+        NotifyLiveStateChanged();
+    }
+
+    private int AllocateNextMarkerNumber()
+    {
+        PinMarker[] existing = new PinMarker[_activeWindows.Count];
+        for (int i = 0; i < _activeWindows.Count; i++)
+        {
+            existing[i] = _activeWindows[i].Marker;
+        }
+
+        return Core.Pinning.PinMarkerHelper.AllocateNextNumber(existing);
     }
 
     private void NotifyLiveStateChanged()

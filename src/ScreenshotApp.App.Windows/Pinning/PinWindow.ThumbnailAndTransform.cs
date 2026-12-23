@@ -51,6 +51,7 @@ public sealed partial class PinWindow
             return;
         }
 
+        CloseMarkerEditor(commit: true);
         ExitRulerMode();
         DismissComparePrompt();
 
@@ -70,6 +71,7 @@ public sealed partial class PinWindow
 
         _isThumbnailCollapsed = true;
         _currentPhysicalBounds = collapsedBounds;
+        UpdateMarkerBadgeVisual();
         ApplyScaleVisualAndBounds();
     }
 
@@ -94,6 +96,7 @@ public sealed partial class PinWindow
         _isThumbnailCollapsed = false;
         _currentPhysicalBounds = expanded.WindowPhysicalBounds;
         _currentScale = expanded.Scale;
+        UpdateMarkerBadgeVisual();
         ApplyScaleVisualAndBounds();
     }
 
@@ -104,6 +107,7 @@ public sealed partial class PinWindow
             return;
         }
 
+        CloseMarkerEditor(commit: true);
         ExitRulerMode();
         DismissComparePrompt();
 
@@ -153,6 +157,7 @@ public sealed partial class PinWindow
             return;
         }
 
+        CloseMarkerEditor(commit: true);
         ExitRulerMode();
         DismissComparePrompt();
 

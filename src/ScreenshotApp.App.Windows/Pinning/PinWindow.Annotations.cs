@@ -83,6 +83,7 @@ public sealed partial class PinWindow
             return true;
         }
 
+        CloseMarkerEditor(commit: true);
         ExitRulerMode();
         DismissComparePrompt();
 
@@ -156,6 +157,7 @@ public sealed partial class PinWindow
 
         UpdateHoverControlsVisibility(isPointerInside: false);
         UpdateBorderVisual();
+        UpdateMarkerBadgeVisual();
         RefreshAnnotationEditUi(repositionToolbar: true);
 
         return true;
@@ -199,6 +201,7 @@ public sealed partial class PinWindow
             RefreshPinImageBitmap();
             Cursor = IsDocked ? Cursors.Hand : Cursors.SizeAll;
             UpdateBorderVisual();
+            UpdateMarkerBadgeVisual();
             UpdateHoverControlsVisibility(IsMouseOver);
         }
     }

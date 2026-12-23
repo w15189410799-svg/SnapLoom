@@ -54,7 +54,7 @@ public sealed class PinEdgeShelfMathTests
         PixelRect drawer20 = PinEdgeShelfMath.ComputeShelfDrawerBounds(PinDockEdge.Right, 1450, itemCount: 20, Primary150);
 
         Assert.Equal(Primary150.WorkAreaBounds.Right, drawer2.Right);
-        Assert.Equal(324, drawer2.Width); // 216 * 1.5
+        Assert.Equal(414, drawer2.Width); // 276 * 1.5
         Assert.True(drawer4.Height > drawer2.Height);
 
         int maxAllowedHeight = (int)Math.Floor(Primary150.WorkAreaBounds.Height * 0.75);
@@ -65,9 +65,49 @@ public sealed class PinEdgeShelfMathTests
         // 负坐标副屏左侧展开：左缘紧贴 WorkArea.Left，绝不越界
         PixelRect negDrawer = PinEdgeShelfMath.ComputeShelfDrawerBounds(PinDockEdge.Left, -200, itemCount: 3, NegativeSecondary100);
         Assert.Equal(NegativeSecondary100.WorkAreaBounds.Left, negDrawer.Left);
-        Assert.Equal(216, negDrawer.Width);
+        Assert.Equal(276, negDrawer.Width);
         Assert.True(negDrawer.Top >= NegativeSecondary100.WorkAreaBounds.Top);
         Assert.True(negDrawer.Bottom <= NegativeSecondary100.WorkAreaBounds.Bottom);
+    }
+
+    [Fact]
+    public void ComputeShelfPreviewBounds_ExpandsInwardWithGapPreservesAspectAndClampsAcrossDpiAndNegativeMonitor()
+    {
+        // 主屏 150% DPI 右侧抽屉 -> 预览窗紧邻抽屉左侧留 8*1.5=12px 间隙展开
+        PixelRect rightDrawer = PinEdgeShelfMath.ComputeShelfDrawerBounds(PinDockEdge.Right, 720, itemCount: 3, Primary150);
+        PixelRect rightPreview = PinEdgeShelfMath.ComputeShelfPreviewBounds(
+            PinDockEdge.Right,
+            rightDrawer,
+            imageWidth: 1600,
+            imageHeight: 900,
+            anchorCenterY: 720,
+            Primary150);
+
+        int expectedGap150 = 12; // 8 * 1.5
+        Assert.Equal(rightDrawer.Left - expectedGap150, rightPreview.Right);
+        Assert.True(rightPreview.Left >= Primary150.WorkAreaBounds.Left);
+        Assert.True(rightPreview.Top >= Primary150.WorkAreaBounds.Top);
+        Assert.True(rightPreview.Bottom <= Primary150.WorkAreaBounds.Bottom);
+        Assert.True(rightPreview.Width <= (int)Math.Floor(Primary150.WorkAreaBounds.Width * PinEdgeShelfMath.MaxPreviewWorkAreaWidthRatio));
+        Assert.True(rightPreview.Height <= (int)Math.Floor(Primary150.WorkAreaBounds.Height * PinEdgeShelfMath.MaxPreviewWorkAreaHeightRatio));
+        Assert.True(rightPreview.Width > rightPreview.Height);
+
+        // 负坐标左副屏 100% DPI 左侧抽屉 -> 预览窗紧邻抽屉右侧留 8px 间隙展开，极端 anchorCenterY 仍严格夹紧于工作区内
+        PixelRect leftDrawer = PinEdgeShelfMath.ComputeShelfDrawerBounds(PinDockEdge.Left, 300, itemCount: 2, NegativeSecondary100);
+        PixelRect leftPreview = PinEdgeShelfMath.ComputeShelfPreviewBounds(
+            PinDockEdge.Left,
+            leftDrawer,
+            imageWidth: 600,
+            imageHeight: 1400,
+            anchorCenterY: -9999,
+            NegativeSecondary100);
+
+        Assert.Equal(leftDrawer.Right + PinEdgeShelfMath.DefaultPreviewGapLogicalPixels, leftPreview.Left);
+        Assert.True(leftPreview.Right <= NegativeSecondary100.WorkAreaBounds.Right);
+        Assert.True(leftPreview.Top >= NegativeSecondary100.WorkAreaBounds.Top);
+        Assert.True(leftPreview.Bottom <= NegativeSecondary100.WorkAreaBounds.Bottom);
+        Assert.True(leftPreview.Height <= (int)Math.Floor(NegativeSecondary100.WorkAreaBounds.Height * PinEdgeShelfMath.MaxPreviewWorkAreaHeightRatio));
+        Assert.True(leftPreview.Height > leftPreview.Width);
     }
 
     [Fact]
