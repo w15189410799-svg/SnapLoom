@@ -27,7 +27,6 @@ internal sealed class Win32SubRegionProbeSession : ISubRegionProbeSession
 
     private readonly IReadOnlyList<WindowProbeTarget> _targets;
     private readonly object _slotLock = new();
-    private readonly AutoResetEvent _wakeSignal = new(initialState: false);
     private readonly Thread _workerThread;
     private readonly Dictionary<nint, IReadOnlyList<ChildWindowCandidate>> _childWindowsCache = [];
     private readonly Dictionary<nint, List<CachedProbeEntry>> _probeCache = [];
@@ -74,15 +73,7 @@ internal sealed class Win32SubRegionProbeSession : ISubRegionProbeSession
             _pendingCallback = onResult;
             _hasPendingRequest = true;
             _ = Interlocked.Increment(ref _requestVersion);
-        }
-
-        try
-        {
-            _ = _wakeSignal.Set();
-        }
-        catch (ObjectDisposedException)
-        {
-            // Dispose 竞态下忽略。
+            Monitor.Pulse(_slotLock);
         }
     }
 
@@ -98,25 +89,13 @@ internal sealed class Win32SubRegionProbeSession : ISubRegionProbeSession
             _hasPendingRequest = false;
             _pendingCallback = null;
             _ = Interlocked.Increment(ref _requestVersion);
+            Monitor.PulseAll(_slotLock);
         }
 
-        try
-        {
-            _ = _wakeSignal.Set();
-        }
-        catch (ObjectDisposedException)
-        {
-            // 忽略重复清理。
-        }
-
-        bool joined = _workerThread.Join(DisposeJoinTimeoutMs);
-        if (joined)
-        {
-            _wakeSignal.Dispose();
-        }
+        _ = _workerThread.Join(DisposeJoinTimeoutMs);
     }
 
-    private bool TryTakeLatestRequest(
+    private bool TryWaitForNextRequest(
         out int physicalX,
         out int physicalY,
         out Action<SubRegionProbeResult>? callback,
@@ -124,7 +103,12 @@ internal sealed class Win32SubRegionProbeSession : ISubRegionProbeSession
     {
         lock (_slotLock)
         {
-            if (!_hasPendingRequest)
+            while (!_hasPendingRequest && Volatile.Read(ref _disposed) == 0)
+            {
+                _ = Monitor.Wait(_slotLock);
+            }
+
+            if (Volatile.Read(ref _disposed) != 0 || !_hasPendingRequest)
             {
                 physicalX = 0;
                 physicalY = 0;
@@ -174,35 +158,29 @@ internal sealed class Win32SubRegionProbeSession : ISubRegionProbeSession
                 }
             }
 
-            while (Volatile.Read(ref _disposed) == 0)
+            while (TryWaitForNextRequest(out int x, out int y, out Action<SubRegionProbeResult>? callback, out int version))
             {
-                _ = _wakeSignal.WaitOne();
-
-                while (Volatile.Read(ref _disposed) == 0 &&
-                       TryTakeLatestRequest(out int x, out int y, out Action<SubRegionProbeResult>? callback, out int version))
+                SubRegionProbeResult? result = null;
+                try
                 {
-                    SubRegionProbeResult? result = null;
+                    result = ProbeAt(x, y, version, uiaPtr, controlViewCondPtr, cacheRequestPtr);
+                }
+                catch
+                {
+                    // 单次跨进程 COM 探测异常不得中断会话线程或泄漏资源。
+                }
+
+                if (result is not null &&
+                    callback is not null &&
+                    !IsSupersededOrDisposed(version))
+                {
                     try
                     {
-                        result = ProbeAt(x, y, version, uiaPtr, controlViewCondPtr, cacheRequestPtr);
+                        callback(result);
                     }
                     catch
                     {
-                        // 单次跨进程 COM 探测异常不得中断会话线程或泄漏资源。
-                    }
-
-                    if (result is not null &&
-                        callback is not null &&
-                        !IsSupersededOrDisposed(version))
-                    {
-                        try
-                        {
-                            callback(result);
-                        }
-                        catch
-                        {
-                            // 外部回调异常不得影响 COM 指针释放。
-                        }
+                        // 外部回调异常不得影响 COM 指针释放。
                     }
                 }
             }
@@ -259,7 +237,9 @@ internal sealed class Win32SubRegionProbeSession : ISubRegionProbeSession
 
         List<PixelRect> bestTopDown = [];
         bool reachedNaturalLeaf = false;
+        bool bestResultCanCache = false;
         bool anyBudgetExceeded = false;
+        bool anyProbeFailed = false;
 
         if (uiaPtr != nint.Zero && controlViewCondPtr != nint.Zero && cacheRequestPtr != nint.Zero)
         {
@@ -290,17 +270,24 @@ internal sealed class Win32SubRegionProbeSession : ISubRegionProbeSession
                     version,
                     budget,
                     out bool leaf,
-                    out bool budgetExceeded);
+                    out bool budgetExceeded,
+                    out bool probeFailed);
 
                 if (budgetExceeded)
                 {
                     anyBudgetExceeded = true;
                 }
 
+                if (probeFailed)
+                {
+                    anyProbeFailed = true;
+                }
+
                 if (probed.Count > bestTopDown.Count)
                 {
                     bestTopDown = probed;
                     reachedNaturalLeaf = leaf;
+                    bestResultCanCache = !budgetExceeded && !probeFailed;
                 }
 
                 if (bestTopDown.Count >= 2)
@@ -315,18 +302,12 @@ internal sealed class Win32SubRegionProbeSession : ISubRegionProbeSession
             return null;
         }
 
-        List<PixelRect> hierarchy = new(bestTopDown.Count + fallbackChildBounds.Count);
-        for (int i = bestTopDown.Count - 1; i >= 0; i--)
-        {
-            hierarchy.Add(bestTopDown[i]);
-        }
+        List<PixelRect> hierarchy = BuildMergedHierarchy(bestTopDown, fallbackChildBounds);
 
-        for (int i = 0; i < fallbackChildBounds.Count; i++)
-        {
-            hierarchy.Add(fallbackChildBounds[i]);
-        }
-
-        if (!anyBudgetExceeded)
+        bool canCache = bestTopDown.Count > 0
+            ? bestResultCanCache
+            : (!anyBudgetExceeded && !anyProbeFailed);
+        if (canCache)
         {
             CacheProbeResult(target.WindowHandle, physicalX, physicalY, hierarchy, reachedNaturalLeaf);
         }
@@ -350,18 +331,21 @@ internal sealed class Win32SubRegionProbeSession : ISubRegionProbeSession
         int version,
         Stopwatch budget,
         out bool reachedNaturalLeaf,
-        out bool budgetExceeded)
+        out bool budgetExceeded,
+        out bool probeFailed)
     {
         List<PixelRect> topDown = [];
         reachedNaturalLeaf = false;
         budgetExceeded = false;
+        probeFailed = false;
 
         nint currentElement = nint.Zero;
         try
         {
-            if (Win32UiaInterop.ElementFromHandleBuildCache(uiaPtr, hwnd, cacheRequestPtr, out currentElement) < 0 ||
-                currentElement == nint.Zero)
+            int rootHr = Win32UiaInterop.ElementFromHandleBuildCache(uiaPtr, hwnd, cacheRequestPtr, out currentElement);
+            if (rootHr < 0 || currentElement == nint.Zero)
             {
+                probeFailed = rootHr < 0;
                 return topDown;
             }
 
@@ -388,13 +372,26 @@ internal sealed class Win32SubRegionProbeSession : ISubRegionProbeSession
                         controlViewCondPtr,
                         cacheRequestPtr,
                         out childrenArray);
-                    if (findHr < 0 || childrenArray == nint.Zero)
+                    if (findHr < 0)
+                    {
+                        probeFailed = true;
+                        break;
+                    }
+
+                    if (childrenArray == nint.Zero)
                     {
                         reachedNaturalLeaf = true;
                         break;
                     }
 
-                    if (Win32UiaInterop.ElementArrayGetLength(childrenArray, out int count) < 0 || count <= 0)
+                    int lengthHr = Win32UiaInterop.ElementArrayGetLength(childrenArray, out int count);
+                    if (lengthHr < 0)
+                    {
+                        probeFailed = true;
+                        break;
+                    }
+
+                    if (count <= 0)
                     {
                         reachedNaturalLeaf = true;
                         break;
@@ -448,9 +445,17 @@ internal sealed class Win32SubRegionProbeSession : ISubRegionProbeSession
 
                     if (budgetExceeded || bestChild == nint.Zero)
                     {
-                        if (!budgetExceeded)
+                        reachedNaturalLeaf = EvaluateTerminalLeafStatus(
+                            findHr,
+                            lengthHr,
+                            count,
+                            scanCount,
+                            budgetExceeded,
+                            foundMatchingChild: bestChild != nint.Zero,
+                            out bool terminalFailed);
+                        if (terminalFailed)
                         {
-                            reachedNaturalLeaf = true;
+                            probeFailed = true;
                         }
 
                         break;
@@ -573,13 +578,7 @@ internal sealed class Win32SubRegionProbeSession : ISubRegionProbeSession
         for (int i = entries.Count - 1; i >= 0; i--)
         {
             CachedProbeEntry entry = entries[i];
-            bool nearQuery = Math.Abs(physicalX - entry.QueryX) <= MicroMoveCacheRadiusPixels &&
-                             Math.Abs(physicalY - entry.QueryY) <= MicroMoveCacheRadiusPixels &&
-                             (entry.InnermostRect.IsEmpty || ContainsPoint(entry.InnermostRect, physicalX, physicalY));
-            bool insideCompactLeaf = entry.IsCompactNaturalLeaf &&
-                                     !entry.InnermostRect.IsEmpty &&
-                                     ContainsPoint(entry.InnermostRect, physicalX, physicalY);
-            if (nearQuery || insideCompactLeaf)
+            if (MatchesCacheEntry(in entry, physicalX, physicalY))
             {
                 cachedHierarchy = entry.Hierarchy;
                 return true;
@@ -587,6 +586,91 @@ internal sealed class Win32SubRegionProbeSession : ISubRegionProbeSession
         }
 
         return false;
+    }
+
+    internal static List<PixelRect> BuildMergedHierarchy(
+        IReadOnlyList<PixelRect> bestTopDown,
+        IReadOnlyList<PixelRect> fallbackChildBounds)
+    {
+        List<PixelRect> hierarchy = new(bestTopDown.Count + fallbackChildBounds.Count);
+        for (int i = bestTopDown.Count - 1; i >= 0; i--)
+        {
+            hierarchy.Add(bestTopDown[i]);
+        }
+
+        for (int i = 0; i < fallbackChildBounds.Count; i++)
+        {
+            hierarchy.Add(fallbackChildBounds[i]);
+        }
+
+        if (hierarchy.Count > 1)
+        {
+            hierarchy.Sort(static (a, b) => ((long)a.Width * a.Height).CompareTo((long)b.Width * b.Height));
+        }
+
+        return hierarchy;
+    }
+
+    internal static bool EvaluateTerminalLeafStatus(
+        int findHr,
+        int lengthHr,
+        int totalChildCount,
+        int scannedChildCount,
+        bool budgetExceeded,
+        bool foundMatchingChild,
+        out bool probeFailed)
+    {
+        probeFailed = findHr < 0 || lengthHr < 0;
+        if (probeFailed || budgetExceeded || foundMatchingChild)
+        {
+            return false;
+        }
+
+        return totalChildCount <= 0 || scannedChildCount >= totalChildCount;
+    }
+
+    internal static CachedProbeEntry CreateCacheEntry(
+        int physicalX,
+        int physicalY,
+        IReadOnlyList<PixelRect> hierarchy,
+        bool reachedNaturalLeaf)
+    {
+        PixelRect innermost = PixelRect.Empty;
+        long smallestArea = long.MaxValue;
+
+        for (int i = 0; i < hierarchy.Count; i++)
+        {
+            PixelRect candidate = hierarchy[i];
+            if (candidate.IsEmpty || !ContainsPoint(candidate, physicalX, physicalY))
+            {
+                continue;
+            }
+
+            long area = (long)candidate.Width * candidate.Height;
+            if (area < smallestArea)
+            {
+                smallestArea = area;
+                innermost = candidate;
+            }
+        }
+
+        bool isCompactLeaf = reachedNaturalLeaf &&
+                             !innermost.IsEmpty &&
+                             innermost.Width <= CompactLeafMaxWidth &&
+                             innermost.Height <= CompactLeafMaxHeight;
+
+        return new CachedProbeEntry(physicalX, physicalY, innermost, isCompactLeaf, hierarchy);
+    }
+
+    internal static bool MatchesCacheEntry(in CachedProbeEntry entry, int physicalX, int physicalY)
+    {
+        bool nearQuery = Math.Abs(physicalX - entry.QueryX) <= MicroMoveCacheRadiusPixels &&
+                         Math.Abs(physicalY - entry.QueryY) <= MicroMoveCacheRadiusPixels &&
+                         (entry.InnermostRect.IsEmpty || ContainsPoint(entry.InnermostRect, physicalX, physicalY));
+        bool insideCompactLeaf = entry.IsCompactNaturalLeaf &&
+                                 !entry.InnermostRect.IsEmpty &&
+                                 ContainsPoint(entry.InnermostRect, physicalX, physicalY);
+        return nearQuery || insideCompactLeaf;
     }
 
     private void CacheProbeResult(
@@ -602,18 +686,12 @@ internal sealed class Win32SubRegionProbeSession : ISubRegionProbeSession
             _probeCache[windowHandle] = entries;
         }
 
-        PixelRect innermost = hierarchy.Count > 0 ? hierarchy[0] : PixelRect.Empty;
-        bool isCompactLeaf = reachedNaturalLeaf &&
-                             !innermost.IsEmpty &&
-                             innermost.Width <= CompactLeafMaxWidth &&
-                             innermost.Height <= CompactLeafMaxHeight;
-
         if (entries.Count >= MaxCachedEntriesPerWindow)
         {
             entries.RemoveAt(0);
         }
 
-        entries.Add(new CachedProbeEntry(physicalX, physicalY, innermost, isCompactLeaf, hierarchy));
+        entries.Add(CreateCacheEntry(physicalX, physicalY, hierarchy, reachedNaturalLeaf));
     }
 
     private static bool ContainsPoint(PixelRect rect, int x, int y)
@@ -621,7 +699,7 @@ internal sealed class Win32SubRegionProbeSession : ISubRegionProbeSession
         return x >= rect.Left && x < rect.Right && y >= rect.Top && y < rect.Bottom;
     }
 
-    private readonly record struct CachedProbeEntry(
+    internal readonly record struct CachedProbeEntry(
         int QueryX,
         int QueryY,
         PixelRect InnermostRect,

@@ -1463,7 +1463,7 @@ public sealed partial class OverlayCoordinator : IDisposable
         }
         finally
         {
-            DisposeSubRegionProbeSession();
+            InvalidateSubRegionProbeSessionGeneration();
             _activeSession = null;
             _activeAnnotations.ClearAll();
             ResetAutoRedactionUxState();
@@ -1486,6 +1486,8 @@ public sealed partial class OverlayCoordinator : IDisposable
             {
                 // 退出截屏会话时立即释放全部抓屏 DIBSection，确保 LiveDIBs 严格归零。
                 ReleaseActiveFrames();
+                // 遮罩隐藏与 GDI 帧归还后再回收后台探测会话，避免慢速跨进程 COM 调用卡住覆盖窗消失。
+                DisposeSubRegionProbeSession();
             }
 
             nint previousHwnd = _previousForegroundHwnd;

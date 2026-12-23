@@ -183,42 +183,49 @@ internal static unsafe class Win32SubRegionChildRouting
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     private static int EnumChildCallback(nint childHwnd, nint lParam)
     {
-        GCHandle handle = GCHandle.FromIntPtr(lParam);
-        if (handle.Target is not ChildEnumContext context)
+        try
+        {
+            GCHandle handle = GCHandle.FromIntPtr(lParam);
+            if (handle.Target is not ChildEnumContext context)
+            {
+                return 0;
+            }
+
+            if (context.Results.Count >= MaxEnumeratedChildren)
+            {
+                return 0;
+            }
+
+            if (!NativeMethods.IsWindowVisible(childHwnd))
+            {
+                return 1;
+            }
+
+            char* buffer = stackalloc char[128];
+            int length = NativeMethods.GetClassNameW(childHwnd, buffer, 128);
+            string className = length > 0 ? new string(buffer, 0, length) : string.Empty;
+            if (IsIgnoredChildClass(className))
+            {
+                return 1;
+            }
+
+            if (!NativeMethods.GetWindowRect(childHwnd, out NativeRect rawRect))
+            {
+                return 1;
+            }
+
+            PixelRect clipped = WindowCandidateFilter.ClampRect(rawRect.ToPixelRect(), context.ClipBounds);
+            if (clipped.Width >= MinChildExtentPixels && clipped.Height >= MinChildExtentPixels)
+            {
+                context.Results.Add(new ChildWindowCandidate(childHwnd, className, clipped));
+            }
+
+            return 1;
+        }
+        catch
         {
             return 0;
         }
-
-        if (context.Results.Count >= MaxEnumeratedChildren)
-        {
-            return 0;
-        }
-
-        if (!NativeMethods.IsWindowVisible(childHwnd))
-        {
-            return 1;
-        }
-
-        char* buffer = stackalloc char[128];
-        int length = NativeMethods.GetClassNameW(childHwnd, buffer, 128);
-        string className = length > 0 ? new string(buffer, 0, length) : string.Empty;
-        if (IsIgnoredChildClass(className))
-        {
-            return 1;
-        }
-
-        if (!NativeMethods.GetWindowRect(childHwnd, out NativeRect rawRect))
-        {
-            return 1;
-        }
-
-        PixelRect clipped = WindowCandidateFilter.ClampRect(rawRect.ToPixelRect(), context.ClipBounds);
-        if (clipped.Width >= MinChildExtentPixels && clipped.Height >= MinChildExtentPixels)
-        {
-            context.Results.Add(new ChildWindowCandidate(childHwnd, className, clipped));
-        }
-
-        return 1;
     }
 
     private static bool ContainsPoint(PixelRect rect, int x, int y)

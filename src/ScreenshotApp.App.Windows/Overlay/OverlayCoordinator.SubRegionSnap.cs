@@ -137,9 +137,14 @@ public sealed partial class OverlayCoordinator
         }
     }
 
-    private void DisposeSubRegionProbeSession()
+    private void InvalidateSubRegionProbeSessionGeneration()
     {
         _ = Interlocked.Increment(ref _subRegionSessionGeneration);
+    }
+
+    private void DisposeSubRegionProbeSession()
+    {
+        InvalidateSubRegionProbeSessionGeneration();
         ISubRegionProbeSession? session = _subRegionProbeSession;
         _subRegionProbeSession = null;
         if (session is null)

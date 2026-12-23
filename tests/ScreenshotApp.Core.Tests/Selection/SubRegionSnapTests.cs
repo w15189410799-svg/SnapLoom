@@ -246,6 +246,70 @@ public sealed class SubRegionSnapTests
     }
 
     [Fact]
+    public void SelectionSessionState_ApplySubRegionHierarchy_DropsStaleAdjacentControlWithinDriftRadius()
+    {
+        PixelRect windowBounds = new(100, 100, 800, 600);
+        PixelRect buttonA = new(160, 160, 40, 30);
+        PixelRect buttonB = new(204, 160, 40, 30);
+
+        SelectionSessionState state = new(VirtualBounds, Monitors, [windowBounds]);
+        state.OnPointerMove(198, 175);
+        Assert.Equal(windowBounds, state.HoveredWindow);
+
+        // 光标仅右移 10px（<= 16px 默认漂移阈值），但已离开 buttonA 进入相邻 buttonB
+        state.OnPointerMove(208, 175);
+        SubRegionProbeResult staleButtonA = new(198, 175, windowBounds, IsFullscreenWindow: false, [buttonA, windowBounds]);
+        Assert.False(state.ApplySubRegionHierarchy(staleButtonA, maxCursorDriftPixels: 16));
+        Assert.Equal(windowBounds, state.HoveredWindow);
+        Assert.Equal(0, state.SnapHierarchyCount);
+
+        // 新的 buttonB 结果包含当前光标，正常生效
+        SubRegionProbeResult freshButtonB = new(208, 175, windowBounds, IsFullscreenWindow: false, [buttonB, windowBounds]);
+        Assert.True(state.ApplySubRegionHierarchy(freshButtonB, maxCursorDriftPixels: 16));
+        Assert.Equal(buttonB, state.HoveredWindow);
+        Assert.Equal(2, state.SnapHierarchyCount);
+    }
+
+    [Fact]
+    public void SelectionSessionState_ApplySubRegionHierarchy_NeverAllowsBehindFullscreenOrOtherWindowToOverrideFrontWindow()
+    {
+        PixelRect fullMonitor = PrimaryMonitor.PhysicalBounds;
+        PixelRect behindPanel = new(100, 100, 1200, 800);
+        PixelRect frontWindow = new(400, 300, 400, 300);
+        PixelRect otherWindow = new(900, 300, 300, 300);
+
+        // 前层普通窗口 frontWindow 覆盖在后层全屏应用（不进入 _snapCandidates）上方
+        SelectionSessionState state = new(VirtualBounds, Monitors, [frontWindow, otherWindow]);
+        state.OnPointerMove(420, 350);
+        Assert.Equal(frontWindow, state.HoveredWindow);
+
+        // 1. 后层全屏底窗返回非空面板（即使包含当前光标 (420,350)），绝不能覆写前层普通窗
+        SubRegionProbeResult behindFullscreenNonEmpty = new(
+            380,
+            350,
+            fullMonitor,
+            IsFullscreenWindow: true,
+            [behindPanel, fullMonitor]);
+        Assert.False(state.ApplySubRegionHierarchy(behindFullscreenNonEmpty));
+        Assert.Equal(frontWindow, state.HoveredWindow);
+
+        // 2. 后层全屏底窗返回空层级，绝不能把已吸附上的前层普通窗抹成 Empty
+        SubRegionProbeResult behindFullscreenEmpty = new(
+            395,
+            350,
+            fullMonitor,
+            IsFullscreenWindow: true,
+            []);
+        Assert.False(state.ApplySubRegionHierarchy(behindFullscreenEmpty));
+        Assert.Equal(frontWindow, state.HoveredWindow);
+
+        // 3. 另一顶层窗口或桌面空白处的迟到结果同样不得覆盖 frontWindow
+        Assert.False(state.ApplySubRegionHierarchy(new SubRegionProbeResult(420, 350, otherWindow, false, [otherWindow])));
+        Assert.False(state.ApplySubRegionHierarchy(new SubRegionProbeResult(410, 350, PixelRect.Empty, false, [])));
+        Assert.Equal(frontWindow, state.HoveredWindow);
+    }
+
+    [Fact]
     public void AppConfig_EnableSmartSubRegionSnap_DefaultsTrueCompatWithLegacyJsonAndRoundTripsFalse()
     {
         Assert.True(AppConfig.CreateDefault().EnableSmartSubRegionSnap);

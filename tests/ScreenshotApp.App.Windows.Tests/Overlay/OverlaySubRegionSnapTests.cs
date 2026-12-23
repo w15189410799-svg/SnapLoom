@@ -193,6 +193,47 @@ public sealed class OverlaySubRegionSnapTests
     }
 
     [Fact]
+    public void CancelSession_HidesOverlayWindowsAndReleasesFramesBeforeDisposingProbeSession()
+    {
+        RunOnStaThread(dispatcher =>
+        {
+            int liveDibsBefore = GdiResourceTracker.LiveDIBs;
+            PixelRect windowRect = new(100, 100, 800, 500);
+            bool overlayWasHiddenAtDispose = false;
+            int liveDibsAtDispose = -1;
+
+            FakeSubRegionDetector subRegionDetector = new(
+                [new WindowProbeTarget(new nint(0x8001), "Notepad", windowRect, IsFullscreenWindow: false)]);
+
+            using OverlayCoordinator coordinator = new(
+                new FakeMonitorService(Primary150),
+                new SimpleCaptureService(),
+                new StaticWindowDetector(windowRect),
+                new OverlayLifecycleOptions(),
+                dispatcher,
+                subRegionDetector: subRegionDetector);
+            coordinator.InitialCursorProviderForTesting = static () => (true, 200, 200);
+
+            Assert.True(coordinator.StartCaptureSession());
+            OverlayWindow overlay = Assert.Single(coordinator.OverlayWindows);
+            Assert.Equal(Visibility.Visible, overlay.Visibility);
+
+            FakeSubRegionProbeSession probeSession = Assert.Single(subRegionDetector.CreatedSessions);
+            probeSession.OnDisposing = () =>
+            {
+                overlayWasHiddenAtDispose = overlay.Visibility != Visibility.Visible;
+                liveDibsAtDispose = GdiResourceTracker.LiveDIBs;
+            };
+
+            coordinator.CancelSession();
+
+            Assert.True(probeSession.IsDisposed);
+            Assert.True(overlayWasHiddenAtDispose);
+            Assert.Equal(liveDibsBefore, liveDibsAtDispose);
+        });
+    }
+
+    [Fact]
     public void CaptureSettingsView_SmartSubRegionSnapToggle_SyncsBidirectionallyAndPersists()
     {
         string tempDir = Path.Combine(Path.GetTempPath(), $"SnapLoom_SubRegionSettings_{Guid.NewGuid():N}");
@@ -377,6 +418,8 @@ public sealed class OverlaySubRegionSnapTests
 
         public bool IsDisposed { get; private set; }
 
+        public Action? OnDisposing { get; set; }
+
         public void RequestProbe(int physicalX, int physicalY, Action<SubRegionProbeResult> onResult)
         {
             Requests.Add((physicalX, physicalY, onResult));
@@ -389,6 +432,7 @@ public sealed class OverlaySubRegionSnapTests
 
         public void Dispose()
         {
+            OnDisposing?.Invoke();
             IsDisposed = true;
         }
     }

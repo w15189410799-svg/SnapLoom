@@ -222,4 +222,89 @@ public sealed class Win32SubRegionDetectorTests
         Assert.Equal(0, Win32UiaInterop.LiveComObjects);
         Assert.Equal(0, GdiResourceTracker.LiveDIBs);
     }
+
+    [Fact]
+    public void ProbeCacheAndLeafEvaluation_RejectsComFailureOrTruncatedLeaf_AndUsesSmallestContainingInnermostRect()
+    {
+        // 1. COM 调用失败（findHr < 0 / lengthHr < 0）不得误标自然叶，且必须标记 probeFailed=true
+        Assert.False(Win32SubRegionProbeSession.EvaluateTerminalLeafStatus(
+            findHr: unchecked((int)0x80004005),
+            lengthHr: 0,
+            totalChildCount: 0,
+            scannedChildCount: 0,
+            budgetExceeded: false,
+            foundMatchingChild: false,
+            out bool findFailed));
+        Assert.True(findFailed);
+
+        Assert.False(Win32SubRegionProbeSession.EvaluateTerminalLeafStatus(
+            findHr: 0,
+            lengthHr: unchecked((int)0x80070005),
+            totalChildCount: 0,
+            scannedChildCount: 0,
+            budgetExceeded: false,
+            foundMatchingChild: false,
+            out bool lengthFailed));
+        Assert.True(lengthFailed);
+
+        // 2. 子节点数超过单层上限被截断未命中，或预算耗尽，均不得标为自然叶
+        Assert.False(Win32SubRegionProbeSession.EvaluateTerminalLeafStatus(
+            findHr: 0,
+            lengthHr: 0,
+            totalChildCount: 200,
+            scannedChildCount: 150,
+            budgetExceeded: false,
+            foundMatchingChild: false,
+            out bool truncatedFailed));
+        Assert.False(truncatedFailed);
+
+        Assert.False(Win32SubRegionProbeSession.EvaluateTerminalLeafStatus(
+            findHr: 0,
+            lengthHr: 0,
+            totalChildCount: 10,
+            scannedChildCount: 4,
+            budgetExceeded: true,
+            foundMatchingChild: false,
+            out bool budgetFailed));
+        Assert.False(budgetFailed);
+
+        // 3. COM 成功且无子元素 / 完整遍历所有子节点无命中 -> 确认为自然叶
+        Assert.True(Win32SubRegionProbeSession.EvaluateTerminalLeafStatus(
+            findHr: 0,
+            lengthHr: 0,
+            totalChildCount: 0,
+            scannedChildCount: 0,
+            budgetExceeded: false,
+            foundMatchingChild: false,
+            out bool emptyChildFailed));
+        Assert.False(emptyChildFailed);
+
+        Assert.True(Win32SubRegionProbeSession.EvaluateTerminalLeafStatus(
+            findHr: 0,
+            lengthHr: 0,
+            totalChildCount: 12,
+            scannedChildCount: 12,
+            budgetExceeded: false,
+            foundMatchingChild: false,
+            out bool fullScanFailed));
+        Assert.False(fullScanFailed);
+
+        // 4. UIA 仅命中外层大窗 + EnumChildWindows 命中更小子按钮时，合并按面积升序且缓存 InnermostRect 取小按钮
+        PixelRect outerWindow = new(0, 0, 1000, 700);
+        PixelRect smallButton = new(100, 100, 80, 30);
+        List<PixelRect> merged = Win32SubRegionProbeSession.BuildMergedHierarchy([outerWindow], [smallButton]);
+        Assert.Equal([smallButton, outerWindow], merged);
+
+        Win32SubRegionProbeSession.CachedProbeEntry entry = Win32SubRegionProbeSession.CreateCacheEntry(
+            physicalX: 179,
+            physicalY: 115,
+            merged,
+            reachedNaturalLeaf: true);
+        Assert.Equal(smallButton, entry.InnermostRect);
+        Assert.True(entry.IsCompactNaturalLeaf);
+
+        // 光标仍在小按钮内 -> 命中缓存；微移 3px 离开小按钮（但仍在大窗内）-> 绝不误命中
+        Assert.True(Win32SubRegionProbeSession.MatchesCacheEntry(in entry, 120, 115));
+        Assert.False(Win32SubRegionProbeSession.MatchesCacheEntry(in entry, 182, 115));
+    }
 }

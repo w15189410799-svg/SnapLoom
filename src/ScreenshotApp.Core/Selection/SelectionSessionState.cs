@@ -491,6 +491,31 @@ public sealed class SelectionSessionState
         bool cursorDrifted = driftX > maxDrift || driftY > maxDrift;
 
         PixelRect clampedWindow = SelectionMath.Clamp(result.WindowBounds, VirtualBounds);
+        PixelRect currentTopLevel = ResolveSnapTarget(CursorX, CursorY);
+        bool treatAsFullscreen = result.IsFullscreenWindow ||
+                                 (!clampedWindow.IsEmpty && CoversAnyMonitorOrVirtualBounds(clampedWindow));
+
+        if (clampedWindow.IsEmpty)
+        {
+            if (!currentTopLevel.IsEmpty || cursorDrifted)
+            {
+                return false;
+            }
+        }
+        else if (treatAsFullscreen)
+        {
+            // 后层全屏窗口的探测结果不得覆写或抹除位于其上方的前层普通窗口。
+            if (!currentTopLevel.IsEmpty)
+            {
+                return false;
+            }
+        }
+        else if (currentTopLevel != clampedWindow)
+        {
+            // 非全屏窗口探测结果与当前光标所处的顶层窗口不一致，说明光标已跨窗或离开该窗。
+            return false;
+        }
+
         IReadOnlyList<PixelRect> normalized = SubRegionSnapMath.NormalizeHierarchy(
             result.HierarchyRects,
             result.WindowBounds,
@@ -498,14 +523,18 @@ public sealed class SelectionSessionState
             result.IsFullscreenWindow,
             _monitors);
 
-        if (cursorDrifted)
+        if (normalized.Count > 0)
         {
-            bool cursorInPrimary = normalized.Count > 0 && ContainsPoint(normalized[0], CursorX, CursorY);
-            bool cursorInWindow = !clampedWindow.IsEmpty && ContainsPoint(clampedWindow, CursorX, CursorY);
-            if (normalized.Count > 0 ? (!cursorInPrimary || !cursorInWindow) : !cursorInWindow)
+            // 无论偏移是否超过 maxCursorDriftPixels，均强制要求当前光标位于主子区域与所属窗口内。
+            if (!ContainsPoint(clampedWindow, CursorX, CursorY) ||
+                !ContainsPoint(normalized[0], CursorX, CursorY))
             {
                 return false;
             }
+        }
+        else if (!clampedWindow.IsEmpty && !ContainsPoint(clampedWindow, CursorX, CursorY))
+        {
+            return false;
         }
 
         if (_isSnapHierarchyLocked &&
@@ -517,9 +546,9 @@ public sealed class SelectionSessionState
 
         if (normalized.Count == 0)
         {
-            PixelRect fallback = result.IsFullscreenWindow
+            PixelRect fallback = treatAsFullscreen
                 ? PixelRect.Empty
-                : ResolveSnapTarget(CursorX, CursorY);
+                : currentTopLevel;
             bool changed = _snapHierarchy.Count > 0 ||
                            SnapHierarchyIndex != 0 ||
                            _isSnapHierarchyLocked ||
@@ -542,7 +571,7 @@ public sealed class SelectionSessionState
         _snapHierarchy.AddRange(normalized);
         SnapHierarchyIndex = 0;
         _isSnapHierarchyLocked = false;
-        _snapHierarchyTopLevelFallback = ResolveSnapTarget(CursorX, CursorY);
+        _snapHierarchyTopLevelFallback = currentTopLevel;
         HoveredWindow = _snapHierarchy[0];
         return true;
     }
