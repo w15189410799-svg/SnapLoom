@@ -12,6 +12,26 @@
   </UserControl.Resources>
 
   <StackPanel>
+    <!-- 选区智能吸附卡片 -->
+    <Border Style="{StaticResource SettingsCardStyle}">
+      <StackPanel>
+        <TextBlock Text="选区智能吸附" Style="{StaticResource SettingsCardTitleStyle}" />
+        <Grid Margin="0,10,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <StackPanel>
+            <TextBlock Text="智能识别窗口内部子区域（面板 / 卡片 / 控件）" Style="{StaticResource SettingsRowLabelStyle}" />
+            <TextBlock Text="悬停自动吸附应用内部子块，支持鼠标滚轮或 Tab / Shift+Tab 切换嵌套层级；关闭则仅吸附顶层窗口。"
+                       Style="{StaticResource SettingsHintTextStyle}" Margin="0,2,12,0" />
+          </StackPanel>
+          <CheckBox x:Name="SmartSubRegionSnapToggle" Grid.Column="1" Style="{StaticResource SettingsToggleSwitchStyle}"
+                    Checked="OnSmartSubRegionSnapChanged" Unchecked="OnSmartSubRegionSnapChanged" />
+        </Grid>
+      </StackPanel>
+    </Border>
+
     <!-- 多图连拍交付卡片 -->
     <Border Style="{StaticResource SettingsCardStyle}">
       <StackPanel>

@@ -63,6 +63,11 @@ public sealed partial class OverlayCanvasElement : FrameworkElement
 
     internal bool ShowSizeBadge => _showSizeBadge;
 
+    internal string CurrentSizeBadgeText =>
+        _showSizeBadge && _session is not null && !_session.ActiveHighlightRect.IsEmpty
+            ? FormatSizeBadgeText(_session, _session.ActiveHighlightRect)
+            : string.Empty;
+
     internal bool HasCachedSpotlightEraserSnapshot => _spotlightEraserCache.HasAnySnapshot;
 
     internal int SpotlightEraserSnapshotBuildCount => _spotlightEraserCache.BuildCount;
@@ -373,6 +378,22 @@ public sealed partial class OverlayCanvasElement : FrameworkElement
         }
     }
 
+    internal static string FormatSizeBadgeText(SelectionSessionState session, PixelRect highlight)
+    {
+        if (session.Phase == SelectionPhase.HoverDetect)
+        {
+            if (session.SnapHierarchyCount > 1)
+            {
+                int currentLayer = Math.Clamp(session.SnapHierarchyIndex + 1, 1, session.SnapHierarchyCount);
+                return $"{highlight.Width} × {highlight.Height} · 滚轮/Tab 切层 ({currentLayer}/{session.SnapHierarchyCount})";
+            }
+
+            return $"{highlight.Width} × {highlight.Height}  (单击锁定)";
+        }
+
+        return $"{highlight.Width} × {highlight.Height}";
+    }
+
     private static void DrawSizeBadge(
         DrawingContext dc,
         MonitorInfo monitor,
@@ -383,9 +404,7 @@ public sealed partial class OverlayCanvasElement : FrameworkElement
         double scaleX,
         double scaleY)
     {
-        string text = session.Phase == SelectionPhase.HoverDetect
-            ? $"{highlight.Width} × {highlight.Height}  (单击锁定)"
-            : $"{highlight.Width} × {highlight.Height}";
+        string text = FormatSizeBadgeText(session, highlight);
 
         FormattedText formatted = new(
             text,

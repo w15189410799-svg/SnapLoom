@@ -60,6 +60,7 @@ public sealed partial class OverlayWindow : Window
         MouseLeftButtonUp += OnOverlayMouseLeftButtonUp;
         MouseRightButtonUp += OnOverlayMouseRightButtonUp;
         LostMouseCapture += OnOverlayLostMouseCapture;
+        PreviewMouseWheel += OnOverlayPreviewMouseWheel;
         PreviewKeyDown += OnOverlayPreviewKeyDown;
         PreviewKeyUp += OnOverlayPreviewKeyUp;
         Deactivated += OnOverlayDeactivated;
@@ -843,6 +844,17 @@ public sealed partial class OverlayWindow : Window
         e.Handled = true;
     }
 
+    private void OnOverlayPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (!_coordinator.IsHoverDetectPhase || e.Delta == 0)
+        {
+            return;
+        }
+
+        _coordinator.HandleStepSnapHierarchy(e.Delta > 0 ? 1 : -1);
+        e.Handled = true;
+    }
+
     private void OnOverlayPreviewKeyDown(object sender, KeyEventArgs e)
     {
         Key key = e.Key == Key.System ? e.SystemKey : e.Key;
@@ -891,6 +903,11 @@ public sealed partial class OverlayWindow : Window
         {
             case Key.Escape:
                 ExecuteUiActionSafely(_coordinator.HandleEscape);
+                e.Handled = true;
+                break;
+
+            case Key.Tab when !ctrlPressed && !altPressed && _coordinator.IsHoverDetectPhase:
+                _coordinator.HandleStepSnapHierarchy(shiftPressed ? -1 : 1);
                 e.Handled = true;
                 break;
 

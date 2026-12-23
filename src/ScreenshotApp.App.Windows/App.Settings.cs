@@ -162,6 +162,7 @@ public partial class App
         SetStartupEnabled = ApplyStartupFromSettings,
         TogglePrivilegeMode = () => { if (_isProcessElevated) { RestartAsStandardUser(); } else { RestartAsAdministrator(); } },
         OpenConfigDirectory = OpenConfigDirectory,
+        UpdateSmartSubRegionSnap = ApplySmartSubRegionSnapFromSettings,
         UpdateQueuePreferences = ApplyQueuePreferencesFromSettings,
         ShowQueueDock = () => _queueDockManager?.ShowAndRecenterDock(),
         ClearQueue = () => { _queueDockManager?.ClearQueue(); NotifySettingsWindowStateChanged(); },
@@ -253,6 +254,7 @@ public partial class App
             IsProcessElevated = _isProcessElevated,
             CanTogglePrivilege = ProcessPrivilegeHelper.IsSupportedExecutableForRestart(Environment.ProcessPath),
             ConfigDirectoryPath = configDir,
+            EnableSmartSubRegionSnap = _appConfig.EnableSmartSubRegionSnap,
             QueuePreferences = _appConfig.Queue,
             CurrentQueueCount = _queueDockManager?.QueueCount ?? 0,
             ScrollingPreferences = _appConfig.Scrolling,
@@ -440,6 +442,17 @@ public partial class App
         bool ok = _startupService.TrySetEnabled(desiredEnabled, out string? error);
         NotifySettingsWindowStateChanged();
         return ok ? (true, null) : (false, error ?? "无法写入当前用户注册表启动项。");
+    }
+
+    private void ApplySmartSubRegionSnapFromSettings(bool enabled)
+    {
+        PersistConfigMutation(config => config with { EnableSmartSubRegionSnap = enabled });
+        if (_overlayCoordinator is not null)
+        {
+            _overlayCoordinator.EnableSmartSubRegionSnap = _appConfig.EnableSmartSubRegionSnap;
+        }
+
+        NotifySettingsWindowStateChanged();
     }
 
     private void ApplyQueuePreferencesFromSettings(QueuePreferences preferences)

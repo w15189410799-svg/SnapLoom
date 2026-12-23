@@ -345,6 +345,8 @@ public sealed record AppConfig
 
     public int IdleDestroyTimeoutSeconds { get; init; } = DefaultIdleDestroyTimeoutSeconds;
 
+    public bool EnableSmartSubRegionSnap { get; init; } = true;
+
     public string? LastSaveDirectory { get; init; }
 
     public QueuePreferences Queue { get; init; } = new();
@@ -389,6 +391,7 @@ public sealed record AppConfig
             SchemaVersion = CurrentSchemaVersion,
             CaptureHotkey = (CaptureHotkey ?? HotkeyConfig.FromHotkeyBinding(HotkeyBinding.DefaultF1)).Normalize(),
             IdleDestroyTimeoutSeconds = NormalizeIdleDestroyTimeoutSeconds(IdleDestroyTimeoutSeconds),
+            EnableSmartSubRegionSnap = EnableSmartSubRegionSnap,
             LastSaveDirectory = normalizedDir,
             Queue = (Queue ?? new QueuePreferences()).Normalize(),
             Annotation = (Annotation ?? new AnnotationPreferences()).Normalize(),

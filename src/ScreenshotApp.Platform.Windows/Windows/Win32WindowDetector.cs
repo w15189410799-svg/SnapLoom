@@ -26,7 +26,8 @@ internal readonly record struct WindowCandidateMetadata(
     uint ExStyle,
     bool IsFullyTransparentLayered,
     PixelRect Bounds,
-    bool HasDesktopDefView = false);
+    bool HasDesktopDefView = false,
+    nint WindowHandle = 0);
 
 internal static class WindowCandidateFilter
 {
@@ -293,6 +294,8 @@ internal sealed class WindowCandidateCollector
 
     public List<PixelRect> Results { get; } = [];
 
+    public List<WindowProbeTarget> ProbeTargets { get; } = [];
+
     public WindowCandidateDecision ProcessCandidate(in WindowCandidateMetadata candidate)
     {
         if (_allOccluded)
@@ -321,6 +324,7 @@ internal sealed class WindowCandidateCollector
                 _monitors,
                 out PixelRect occluderBounds))
             {
+                AddUnoccludedProbeTargets(candidate.WindowHandle, candidate.ClassName, occluderBounds, isFullscreenWindow: true);
                 MarkOccludedMonitors(occluderBounds);
                 if (_allOccluded)
                 {
@@ -334,6 +338,7 @@ internal sealed class WindowCandidateCollector
         if (!HasAnyOccludedMonitor() || !IntersectsAnyOccludedMonitor(accepted))
         {
             AddUnique(accepted);
+            AddProbeTarget(candidate.WindowHandle, candidate.ClassName, accepted, isFullscreenWindow: false);
             return WindowCandidateDecision.Accept;
         }
 
@@ -350,6 +355,7 @@ internal sealed class WindowCandidateCollector
             if (merged.Width > 1 && merged.Height > 1)
             {
                 AddUnique(merged);
+                AddProbeTarget(candidate.WindowHandle, candidate.ClassName, merged, isFullscreenWindow: false);
                 return WindowCandidateDecision.Accept;
             }
 
@@ -362,6 +368,7 @@ internal sealed class WindowCandidateCollector
             if (slice.Width > 1 && slice.Height > 1)
             {
                 AddUnique(slice);
+                AddProbeTarget(candidate.WindowHandle, candidate.ClassName, slice, isFullscreenWindow: false);
                 addedAny = true;
             }
         }
@@ -473,6 +480,47 @@ internal sealed class WindowCandidateCollector
             Results.Add(accepted);
         }
     }
+
+    private void AddUnoccludedProbeTargets(nint hwnd, string className, PixelRect bounds, bool isFullscreenWindow)
+    {
+        if (!HasAnyOccludedMonitor() || !IntersectsAnyOccludedMonitor(bounds))
+        {
+            AddProbeTarget(hwnd, className, bounds, isFullscreenWindow);
+            return;
+        }
+
+        List<PixelRect> visibleSlices = CollectUnoccludedSlices(bounds);
+        if (visibleSlices.Count == 0)
+        {
+            return;
+        }
+
+        PixelRect merged = ComputeUnion(visibleSlices);
+        if (!IntersectsAnyOccludedMonitor(merged))
+        {
+            AddProbeTarget(hwnd, className, merged, isFullscreenWindow);
+            return;
+        }
+
+        foreach (PixelRect slice in visibleSlices)
+        {
+            AddProbeTarget(hwnd, className, slice, isFullscreenWindow);
+        }
+    }
+
+    private void AddProbeTarget(nint hwnd, string className, PixelRect bounds, bool isFullscreenWindow)
+    {
+        if (bounds.Width <= 1 || bounds.Height <= 1)
+        {
+            return;
+        }
+
+        WindowProbeTarget target = new(hwnd, className ?? string.Empty, bounds, isFullscreenWindow);
+        if (ProbeTargets.Count == 0 || ProbeTargets[^1] != target)
+        {
+            ProbeTargets.Add(target);
+        }
+    }
 }
 
 /// <summary>
@@ -496,7 +544,19 @@ public sealed class Win32WindowDetector : IWindowDetector
         _excludedProcessId = excludedProcessId ?? (uint)Environment.ProcessId;
     }
 
-    public unsafe IReadOnlyList<PixelRect> GetVisibleWindowBounds()
+    public IReadOnlyList<PixelRect> GetVisibleWindowBounds()
+    {
+        EnumerationContext? context = EnumerateCandidates();
+        return context is not null ? context.Results : [];
+    }
+
+    public IReadOnlyList<WindowProbeTarget> GetProbeableWindowTargets()
+    {
+        EnumerationContext? context = EnumerateCandidates();
+        return context is not null ? context.ProbeTargets : [];
+    }
+
+    private unsafe EnumerationContext? EnumerateCandidates()
     {
         using DpiAwarenessScope dpiScope = DpiAwarenessScope.EnterPerMonitorV2();
 
@@ -506,7 +566,7 @@ public sealed class Win32WindowDetector : IWindowDetector
             : _monitorService.GetVirtualScreenBounds();
         if (virtualBounds.IsEmpty)
         {
-            return [];
+            return null;
         }
 
         EnumerationContext context = new(_excludedProcessId, virtualBounds, monitors);
@@ -520,7 +580,7 @@ public sealed class Win32WindowDetector : IWindowDetector
                 ExceptionDispatchInfo.Capture(context.CapturedException).Throw();
             }
 
-            return context.Results;
+            return context;
         }
         finally
         {
@@ -600,7 +660,8 @@ public sealed class Win32WindowDetector : IWindowDetector
                 exStyle,
                 isFullyTransparentLayered,
                 bounds,
-                hasDesktopDefView);
+                hasDesktopDefView,
+                hwnd);
 
             WindowCandidateDecision decision = context.Collector.ProcessCandidate(in metadata);
             if (decision == WindowCandidateDecision.StopEnumeration)
@@ -657,6 +718,8 @@ public sealed class Win32WindowDetector : IWindowDetector
         public WindowCandidateCollector Collector { get; } = new(excludedProcessId, virtualBounds, monitors);
 
         public List<PixelRect> Results => Collector.Results;
+
+        public List<WindowProbeTarget> ProbeTargets => Collector.ProbeTargets;
 
         public Exception? CapturedException { get; set; }
     }

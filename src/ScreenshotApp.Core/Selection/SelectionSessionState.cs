@@ -1,6 +1,7 @@
 using ScreenshotApp.Core.Geometry;
 using ScreenshotApp.Platform.Abstractions.Models;
 using ScreenshotApp.Platform.Abstractions.Primitives;
+using ScreenshotApp.Platform.Abstractions.Services;
 
 namespace ScreenshotApp.Core.Selection;
 
@@ -87,9 +88,11 @@ public sealed class SelectionSessionState
 {
     public const int DefaultDragThresholdPixels = 4;
     public const int DefaultHandleHitRadiusPixels = 7;
+    public const int DefaultHierarchyLockDriftTolerancePixels = 3;
 
     private readonly IReadOnlyList<MonitorInfo> _monitors;
     private readonly IReadOnlyList<PixelRect> _snapCandidates;
+    private readonly List<PixelRect> _snapHierarchy = [];
     private readonly int _dragThreshold;
 
     private int _dragStartX;
@@ -99,6 +102,10 @@ public sealed class SelectionSessionState
     private PixelRect _pendingSnapTarget;
     private PixelRect _initialEditRect;
     private SelectionHandle _activeHandle;
+    private bool _isSnapHierarchyLocked;
+    private int _snapHierarchyLockX;
+    private int _snapHierarchyLockY;
+    private PixelRect _snapHierarchyTopLevelFallback = PixelRect.Empty;
 
     public SelectionSessionState(
         PixelRect virtualBounds,
@@ -132,6 +139,10 @@ public sealed class SelectionSessionState
     public SelectionPhase Phase { get; private set; } = SelectionPhase.HoverDetect;
 
     public PixelRect HoveredWindow { get; private set; } = PixelRect.Empty;
+
+    public int SnapHierarchyCount => _snapHierarchy.Count;
+
+    public int SnapHierarchyIndex { get; private set; }
 
     public PixelRect Selection { get; private set; } = PixelRect.Empty;
 
@@ -167,7 +178,7 @@ public sealed class SelectionSessionState
         switch (Phase)
         {
             case SelectionPhase.HoverDetect:
-                HoveredWindow = ResolveSnapTarget(clampedX, clampedY);
+                UpdateHoverSnapOnPointerMove(clampedX, clampedY);
                 break;
 
             case SelectionPhase.DraggingNew:
@@ -240,8 +251,9 @@ public sealed class SelectionSessionState
         }
 
         bool startedFromHoverDetect = Phase == SelectionPhase.HoverDetect;
-        HoveredWindow = ResolveSnapTarget(clampedX, clampedY);
-        _pendingSnapTarget = HoveredWindow;
+        PixelRect snapTarget = ResolveActiveHoverSnapTarget(clampedX, clampedY);
+        HoveredWindow = snapTarget;
+        _pendingSnapTarget = snapTarget;
         StartNewDrag(clampedX, clampedY, startedFromHoverDetect);
     }
 
@@ -327,7 +339,7 @@ public sealed class SelectionSessionState
 
         if (Phase == SelectionPhase.HoverDetect)
         {
-            PixelRect target = ResolveSnapTarget(clampedX, clampedY);
+            PixelRect target = ResolveActiveHoverSnapTarget(clampedX, clampedY);
             if (target.IsEmpty)
             {
                 target = ResolveMonitorBoundsAt(clampedX, clampedY);
@@ -335,6 +347,7 @@ public sealed class SelectionSessionState
 
             if (!target.IsEmpty)
             {
+                ClearSnapHierarchy();
                 Selection = target;
                 Phase = SelectionPhase.Selected;
                 return SelectionAction.Confirm(target);
@@ -348,6 +361,7 @@ public sealed class SelectionSessionState
     {
         if (Phase != SelectionPhase.HoverDetect)
         {
+            ClearSnapHierarchy();
             Selection = PixelRect.Empty;
             _activeHandle = SelectionHandle.None;
             _hasExceededDragThreshold = false;
@@ -366,6 +380,7 @@ public sealed class SelectionSessionState
 
     public SelectionAction OnEscapePressed()
     {
+        ClearSnapHierarchy();
         Selection = PixelRect.Empty;
         _activeHandle = SelectionHandle.None;
         _hasExceededDragThreshold = false;
@@ -450,6 +465,7 @@ public sealed class SelectionSessionState
 
         if (Phase == SelectionPhase.HoverDetect && !HoveredWindow.IsEmpty)
         {
+            ClearSnapHierarchy();
             Selection = HoveredWindow;
             Phase = SelectionPhase.Selected;
             resolved = Selection;
@@ -458,6 +474,98 @@ public sealed class SelectionSessionState
 
         resolved = PixelRect.Empty;
         return false;
+    }
+
+    public bool ApplySubRegionHierarchy(SubRegionProbeResult result, int maxCursorDriftPixels = 16)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+
+        if (Phase != SelectionPhase.HoverDetect || !HasCursorPosition)
+        {
+            return false;
+        }
+
+        int maxDrift = Math.Max(0, maxCursorDriftPixels);
+        int driftX = Math.Abs(CursorX - result.QueryX);
+        int driftY = Math.Abs(CursorY - result.QueryY);
+        bool cursorDrifted = driftX > maxDrift || driftY > maxDrift;
+
+        PixelRect clampedWindow = SelectionMath.Clamp(result.WindowBounds, VirtualBounds);
+        IReadOnlyList<PixelRect> normalized = SubRegionSnapMath.NormalizeHierarchy(
+            result.HierarchyRects,
+            result.WindowBounds,
+            VirtualBounds,
+            result.IsFullscreenWindow,
+            _monitors);
+
+        if (cursorDrifted)
+        {
+            bool cursorInPrimary = normalized.Count > 0 && ContainsPoint(normalized[0], CursorX, CursorY);
+            bool cursorInWindow = !clampedWindow.IsEmpty && ContainsPoint(clampedWindow, CursorX, CursorY);
+            if (normalized.Count > 0 ? (!cursorInPrimary || !cursorInWindow) : !cursorInWindow)
+            {
+                return false;
+            }
+        }
+
+        if (_isSnapHierarchyLocked &&
+            Math.Abs(CursorX - _snapHierarchyLockX) <= DefaultHierarchyLockDriftTolerancePixels &&
+            Math.Abs(CursorY - _snapHierarchyLockY) <= DefaultHierarchyLockDriftTolerancePixels)
+        {
+            return false;
+        }
+
+        if (normalized.Count == 0)
+        {
+            PixelRect fallback = result.IsFullscreenWindow
+                ? PixelRect.Empty
+                : ResolveSnapTarget(CursorX, CursorY);
+            bool changed = _snapHierarchy.Count > 0 ||
+                           SnapHierarchyIndex != 0 ||
+                           _isSnapHierarchyLocked ||
+                           HoveredWindow != fallback;
+            ClearSnapHierarchy();
+            HoveredWindow = fallback;
+            return changed;
+        }
+
+        bool isIdentical = !_isSnapHierarchyLocked &&
+                           SnapHierarchyIndex == 0 &&
+                           HoveredWindow == normalized[0] &&
+                           AreSequenceEqual(_snapHierarchy, normalized);
+        if (isIdentical)
+        {
+            return false;
+        }
+
+        _snapHierarchy.Clear();
+        _snapHierarchy.AddRange(normalized);
+        SnapHierarchyIndex = 0;
+        _isSnapHierarchyLocked = false;
+        _snapHierarchyTopLevelFallback = ResolveSnapTarget(CursorX, CursorY);
+        HoveredWindow = _snapHierarchy[0];
+        return true;
+    }
+
+    public bool StepSnapHierarchy(int delta)
+    {
+        if (Phase != SelectionPhase.HoverDetect || _snapHierarchy.Count <= 1 || delta == 0)
+        {
+            return false;
+        }
+
+        int targetIndex = Math.Clamp(SnapHierarchyIndex + delta, 0, _snapHierarchy.Count - 1);
+        if (targetIndex == SnapHierarchyIndex)
+        {
+            return false;
+        }
+
+        SnapHierarchyIndex = targetIndex;
+        HoveredWindow = _snapHierarchy[targetIndex];
+        _isSnapHierarchyLocked = true;
+        _snapHierarchyLockX = CursorX;
+        _snapHierarchyLockY = CursorY;
+        return true;
     }
 
     public bool NudgeSelection(int deltaX, int deltaY)
@@ -550,6 +658,7 @@ public sealed class SelectionSessionState
 
     private void StartNewDrag(int startX, int startY, bool startedFromHoverDetect)
     {
+        ClearSnapHierarchy();
         _dragStartX = startX;
         _dragStartY = startY;
         _hasExceededDragThreshold = false;
@@ -557,6 +666,75 @@ public sealed class SelectionSessionState
         _activeHandle = SelectionHandle.None;
         Selection = PixelRect.Empty;
         Phase = SelectionPhase.DraggingNew;
+    }
+
+    private void UpdateHoverSnapOnPointerMove(int clampedX, int clampedY)
+    {
+        if (_isSnapHierarchyLocked)
+        {
+            if (Math.Abs(clampedX - _snapHierarchyLockX) <= DefaultHierarchyLockDriftTolerancePixels &&
+                Math.Abs(clampedY - _snapHierarchyLockY) <= DefaultHierarchyLockDriftTolerancePixels &&
+                _snapHierarchy.Count > 0)
+            {
+                return;
+            }
+
+            ClearSnapHierarchy();
+            HoveredWindow = ResolveSnapTarget(clampedX, clampedY);
+            return;
+        }
+
+        PixelRect topLevel = ResolveSnapTarget(clampedX, clampedY);
+        if (_snapHierarchy.Count > 0 &&
+            !HoveredWindow.IsEmpty &&
+            ContainsPoint(HoveredWindow, clampedX, clampedY) &&
+            topLevel == _snapHierarchyTopLevelFallback)
+        {
+            return;
+        }
+
+        ClearSnapHierarchy();
+        HoveredWindow = topLevel;
+    }
+
+    private PixelRect ResolveActiveHoverSnapTarget(int clampedX, int clampedY)
+    {
+        if (_snapHierarchy.Count > 0 &&
+            !HoveredWindow.IsEmpty &&
+            ContainsPoint(HoveredWindow, clampedX, clampedY))
+        {
+            return HoveredWindow;
+        }
+
+        return ResolveSnapTarget(clampedX, clampedY);
+    }
+
+    private void ClearSnapHierarchy()
+    {
+        _snapHierarchy.Clear();
+        SnapHierarchyIndex = 0;
+        _isSnapHierarchyLocked = false;
+        _snapHierarchyLockX = 0;
+        _snapHierarchyLockY = 0;
+        _snapHierarchyTopLevelFallback = PixelRect.Empty;
+    }
+
+    private static bool AreSequenceEqual(List<PixelRect> current, IReadOnlyList<PixelRect> next)
+    {
+        if (current.Count != next.Count)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < current.Count; i++)
+        {
+            if (current[i] != next[i])
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private PixelRect ResolveMonitorBoundsAt(int physicalX, int physicalY)

@@ -82,7 +82,9 @@ public sealed record AppSettingsSnapshot
 
     public string ConfigDirectoryPath { get; init; } = string.Empty;
 
-    // 采拍与导出（连拍队列 + 滚动长截图 + 多格式导出与快速保存 + 区域录屏 MP4/GIF）
+    // 采拍与导出（子区域智能吸附 + 连拍队列 + 滚动长截图 + 多格式导出与快速保存 + 区域录屏 MP4/GIF）
+    public bool EnableSmartSubRegionSnap { get; init; } = true;
+
     public QueuePreferences QueuePreferences { get; init; } = new();
 
     public int CurrentQueueCount { get; init; }

@@ -71,6 +71,7 @@ public partial class App : Application, IDisposable
         _monitorService = monitorService;
         GdiScreenCaptureService captureService = new(GdiCaptureOptions.Default);
         Win32WindowDetector windowDetector = new(monitorService);
+        Win32SubRegionDetector subRegionDetector = new(windowDetector);
 
         _clipboardService = new Win32ClipboardService();
         InitializeOcrSubsystem();
@@ -137,7 +138,9 @@ public partial class App : Application, IDisposable
             Dispatcher,
             initialAnnotationPreferences: _appConfig.Annotation,
             ocrService: _ocrService,
-            initialPrivacyPreferences: _appConfig.Privacy);
+            initialPrivacyPreferences: _appConfig.Privacy,
+            subRegionDetector: subRegionDetector);
+        _overlayCoordinator.EnableSmartSubRegionSnap = _appConfig.EnableSmartSubRegionSnap;
 
         _overlayCoordinator.BeforeScreenCapture += OnBeforeScreenCapture;
         _overlayCoordinator.CaptureSessionEnded += OnCaptureSessionEnded;
@@ -233,6 +236,7 @@ public partial class App : Application, IDisposable
         Dispose();
         Debug.Assert(GdiResourceTracker.LiveDIBs == 0, $"Expected LiveDIBs=0 on exit, got {GdiResourceTracker.LiveDIBs}.");
         Debug.Assert(!MediaResourceTracker.HasAnyLiveResources, "Expected MediaResourceTracker live resources == 0 on exit.");
+        Debug.Assert(Win32UiaInterop.LiveComObjects == 0, $"Expected Win32UiaInterop.LiveComObjects=0 on exit, got {Win32UiaInterop.LiveComObjects}.");
         base.OnExit(e);
     }
 

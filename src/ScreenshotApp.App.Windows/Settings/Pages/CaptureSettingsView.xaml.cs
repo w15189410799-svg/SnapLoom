@@ -42,6 +42,8 @@ public partial class CaptureSettingsView : UserControl
         _isBinding = true;
         try
         {
+            SmartSubRegionSnapToggle.IsChecked = snapshot.EnableSmartSubRegionSnap;
+
             LayoutVerticalRadio.IsChecked = queue.CollageLayout == CollageLayout.Vertical;
             LayoutHorizontalRadio.IsChecked = queue.CollageLayout == CollageLayout.Horizontal;
             LayoutGridRadio.IsChecked = queue.CollageLayout == CollageLayout.GridTwoColumn;
@@ -81,6 +83,16 @@ public partial class CaptureSettingsView : UserControl
         _recordingSection?.Cleanup();
         RecordingSectionHost.Content = null;
         _recordingSection = null;
+    }
+
+    private void OnSmartSubRegionSnapChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isBinding)
+        {
+            return;
+        }
+
+        _bridge.UpdateSmartSubRegionSnap?.Invoke(SmartSubRegionSnapToggle.IsChecked == true);
     }
 
     private void OnQueuePreferenceChanged(object sender, RoutedEventArgs e)

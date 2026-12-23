@@ -84,7 +84,8 @@ public sealed partial class OverlayCoordinator : IDisposable
         TimeProvider? timeProvider = null,
         AnnotationPreferences? initialAnnotationPreferences = null,
         IOcrService? ocrService = null,
-        PrivacyPreferences? initialPrivacyPreferences = null)
+        PrivacyPreferences? initialPrivacyPreferences = null,
+        ISubRegionDetector? subRegionDetector = null)
     {
         ArgumentNullException.ThrowIfNull(monitorService);
         ArgumentNullException.ThrowIfNull(captureService);
@@ -94,6 +95,7 @@ public sealed partial class OverlayCoordinator : IDisposable
         _captureService = captureService;
         _windowDetector = windowDetector;
         _ocrService = ocrService;
+        _subRegionDetector = subRegionDetector;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _lifecycleController = new OverlayPoolLifecycleController(lifecycleOptions, _timeProvider);
         _dispatcher = dispatcher ?? Dispatcher.CurrentDispatcher;
@@ -274,8 +276,9 @@ public sealed partial class OverlayCoordinator : IDisposable
 
         try
         {
-            // 在显示覆盖窗之前先完成 DWM 顶层窗口枚举与全屏抓取，避免覆盖窗遮挡或被截入画面。
+            // 在显示覆盖窗之前先完成 DWM 顶层窗口枚举、可探测目标快照与全屏抓取（严禁同步调用 UIA）。
             IReadOnlyList<PixelRect> visibleWindows = _windowDetector.GetVisibleWindowBounds();
+            IReadOnlyList<WindowProbeTarget> probeTargets = CaptureSubRegionProbeTargetsBeforeShow();
 
             foreach (MonitorInfo monitor in monitors)
             {
@@ -363,6 +366,7 @@ public sealed partial class OverlayCoordinator : IDisposable
                 showActionToolbar: activeIndex == toolbarOwnerIndex,
                 showEntryShortcutHint: activeIndex == entryHintOwnerIndex);
             _lastPresentationOrder.Add(activeWindow.Monitor);
+            BeginSubRegionProbeSession(probeTargets, initialX, initialY);
 
             sw.Stop();
             LastActivationElapsedMs = sw.Elapsed.TotalMilliseconds;
@@ -487,6 +491,11 @@ public sealed partial class OverlayCoordinator : IDisposable
         PixelRect previousSelection = _activeSession.Selection;
         SelectionPhase previousPhase = _activeSession.Phase;
         _activeSession.OnPointerMove(physicalX, physicalY);
+        if (_activeSession.Phase == SelectionPhase.HoverDetect)
+        {
+            RequestSubRegionProbeIfActive(physicalX, physicalY);
+        }
+
         CancelOcrIfSelectionChanged(previousSelection, previousPhase);
         RefreshAllOverlays();
     }
@@ -1045,6 +1054,7 @@ public sealed partial class OverlayCoordinator : IDisposable
         _idleDestroyTimer.Tick -= OnIdleTimerTick;
 
         CancelActiveOcrOperation(clearFeedback: true);
+        DisposeSubRegionProbeSession();
         _activeSession = null;
         _activeAnnotations.ClearAll();
         ResetAutoRedactionUxState();
@@ -1170,6 +1180,11 @@ public sealed partial class OverlayCoordinator : IDisposable
                 _activeAnnotations.ClearAll();
                 ResetAutoRedactionUxState();
                 RefreshAllOverlays();
+                if (_activeSession is { Phase: SelectionPhase.HoverDetect, HasCursorPosition: true })
+                {
+                    RequestSubRegionProbeIfActive(_activeSession.CursorX, _activeSession.CursorY);
+                }
+
                 break;
 
             case SelectionActionKind.ConfirmSelection:
@@ -1448,6 +1463,7 @@ public sealed partial class OverlayCoordinator : IDisposable
         }
         finally
         {
+            DisposeSubRegionProbeSession();
             _activeSession = null;
             _activeAnnotations.ClearAll();
             ResetAutoRedactionUxState();
