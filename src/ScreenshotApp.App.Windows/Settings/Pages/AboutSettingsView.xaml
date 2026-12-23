@@ -37,7 +37,7 @@
                   BorderThickness="1"
                   Margin="0,0,8,0">
             <TextBlock x:Name="AboutVersionBadgeText"
-                       Text="v2.0.0"
+                       Text="v2.1.0"
                        FontSize="11"
                        FontWeight="SemiBold"
                        Foreground="{StaticResource SettingsAccentHoverBrush}" />
@@ -54,7 +54,7 @@
           </Border>
         </WrapPanel>
 
-        <TextBlock Text="面向 Windows 的极速低内存多图连拍、零 FFmpeg 动态截屏（MP4/GIF）、长截图、离线 OCR / 脱敏与活贴图视觉工作台。"
+        <TextBlock Text="面向 Windows 的极速低内存静动合一截屏与视觉工作台：精准子区域智能吸附、零 FFmpeg 动态截屏（MP4/GIF）、多图连拍、长截图、离线 OCR / 脱敏与活贴图标记协作。"
                    Style="{StaticResource SettingsHintTextStyle}"
                    Margin="0,8,0,0" />
       </StackPanel>

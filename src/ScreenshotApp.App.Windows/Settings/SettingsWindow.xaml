@@ -122,7 +122,7 @@
                       Margin="16,8,14,14"
                       VerticalAlignment="Center">
             <TextBlock x:Name="VersionBadgeText"
-                       Text="v2.0.0"
+                       Text="v2.1.0"
                        FontSize="11"
                        Foreground="{StaticResource SettingsTextMutedBrush}" />
             <TextBlock Text=" · Esc 关闭"

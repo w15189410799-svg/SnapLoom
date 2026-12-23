@@ -6,7 +6,7 @@ using ScreenshotApp.Core.Mcp;
 namespace ScreenshotApp.Core.Settings;
 
 /// <summary>
-/// 设置中心左侧导航分区枚举（完整覆盖 V2.0.0 七大核心页签）。
+/// 设置中心左侧导航分区枚举（完整覆盖 V2.1.0 七大核心页签）。
 /// </summary>
 public enum SettingsNavigationSection
 {
@@ -46,7 +46,7 @@ public sealed record RecordingEnvironmentSnapshot(
 public sealed record AppSettingsSnapshot
 {
     // 应用与开源品牌元信息
-    public string AppVersion { get; init; } = "2.0.0";
+    public string AppVersion { get; init; } = "2.1.0";
 
     public string BrandName { get; init; } = "SnapLoom";
 

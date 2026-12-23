@@ -597,7 +597,7 @@ public partial class App
         }
 
         Version? version = assembly.GetName().Version;
-        return version is not null ? $"{version.Major}.{version.Minor}.{version.Build}" : "2.0.0";
+        return version is not null ? $"{version.Major}.{version.Minor}.{version.Build}" : "2.1.0";
     }
 
     private string? BrowseCustomActionExecutableFileFromSettings()

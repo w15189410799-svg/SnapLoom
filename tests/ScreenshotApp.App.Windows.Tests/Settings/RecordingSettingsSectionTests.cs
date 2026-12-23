@@ -62,9 +62,9 @@ public sealed partial class RecordingSettingsSectionTests
             {
                 window.Show();
 
-                // 1. 严格维持 7 页签、默认版本徽章为 v2.0.0；停留在 General 页签时绝不主动探测
+                // 1. 严格维持 7 页签、默认版本徽章为 v2.1.0；停留在 General 页签时绝不主动探测
                 Assert.Equal(7, window.NavigationStack.Children.OfType<RadioButton>().Count());
-                Assert.Equal("v2.0.0", window.VersionBadgeText.Text);
+                Assert.Equal("v2.1.0", window.VersionBadgeText.Text);
                 Assert.Equal(0, probeCalls);
                 Assert.Null(window.CurrentCaptureView);
 

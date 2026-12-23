@@ -11,9 +11,9 @@
     <AssemblyName>ScreenshotApp.App.Windows</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Resources\SnapLoom.ico</ApplicationIcon>
-    <Version>2.0.0</Version>
+    <Version>2.1.0</Version>
     <Product>SnapLoom</Product>
-    <Description>SnapLoom — Windows ultra-fast screenshot, zero-FFmpeg MP4/GIF dynamic screen recording, multi-capture staging queue, scrolling capture, offline OCR/redaction and live pinboard studio.</Description>
+    <Description>SnapLoom — Windows ultra-fast screenshot with smart sub-region snapping, zero-FFmpeg MP4/GIF dynamic screen recording, multi-capture staging queue, scrolling capture, offline OCR/redaction and live pinboard studio.</Description>
   </PropertyGroup>
 
   <ItemGroup>

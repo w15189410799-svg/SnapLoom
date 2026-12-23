@@ -57,7 +57,7 @@ public sealed class ModernChromeAndIconTests
             int liveDibsBefore = GdiResourceTracker.LiveDIBs;
 
             // 1. SettingsWindow 侧栏 0px 贯通无边框布局 + 3 组导航分组 + About 页品牌徽标 + 最大化外框防溢补偿
-            MockSettingsHost settingsHost = new(new AppSettingsSnapshot { AppVersion = "2.0.0" });
+            MockSettingsHost settingsHost = new(new AppSettingsSnapshot { AppVersion = "2.1.0" });
             SettingsWindow settingsWindow = new(settingsHost.Bridge, SettingsNavigationSection.About);
             try
             {
@@ -66,7 +66,7 @@ public sealed class ModernChromeAndIconTests
                 Assert.NotNull(settingsWindow.SidebarBrandLogoImage.Source);
                 Assert.Equal("SnapLoom", settingsWindow.SidebarBrandText.Text);
                 Assert.Equal("SnapLoom 设置", settingsWindow.Title);
-                Assert.Equal("v2.0.0", settingsWindow.VersionBadgeText.Text);
+                Assert.Equal("v2.1.0", settingsWindow.VersionBadgeText.Text);
                 Assert.Equal(7, settingsWindow.NavigationStack.Children.OfType<RadioButton>().Count());
                 Assert.Equal(
                     ["偏好设置", "隐私与扩展", "应用"],
