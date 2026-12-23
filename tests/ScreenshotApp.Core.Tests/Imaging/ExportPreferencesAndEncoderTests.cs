@@ -199,6 +199,73 @@ public sealed class ExportPreferencesAndEncoderTests
         Assert.Equal(ExportImageFormat.Webp, ImageExporter.ResolveFormatFromDialog(@"C:\a\noext", filterIndex: 3, ExportImageFormat.Png));
     }
 
+    [Fact]
+    public void ExportPreferences_IndependentJpegAndWebpQuality_FallbackFromLegacyAndClampIndependently()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "SnapLoom_ExportQuality_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            // 1. 旧版 config.json 仅含 lossyQuality=98：JPEG 回退 98，WebP 平滑回退并钳位 95
+            string configPath = Path.Combine(tempDir, "config.json");
+            const string legacyLossyJson = """
+            {
+              "schemaVersion": 1,
+              "export": {
+                "defaultFormat": "Webp",
+                "lossyQuality": 98
+              }
+            }
+            """;
+            File.WriteAllText(configPath, legacyLossyJson, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+            JsonAppConfigStore store = new(configPath);
+            AppConfigLoadResult loaded = store.Load();
+            Assert.True(loaded.LoadedFromDisk);
+            Assert.Null(loaded.Config.Export.JpegQuality);
+            Assert.Null(loaded.Config.Export.WebpQuality);
+            Assert.Equal(98, loaded.Config.Export.GetEffectiveJpegQuality());
+            Assert.Equal(95, loaded.Config.Export.GetEffectiveWebpQuality());
+            Assert.Equal(100, loaded.Config.Export.GetEffectiveQuality(ExportImageFormat.Png));
+
+            // 2. 独立保存 JpegQuality=96 与 WebpQuality=76（且越界 WebpQuality=100 自动钳位 95）
+            ExportPreferences clamped = new ExportPreferences
+            {
+                LossyQuality = 90,
+                JpegQuality = 115,
+                WebpQuality = 100
+            }.Normalize();
+            Assert.Equal(100, clamped.JpegQuality);
+            Assert.Equal(95, clamped.WebpQuality);
+
+            AppConfig updated = loaded.Config with
+            {
+                Export = loaded.Config.Export with
+                {
+                    DefaultFormat = ExportImageFormat.Jpeg,
+                    JpegQuality = 96,
+                    WebpQuality = 76
+                }
+            };
+            store.Save(updated);
+
+            AppConfigLoadResult reloaded = store.Load();
+            Assert.Equal(96, reloaded.Config.Export.JpegQuality);
+            Assert.Equal(76, reloaded.Config.Export.WebpQuality);
+            Assert.Equal(96, reloaded.Config.Export.GetEffectiveJpegQuality());
+            Assert.Equal(76, reloaded.Config.Export.GetEffectiveWebpQuality());
+            Assert.Equal(96, reloaded.Config.Export.GetEffectiveQuality(ExportImageFormat.Jpeg));
+            Assert.Equal(76, reloaded.Config.Export.GetEffectiveQuality(ExportImageFormat.Webp));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
     private static CapturedImage CreateGradientImage(int width, int height)
     {
         int stride = width * 4;

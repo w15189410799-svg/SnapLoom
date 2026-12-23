@@ -1,3 +1,4 @@
+using ScreenshotApp.Platform.Windows.Diagnostics;
 using ScreenshotApp.Platform.Windows.Interop;
 using ScreenshotApp.Platform.Windows.Tray;
 using Xunit;
@@ -165,5 +166,60 @@ public sealed class Win32TrayIconTests
         Assert.False(NativeMethods.IsWindow(hwnd));
         Assert.False(window.IsWindowAlive);
         Assert.False(window.IsSelfHandleAllocated);
+    }
+
+    [Fact]
+    public void Win32TrayIcon_CustomContextMenuHandler_ReceivesMetadataOnRightClickAndDisposesCleanly()
+    {
+        int liveDibsBefore = GdiResourceTracker.LiveDIBs;
+        int callbackCount = 0;
+        IReadOnlyList<TrayMenuItem>? receivedItems = null;
+
+        TrayMenuItem[] expectedItems =
+        [
+            TrayMenuItem.Command("截屏", static () => { }, iconKey: "IconCaptureCropGeometry", shortcutText: "Ctrl+Tab"),
+            TrayMenuItem.Separator(),
+            TrayMenuItem.Command("退出", static () => { }, iconKey: "IconPowerExitGeometry", isDanger: true)
+        ];
+
+        using (Win32TrayIcon trayIcon = new(
+            tooltip: "SnapLoom CustomMenuTest",
+            contextMenuFactory: () => expectedItems,
+            callbackExceptionHandler: null,
+            customContextMenuHandler: (_, _, items) =>
+            {
+                callbackCount++;
+                receivedItems = items;
+            }))
+        {
+            nint hwnd = trayIcon.MessageWindowHandle;
+            Assert.True(NativeMethods.PostMessageW(hwnd, Win32TrayIcon.WmTrayCallback, 0, (nint)NativeMethods.WmRButtonUp));
+            trayIcon.PumpPendingMessages();
+
+            Assert.Equal(1, callbackCount);
+            Assert.NotNull(receivedItems);
+            Assert.Equal(3, receivedItems!.Count);
+            Assert.Equal("IconCaptureCropGeometry", receivedItems[0].IconKey);
+            Assert.Equal("Ctrl+Tab", receivedItems[0].ShortcutText);
+            Assert.False(receivedItems[0].IsDanger);
+            Assert.True(receivedItems[2].IsDanger);
+        }
+
+        Assert.Equal(liveDibsBefore, GdiResourceTracker.LiveDIBs);
+    }
+
+    [Fact]
+    public void Win32TrayIcon_ApplicationOrFallbackIcon_HandlesInvalidIcoAndReleasesHandlesWithZeroLeaks()
+    {
+        int liveDibsBefore = GdiResourceTracker.LiveDIBs;
+
+        // 损坏或截断的 ICO 字节必须安全返回 Zero 而非崩溃
+        Assert.Equal(nint.Zero, Win32TrayIcon.TryCreateIconFromIcoBytes([]));
+        Assert.Equal(nint.Zero, Win32TrayIcon.TryCreateIconFromIcoBytes([0, 0, 1, 0, 1, 0]));
+
+        nint hIcon = Win32TrayIcon.CreateApplicationOrDefaultTrayIcon();
+        Assert.NotEqual(nint.Zero, hIcon);
+        Assert.True(NativeMethods.DestroyIcon(hIcon));
+        Assert.Equal(liveDibsBefore, GdiResourceTracker.LiveDIBs);
     }
 }

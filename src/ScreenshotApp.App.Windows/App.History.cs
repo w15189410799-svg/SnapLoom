@@ -484,7 +484,7 @@ public partial class App
 
         if (onOpenHistory is not null)
         {
-            items.Add(TrayMenuItem.Command("历史记录...", onOpenHistory));
+            items.Add(TrayMenuItem.Command("历史记录...", onOpenHistory, iconKey: "IconHistoryClockGeometry"));
         }
 
         if (historyEnabled)
@@ -492,18 +492,29 @@ public partial class App
             if (remainingPauseDuration > TimeSpan.Zero)
             {
                 int remainingMinutes = Math.Max(1, (int)Math.Ceiling(remainingPauseDuration.TotalMinutes));
-                items.Add(TrayMenuItem.Command($"恢复历史记录 (剩余 {remainingMinutes} 分钟)", onResumeHistory));
+                items.Add(TrayMenuItem.Command(
+                    $"恢复历史记录 (剩余 {remainingMinutes} 分钟)",
+                    onResumeHistory,
+                    iconKey: "IconScrollAutoPlayGeometry"));
             }
             else
             {
-                items.Add(TrayMenuItem.Command("暂停历史记录 (15 分钟)", onPauseHistory));
+                items.Add(TrayMenuItem.Command(
+                    "暂停历史记录 (15 分钟)",
+                    onPauseHistory,
+                    iconKey: "IconScrollPauseGeometry"));
             }
         }
 
         if (historyEnabled || storedCount > 0)
         {
             string clearLabel = storedCount > 0 ? $"清空截屏历史 ({storedCount})" : "清空截屏历史";
-            items.Add(TrayMenuItem.Command(clearLabel, onClearHistory, isEnabled: storedCount > 0));
+            items.Add(TrayMenuItem.Command(
+                clearLabel,
+                onClearHistory,
+                isEnabled: storedCount > 0,
+                iconKey: "IconTrashGeometry",
+                isDanger: true));
         }
 
         return items;

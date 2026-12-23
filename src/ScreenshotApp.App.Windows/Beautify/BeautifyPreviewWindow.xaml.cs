@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using ScreenshotApp.App.Windows.Chrome;
 using ScreenshotApp.App.Windows.History;
 using ScreenshotApp.App.Windows.Pinning;
 using ScreenshotApp.Core.Beautify;
@@ -53,6 +54,7 @@ public sealed partial class BeautifyPreviewWindow : Window
         _currentFullLayout = BeautifyLayoutMath.ComputeLayout(_sourceImage.Width, _sourceImage.Height, _options);
 
         InitializeComponent();
+        DarkWindowChromeHelper.Apply(this, WindowChromeRoot);
 
         if (!_allowPushToQueue)
         {

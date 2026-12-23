@@ -166,10 +166,12 @@ public sealed class PinWindowManagerBatchAndTrayTests
             () => enqueueAllCalls++,
             () => closeAllCalls++);
         Assert.Equal(4, visibleNoClickThrough.Count);
-        Assert.Equal("隐藏全部贴图 (3) (Shift+F3)", visibleNoClickThrough[0].Text);
+        Assert.Equal("隐藏全部贴图 (3)", visibleNoClickThrough[0].Text);
+        Assert.Equal("Shift+F3", visibleNoClickThrough[0].ShortcutText);
         Assert.Equal("全部贴边收纳 (3)", visibleNoClickThrough[1].Text);
         Assert.Equal("全部贴图打包入队 (3 张)", visibleNoClickThrough[2].Text);
         Assert.Equal("关闭全部贴图 (3)", visibleNoClickThrough[3].Text);
+        Assert.True(visibleNoClickThrough[3].IsDanger);
 
         // 有存活贴图、有 2 张穿透、有 1 张已贴边（剩余 2 张未贴边）、当前隐藏
         List<TrayMenuItem> hiddenMixed = App.CreateLivePinTrayMenuItems(
@@ -184,8 +186,10 @@ public sealed class PinWindowManagerBatchAndTrayTests
             () => enqueueAllCalls++,
             () => closeAllCalls++);
         Assert.Equal(6, hiddenMixed.Count);
-        Assert.Equal("显示全部贴图 (3) (Shift+F3)", hiddenMixed[0].Text);
-        Assert.Equal("解除全部贴图穿透 (2) (Alt+F3)", hiddenMixed[1].Text);
+        Assert.Equal("显示全部贴图 (3)", hiddenMixed[0].Text);
+        Assert.Equal("Shift+F3", hiddenMixed[0].ShortcutText);
+        Assert.Equal("解除全部贴图穿透 (2)", hiddenMixed[1].Text);
+        Assert.Equal("Alt+F3", hiddenMixed[1].ShortcutText);
         Assert.Equal("全部贴边收纳 (2)", hiddenMixed[2].Text);
         Assert.Equal("全部展开贴边 (1)", hiddenMixed[3].Text);
         Assert.Equal("全部贴图打包入队 (3 张)", hiddenMixed[4].Text);

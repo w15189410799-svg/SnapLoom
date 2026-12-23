@@ -320,9 +320,17 @@ public sealed class SettingsWindowCallbacksAndTrayTests
 
         string[] texts = items.Where(i => !i.IsSeparator).Select(i => i.Text).ToArray();
 
-        Assert.Contains("截屏 (F1)", texts);
-        Assert.Contains(texts, t => t.StartsWith("贴图剪贴板 (F3", StringComparison.Ordinal));
-        Assert.Contains("重新注册贴图热键 (F3)", texts);
+        TrayMenuItem captureItem = Assert.Single(items, i => i.Text == "截屏");
+        Assert.Equal("F1", captureItem.ShortcutText);
+        Assert.Equal("IconCaptureCropGeometry", captureItem.IconKey);
+
+        TrayMenuItem pinItem = Assert.Single(items, i => i.Text.StartsWith("贴图剪贴板", StringComparison.Ordinal));
+        Assert.Equal("F3", pinItem.ShortcutText);
+        Assert.Equal("IconPinGeometry", pinItem.IconKey);
+
+        TrayMenuItem rebindItem = Assert.Single(items, i => i.Text == "重新注册贴图热键");
+        Assert.Equal("F3", rebindItem.ShortcutText);
+
         Assert.Contains("定位悬浮队列胶囊 (2)", texts);
         Assert.Contains("清空连拍队列 (2)", texts);
         Assert.Contains("设置...", texts);
@@ -330,6 +338,8 @@ public sealed class SettingsWindowCallbacksAndTrayTests
         Assert.Contains("离线 OCR 引擎", texts);
         Assert.Contains("以管理员身份重启 (支持管理员窗口热键)", texts);
         Assert.Equal("退出", texts[^1]);
+        Assert.True(items[^1].IsDanger);
+        Assert.Equal("IconPowerExitGeometry", items[^1].IconKey);
 
         // 确认已收拢进设置中心的 5 个旧顶层配置项彻底移除
         Assert.DoesNotContain("全局热键", texts);

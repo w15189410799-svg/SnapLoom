@@ -29,26 +29,28 @@
                      Style="{StaticResource SettingsSegmentRadioStyle}" Checked="OnFormatChanged" />
       </WrapPanel>
 
-      <!-- 压缩质量滑块 -->
-      <Grid Margin="0,0,0,4">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="Auto" />
-        </Grid.ColumnDefinitions>
-        <TextBlock Text="有损压缩质量 (50% ~ 100%)" Style="{StaticResource SettingsRowLabelStyle}" />
-        <TextBlock x:Name="QualityValueText" Grid.Column="1" Text="90%"
-                   FontFamily="Consolas, Segoe UI" FontSize="12" FontWeight="SemiBold"
-                   Foreground="{StaticResource SettingsAccentBrush}" VerticalAlignment="Center" />
-      </Grid>
-      <Slider x:Name="QualitySlider"
-              Minimum="50"
-              Maximum="100"
-              Value="90"
-              TickFrequency="1"
-              IsSnapToTickEnabled="True"
-              IsMoveToPointEnabled="True"
-              Margin="0,2,0,4"
-              ValueChanged="OnQualitySliderValueChanged" />
+      <!-- 压缩质量滑块（PNG 无损态整块隐藏，JPEG 50~100% 与 WebP 50~95% 各自独立记忆） -->
+      <StackPanel x:Name="QualitySliderContainer" Margin="0,0,0,4">
+        <Grid Margin="0,0,0,4">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <TextBlock x:Name="QualityLabelText" Text="JPEG 有损压缩质量 (50% ~ 100%)" Style="{StaticResource SettingsRowLabelStyle}" />
+          <TextBlock x:Name="QualityValueText" Grid.Column="1" Text="90%"
+                     FontFamily="Consolas, Segoe UI" FontSize="12" FontWeight="SemiBold"
+                     Foreground="{StaticResource SettingsAccentBrush}" VerticalAlignment="Center" />
+        </Grid>
+        <Slider x:Name="QualitySlider"
+                Minimum="50"
+                Maximum="100"
+                Value="90"
+                TickFrequency="1"
+                IsSnapToTickEnabled="True"
+                IsMoveToPointEnabled="True"
+                Margin="0,2,0,2"
+                ValueChanged="OnQualitySliderValueChanged" />
+      </StackPanel>
       <TextBlock x:Name="QualityHintText"
                  Text="PNG 采用无损编码，无需调整压缩质量。"
                  Style="{StaticResource SettingsHintTextStyle}"

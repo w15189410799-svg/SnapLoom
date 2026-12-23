@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
+using ScreenshotApp.App.Windows.Chrome;
 using ScreenshotApp.Core.History;
 
 namespace ScreenshotApp.App.Windows.History;
@@ -68,6 +69,7 @@ public sealed partial class HistoryGalleryWindow : Window
         _feedbackHideTimer.Tick += OnFeedbackHideTick;
 
         InitializeComponent();
+        DarkWindowChromeHelper.Apply(this, WindowChromeRoot);
 
         HistoryListBox.ItemsSource = _items;
         _bridge.StateChanged += OnBridgeStateChanged;

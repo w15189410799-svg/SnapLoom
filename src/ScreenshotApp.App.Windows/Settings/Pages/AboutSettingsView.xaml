@@ -14,9 +14,16 @@
 
   <StackPanel>
     <!-- 1. 顶部品牌卡 -->
-    <Border Style="{StaticResource SettingsCardStyle}" BorderBrush="#4000A8FF">
+    <Border Style="{StaticResource SettingsCardStyle}" BorderBrush="#333B82F6">
       <StackPanel>
         <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Image x:Name="AboutBrandLogoImage"
+                 Width="34"
+                 Height="34"
+                 Margin="0,0,12,0"
+                 VerticalAlignment="Center"
+                 RenderOptions.BitmapScalingMode="HighQuality"
+                 SnapsToDevicePixels="True" />
           <TextBlock x:Name="BrandNameText"
                      Text="SnapLoom"
                      FontSize="20"
@@ -26,14 +33,14 @@
                      Margin="0,0,10,0" />
           <Border Style="{StaticResource SettingsBadgeBorderStyle}"
                   Background="{StaticResource SettingsAccentSoftBrush}"
-                  BorderBrush="#4D00A8FF"
+                  BorderBrush="#443B82F6"
                   BorderThickness="1"
                   Margin="0,0,8,0">
             <TextBlock x:Name="AboutVersionBadgeText"
                        Text="v2.0.0"
                        FontSize="11"
                        FontWeight="SemiBold"
-                       Foreground="{StaticResource SettingsAccentBrush}" />
+                       Foreground="{StaticResource SettingsAccentHoverBrush}" />
           </Border>
           <Border Style="{StaticResource SettingsBadgeBorderStyle}"
                   Background="{StaticResource SettingsSuccessBgBrush}"

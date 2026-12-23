@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using ScreenshotApp.App.Windows.Beautify;
+using ScreenshotApp.App.Windows.Chrome;
 using ScreenshotApp.App.Windows.History;
 using ScreenshotApp.App.Windows.Overlay;
 using ScreenshotApp.App.Windows.Pinning;
@@ -67,6 +68,7 @@ public partial class App : Application, IDisposable
         AppConfigLoadResult configLoadResult = InitializeConfigurationAndStartup(e.Args, out OverlayLifecycleOptions lifecycleOptions);
 
         Win32MonitorService monitorService = new();
+        _monitorService = monitorService;
         GdiScreenCaptureService captureService = new(GdiCaptureOptions.Default);
         Win32WindowDetector windowDetector = new(monitorService);
 
@@ -168,9 +170,11 @@ public partial class App : Application, IDisposable
         _hotkeyService = new Win32HotkeyService(HandleBackgroundCallbackError);
 
         _trayIcon = new Win32TrayIcon(
-            tooltip: "ScreenshotApp",
+            tooltip: "SnapLoom",
             contextMenuFactory: BuildTrayContextMenu,
-            callbackExceptionHandler: HandleBackgroundCallbackError);
+            callbackExceptionHandler: HandleBackgroundCallbackError,
+            customContextMenuHandler: ShowModernTrayContextMenu,
+            fallbackIcoBytes: DarkWindowChromeHelper.GetBrandIcoBytes());
         _trayIcon.LeftClick += OnTriggerCaptureRequested;
 
         HotkeyRegistrationMode startupHotkeyMode = ResolveStartupHotkeyRegistrationMode(_isRestartHandoff);
@@ -233,6 +237,7 @@ public partial class App : Application, IDisposable
 
     public void Dispose()
     {
+        CloseActiveTrayMenuIfOpen();
         CloseSettingsWindowIfOpen();
         CloseHistoryGalleryWindowIfOpen();
         DispatcherUnhandledException -= OnAppDispatcherUnhandledException;
@@ -358,6 +363,7 @@ public partial class App : Application, IDisposable
 
     private void OnTriggerCaptureRequested()
     {
+        CloseActiveTrayMenuIfOpen();
         if (_isRecordingCaptureHotkey)
         {
             return;
@@ -644,22 +650,42 @@ public partial class App : Application, IDisposable
             menu.Add(TrayMenuItem.Separator());
         }
 
-        menu.Add(TrayMenuItem.Command(FormatCaptureActionMenuLabel(captureHotkey, captureState), onTriggerCapture));
-        menu.Add(TrayMenuItem.Command(FormatPinActionMenuLabel(pinState), onPinFromClipboard));
+        (string captureTitle, string captureShortcut) = FormatCaptureMenuParts(captureHotkey, captureState);
+        (string pinTitle, string pinShortcut) = FormatPinMenuParts(pinState);
+
+        menu.Add(TrayMenuItem.Command(
+            captureTitle,
+            onTriggerCapture,
+            iconKey: "IconCaptureCropGeometry",
+            shortcutText: captureShortcut));
+        menu.Add(TrayMenuItem.Command(
+            pinTitle,
+            onPinFromClipboard,
+            iconKey: "IconPinGeometry",
+            shortcutText: pinShortcut));
 
         if (!pinState.IsRegistered)
         {
             menu.Add(TrayMenuItem.Command(
-                $"重新注册贴图热键 ({HotkeyBinding.DefaultPinF3.DisplayName})",
-                onRebindPinHotkey));
+                "重新注册贴图热键",
+                onRebindPinHotkey,
+                iconKey: "IconRotate90Geometry",
+                shortcutText: HotkeyBinding.DefaultPinF3.DisplayName));
         }
 
         menu.AddRange(livePinItems);
 
         if (queuedItems > 0)
         {
-            menu.Add(TrayMenuItem.Command($"定位悬浮队列胶囊 ({queuedItems})", onShowQueueDock));
-            menu.Add(TrayMenuItem.Command($"清空连拍队列 ({queuedItems})", onClearQueue));
+            menu.Add(TrayMenuItem.Command(
+                $"定位悬浮队列胶囊 ({queuedItems})",
+                onShowQueueDock,
+                iconKey: "IconMultiCopyGeometry"));
+            menu.Add(TrayMenuItem.Command(
+                $"清空连拍队列 ({queuedItems})",
+                onClearQueue,
+                iconKey: "IconTrashGeometry",
+                isDanger: true));
         }
 
         if (historyItems is { Count: > 0 })
@@ -668,12 +694,12 @@ public partial class App : Application, IDisposable
         }
 
         menu.Add(TrayMenuItem.Separator());
-        menu.Add(TrayMenuItem.Command("设置...", onOpenSettings));
+        menu.Add(TrayMenuItem.Command("设置...", onOpenSettings, iconKey: "IconSettingsSlidersGeometry"));
         menu.Add(pinWorkspaceItem);
         menu.Add(ocrItem);
         menu.Add(privilegeItem);
         menu.Add(TrayMenuItem.Separator());
-        menu.Add(TrayMenuItem.Command("退出", onExit));
+        menu.Add(TrayMenuItem.Command("退出", onExit, iconKey: "IconPowerExitGeometry", isDanger: true));
         return menu;
     }
 

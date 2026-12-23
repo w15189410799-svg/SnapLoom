@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Input;
+using ScreenshotApp.App.Windows.Chrome;
 using ScreenshotApp.App.Windows.Settings.Pages;
 using ScreenshotApp.Core.Lifecycle;
 using ScreenshotApp.Core.Settings;
@@ -30,6 +31,7 @@ public partial class SettingsWindow : Window
         _bridge = bridge;
 
         InitializeComponent();
+        DarkWindowChromeHelper.Apply(this, WindowChromeRoot);
 
         _currentSnapshot = _bridge.GetSnapshot();
         UpdateHeaderVersion(_currentSnapshot);
@@ -307,9 +309,13 @@ public partial class SettingsWindow : Window
     {
         string brand = string.IsNullOrWhiteSpace(snapshot.BrandName) ? "SnapLoom" : snapshot.BrandName.Trim();
         SidebarBrandText.Text = brand;
-        Title = $"{brand} 设置";
+        string windowTitle = $"{brand} 设置";
+        Title = windowTitle;
+        TitleBar.TitleText = windowTitle;
 
         string version = string.IsNullOrWhiteSpace(snapshot.AppVersion) ? "2.0.0" : snapshot.AppVersion.Trim();
-        VersionBadgeText.Text = version.StartsWith('v') || version.StartsWith('V') ? version : $"v{version}";
+        string formattedVersion = version.StartsWith('v') || version.StartsWith('V') ? version : $"v{version}";
+        VersionBadgeText.Text = formattedVersion;
+        TitleBar.SubtitleBadgeText = formattedVersion;
     }
 }

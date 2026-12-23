@@ -68,6 +68,15 @@
   <Geometry x:Key="IconCustomActionGeometry">M 2.5,3.2 L 13.5,3.2 A 1,1 0 0 1 14.5,4.2 L 14.5,11.8 A 1,1 0 0 1 13.5,12.8 L 2.5,12.8 A 1,1 0 0 1 1.5,11.8 L 1.5,4.2 A 1,1 0 0 1 2.5,3.2 Z M 4.4,6.2 L 6.8,8.0 L 4.4,9.8 M 8.0,9.8 L 11.4,9.8</Geometry>
   <Geometry x:Key="IconRecordingGeometry">M 2.5,4.2 L 9.8,4.2 A 1,1 0 0 1 10.8,5.2 L 10.8,10.8 A 1,1 0 0 1 9.8,11.8 L 2.5,11.8 A 1,1 0 0 1 1.5,10.8 L 1.5,5.2 A 1,1 0 0 1 2.5,4.2 Z M 10.8,6.7 L 14.2,4.7 L 14.2,11.3 L 10.8,9.3 Z</Geometry>
   <Geometry x:Key="IconFolderOpenGeometry">M 2.2,4.2 A 0.8,0.8 0 0 1 3.0,3.4 L 6.4,3.4 L 7.8,5.0 L 13.0,5.0 A 0.8,0.8 0 0 1 13.8,5.8 L 13.8,11.8 A 0.8,0.8 0 0 1 13.0,12.6 L 3.0,12.6 A 0.8,0.8 0 0 1 2.2,11.8 Z</Geometry>
+  <Geometry x:Key="IconCaptureCropGeometry">M 4.5,2.2 L 4.5,11.5 L 13.8,11.5 M 2.2,4.5 L 11.5,4.5 L 11.5,13.8</Geometry>
+  <Geometry x:Key="IconHistoryClockGeometry">M 3.2,8 A 5.2,5.2 0 1 0 4.6,4.4 M 2.4,2.8 L 2.8,5.6 L 5.6,5.2 M 8,5.2 L 8,8.2 L 10.4,9.6</Geometry>
+  <Geometry x:Key="IconWorkspaceLayersGeometry">M 8,2.4 L 13.6,5.4 L 8,8.4 L 2.4,5.4 Z M 2.4,8.2 L 8,11.2 L 13.6,8.2 M 2.4,10.8 L 8,13.8 L 13.6,10.8</Geometry>
+  <Geometry x:Key="IconShieldAdminGeometry">M 8,2.2 L 13.2,4.2 L 13.2,8.0 C 13.2,11.0 10.9,13.0 8,14.0 C 5.1,13.0 2.8,11.0 2.8,8.0 L 2.8,4.2 Z M 8,5.4 L 8,9.6 M 6.2,7.2 L 8,5.4 L 9.8,7.2</Geometry>
+  <Geometry x:Key="IconPowerExitGeometry">M 8,2.2 L 8,7.6 M 4.8,4.3 A 5.0,5.0 0 1 0 11.2,4.3</Geometry>
+  <Geometry x:Key="IconEyeGeometry">M 2.0,8 C 3.6,4.8 5.8,3.6 8,3.6 C 10.2,3.6 12.4,4.8 14.0,8 C 12.4,11.2 10.2,12.4 8,12.4 C 5.8,12.4 3.6,11.2 2.0,8 Z M 8,6.0 A 2.0,2.0 0 1 1 7.99,6.0 Z</Geometry>
+  <Geometry x:Key="IconEyeOffGeometry">M 2.5,2.5 L 13.5,13.5 M 5.8,4.1 C 6.5,3.8 7.2,3.6 8,3.6 C 10.2,3.6 12.4,4.8 14.0,8 C 13.3,9.3 12.5,10.3 11.6,11.0 M 9.5,12.1 C 9.0,12.3 8.5,12.4 8,12.4 C 5.8,12.4 3.6,11.2 2.0,8 C 2.7,6.7 3.5,5.7 4.4,5.0</Geometry>
+  <Geometry x:Key="IconStopSquareGeometry">M 4.2,4.2 H 11.8 V 11.8 H 4.2 Z</Geometry>
+  <Geometry x:Key="IconChevronRightGeometry">M 6.0,4.0 L 10.2,8.0 L 6.0,12.0</Geometry>
 
   <Style x:Key="VectorStrokeIcon16Style" TargetType="Path">
     <Setter Property="Width" Value="16" />

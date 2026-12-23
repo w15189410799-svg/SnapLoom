@@ -166,7 +166,7 @@ public partial class App
 
         byte[] payload = format == ExportImageFormat.Png && reusablePngBytes is { Length: > 0 }
             ? reusablePngBytes
-            : ImageExporter.Encode(image, format, normalized.LossyQuality);
+            : ImageExporter.Encode(image, format, normalized.GetEffectiveQuality(format));
 
         ExportWriteResult writeResult = ExportFileWriter.WriteUnique(targetDir, fileName, payload, format);
         byte[]? historyPngBytes = ResolveHistoryPreEncodedPngBytes(format, payload);
@@ -282,7 +282,11 @@ public partial class App
             dialog.FileName,
             dialog.FilterIndex,
             prefs.DefaultFormat);
-        ImageExportResult exportResult = ExportImageToPathCore(image, dialog.FileName, actualFormat, prefs.LossyQuality);
+        ImageExportResult exportResult = ExportImageToPathCore(
+            image,
+            dialog.FileName,
+            actualFormat,
+            prefs.GetEffectiveQuality(actualFormat));
         savedPngBytes = exportResult.PreEncodedPngBytes;
 
         string? directory = Path.GetDirectoryName(dialog.FileName);

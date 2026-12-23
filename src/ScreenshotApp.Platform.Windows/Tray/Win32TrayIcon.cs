@@ -24,7 +24,10 @@ public sealed class TrayMenuItem
         bool isSeparator,
         bool isChecked,
         bool isEnabled,
-        IReadOnlyList<TrayMenuItem>? children)
+        IReadOnlyList<TrayMenuItem>? children,
+        string? iconKey = null,
+        string? shortcutText = null,
+        bool isDanger = false)
     {
         Text = text;
         OnClick = onClick;
@@ -32,6 +35,9 @@ public sealed class TrayMenuItem
         IsChecked = isChecked;
         IsEnabled = isEnabled;
         Children = children ?? [];
+        IconKey = string.IsNullOrWhiteSpace(iconKey) ? null : iconKey.Trim();
+        ShortcutText = string.IsNullOrWhiteSpace(shortcutText) ? null : shortcutText.Trim();
+        IsDanger = isDanger;
     }
 
     public string Text { get; }
@@ -46,20 +52,37 @@ public sealed class TrayMenuItem
 
     public IReadOnlyList<TrayMenuItem> Children { get; }
 
+    public string? IconKey { get; }
+
+    public string? ShortcutText { get; }
+
+    public bool IsDanger { get; }
+
     public static TrayMenuItem Separator() => new(string.Empty, null, isSeparator: true, isChecked: false, isEnabled: true, null);
 
-    public static TrayMenuItem Command(string text, Action onClick, bool isChecked = false, bool isEnabled = true)
+    public static TrayMenuItem Command(
+        string text,
+        Action onClick,
+        bool isChecked = false,
+        bool isEnabled = true,
+        string? iconKey = null,
+        string? shortcutText = null,
+        bool isDanger = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         ArgumentNullException.ThrowIfNull(onClick);
-        return new TrayMenuItem(text, onClick, isSeparator: false, isChecked, isEnabled, null);
+        return new TrayMenuItem(text, onClick, isSeparator: false, isChecked, isEnabled, null, iconKey, shortcutText, isDanger);
     }
 
-    public static TrayMenuItem SubMenu(string text, IReadOnlyList<TrayMenuItem> children, bool isEnabled = true)
+    public static TrayMenuItem SubMenu(
+        string text,
+        IReadOnlyList<TrayMenuItem> children,
+        bool isEnabled = true,
+        string? iconKey = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         ArgumentNullException.ThrowIfNull(children);
-        return new TrayMenuItem(text, null, isSeparator: false, isChecked: false, isEnabled, children);
+        return new TrayMenuItem(text, null, isSeparator: false, isChecked: false, isEnabled, children, iconKey);
     }
 }
 
@@ -67,7 +90,7 @@ public sealed class TrayMenuItem
 /// 零 WinForms / 零 System.Drawing 依赖的原生 Win32 系统托盘图标（Shell_NotifyIconW）。
 /// 支持左键单击触发、右键动态原生菜单、气泡通知与 Explorer 重启自动恢复（TaskbarCreated）。
 /// </summary>
-public sealed unsafe class Win32TrayIcon : IDisposable
+public sealed unsafe partial class Win32TrayIcon : IDisposable
 {
     private const uint TrayIconId = 1u;
     internal const uint WmTrayCallback = NativeMethods.WmApp + 0x101u;
@@ -75,6 +98,7 @@ public sealed unsafe class Win32TrayIcon : IDisposable
     private readonly uint _taskbarCreatedMessage;
     private readonly Func<IReadOnlyList<TrayMenuItem>>? _contextMenuFactory;
     private readonly Action<Exception>? _callbackExceptionHandler;
+    private readonly Action<int, int, IReadOnlyList<TrayMenuItem>>? _customContextMenuHandler;
     private Win32MessageWindow? _messageWindow;
     private nint _hIcon;
     private string _tooltip;
@@ -84,8 +108,15 @@ public sealed unsafe class Win32TrayIcon : IDisposable
     public Win32TrayIcon(
         string tooltip,
         Func<IReadOnlyList<TrayMenuItem>>? contextMenuFactory = null,
-        Action<Exception>? callbackExceptionHandler = null)
-        : this(tooltip, contextMenuFactory, callbackExceptionHandler, CreateDefaultTrayIcon)
+        Action<Exception>? callbackExceptionHandler = null,
+        Action<int, int, IReadOnlyList<TrayMenuItem>>? customContextMenuHandler = null,
+        ReadOnlyMemory<byte> fallbackIcoBytes = default)
+        : this(
+            tooltip,
+            contextMenuFactory,
+            callbackExceptionHandler,
+            () => CreateApplicationOrDefaultTrayIcon(fallbackIcoBytes.Span),
+            customContextMenuHandler)
     {
     }
 
@@ -93,13 +124,15 @@ public sealed unsafe class Win32TrayIcon : IDisposable
         string tooltip,
         Func<IReadOnlyList<TrayMenuItem>>? contextMenuFactory,
         Action<Exception>? callbackExceptionHandler,
-        Func<nint> iconFactory)
+        Func<nint> iconFactory,
+        Action<int, int, IReadOnlyList<TrayMenuItem>>? customContextMenuHandler = null)
     {
         ArgumentNullException.ThrowIfNull(iconFactory);
 
         _tooltip = tooltip ?? string.Empty;
         _contextMenuFactory = contextMenuFactory;
         _callbackExceptionHandler = callbackExceptionHandler;
+        _customContextMenuHandler = customContextMenuHandler;
         _taskbarCreatedMessage = NativeMethods.RegisterWindowMessageW("TaskbarCreated");
 
         try
@@ -334,6 +367,14 @@ public sealed unsafe class Win32TrayIcon : IDisposable
             return;
         }
 
+        if (_customContextMenuHandler is not null)
+        {
+            using DpiAwarenessScope dpiScope = DpiAwarenessScope.EnterPerMonitorV2();
+            _ = NativeMethods.GetCursorPos(out NativePoint cursorPt);
+            _customContextMenuHandler(cursorPt.X, cursorPt.Y, items);
+            return;
+        }
+
         nint rootMenu = NativeMethods.CreatePopupMenu();
         if (rootMenu == nint.Zero)
         {
@@ -436,7 +477,10 @@ public sealed unsafe class Win32TrayIcon : IDisposable
                 cmdFlags |= NativeMethods.MfGrayed | NativeMethods.MfDisabled;
             }
 
-            _ = NativeMethods.AppendMenuW(hMenu, cmdFlags, commandId, item.Text);
+            string menuLabel = string.IsNullOrWhiteSpace(item.ShortcutText)
+                ? item.Text
+                : $"{item.Text}\t{item.ShortcutText}";
+            _ = NativeMethods.AppendMenuW(hMenu, cmdFlags, commandId, menuLabel);
         }
     }
 

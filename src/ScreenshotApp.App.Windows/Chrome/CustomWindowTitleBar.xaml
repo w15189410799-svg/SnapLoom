@@ -1,0 +1,138 @@
+<UserControl x:Class="ScreenshotApp.App.Windows.Chrome.CustomWindowTitleBar"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Height="38"
+             Background="#FF0B0E14"
+             Foreground="#FFF3F4F6"
+             FontFamily="Segoe UI, Microsoft YaHei UI"
+             SnapsToDevicePixels="True"
+             UseLayoutRounding="True"
+             Loaded="OnTitleBarLoaded"
+             Unloaded="OnTitleBarUnloaded">
+  <UserControl.Resources>
+    <Style x:Key="TitleBarCaptionButtonStyle" TargetType="Button">
+      <Setter Property="Width" Value="44" />
+      <Setter Property="Height" Value="37" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="#FF9CA3AF" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="IsTabStop" Value="False" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="BtnBg" Background="{TemplateBinding Background}" SnapsToDevicePixels="True">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="BtnBg" Property="Background" Value="#16FFFFFF" />
+                <Setter Property="Foreground" Value="#FFF3F4F6" />
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="BtnBg" Property="Background" Value="#24FFFFFF" />
+                <Setter Property="Foreground" Value="#FFFFFFFF" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="TitleBarCloseButtonStyle" TargetType="Button" BasedOn="{StaticResource TitleBarCaptionButtonStyle}">
+      <Setter Property="Width" Value="46" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="BtnBg" Background="{TemplateBinding Background}" SnapsToDevicePixels="True">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="BtnBg" Property="Background" Value="#FFDC2626" />
+                <Setter Property="Foreground" Value="#FFFFFFFF" />
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="BtnBg" Property="Background" Value="#FFB91C1C" />
+                <Setter Property="Foreground" Value="#FFFFFFFF" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </UserControl.Resources>
+
+  <Border Background="{Binding Background, RelativeSource={RelativeSource AncestorType=UserControl}}"
+          BorderBrush="#11FFFFFF"
+          BorderThickness="0,0,0,1">
+    <DockPanel LastChildFill="True">
+      <!-- 右侧极简线性窗控按钮 -->
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Stretch">
+        <Button x:Name="MinimizeButton"
+                Style="{StaticResource TitleBarCaptionButtonStyle}"
+                ToolTip="最小化"
+                Click="OnMinimizeClick">
+          <Path Width="10" Height="10" Data="M 0.5,5.5 H 9.5"
+                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                StrokeThickness="1.1" StrokeStartLineCap="Round" StrokeEndLineCap="Round" SnapsToDevicePixels="True" />
+        </Button>
+
+        <Button x:Name="MaximizeRestoreButton"
+                Style="{StaticResource TitleBarCaptionButtonStyle}"
+                ToolTip="最大化"
+                Click="OnMaximizeRestoreClick">
+          <Path x:Name="MaximizeGlyphPath"
+                Width="10" Height="10"
+                Data="M 0.8,0.8 H 9.2 V 9.2 H 0.8 Z"
+                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                StrokeThickness="1.1" StrokeLineJoin="Round" SnapsToDevicePixels="True" />
+        </Button>
+
+        <Button x:Name="CloseButton"
+                Style="{StaticResource TitleBarCloseButtonStyle}"
+                ToolTip="关闭"
+                Click="OnCloseClick">
+          <Path Width="10" Height="10" Data="M 1.0,1.0 L 9.0,9.0 M 9.0,1.0 L 1.0,9.0"
+                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                StrokeThickness="1.15" StrokeStartLineCap="Round" StrokeEndLineCap="Round" SnapsToDevicePixels="True" />
+        </Button>
+      </StackPanel>
+
+      <!-- 左侧品牌图标 + 标题 + 可选版本胶囊 -->
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="13,0,8,0">
+        <Image x:Name="BrandLogoImage"
+               Width="16"
+               Height="16"
+               Margin="0,0,8,0"
+               RenderOptions.BitmapScalingMode="HighQuality"
+               SnapsToDevicePixels="True"
+               IsHitTestVisible="False" />
+        <TextBlock x:Name="TitleTextBlock"
+                   FontSize="12.5"
+                   FontWeight="SemiBold"
+                   Foreground="#FFF3F4F6"
+                   VerticalAlignment="Center"
+                   TextTrimming="CharacterEllipsis"
+                   IsHitTestVisible="False" />
+        <Border x:Name="SubtitleBadgeBorder"
+                Visibility="Collapsed"
+                Background="#14FFFFFF"
+                BorderBrush="#1AFFFFFF"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="6,1"
+                Margin="8,0,0,0"
+                VerticalAlignment="Center"
+                IsHitTestVisible="False">
+          <TextBlock x:Name="SubtitleBadgeTextBlock"
+                     FontSize="10.5"
+                     FontWeight="Medium"
+                     Foreground="#FF9CA3AF" />
+        </Border>
+      </StackPanel>
+    </DockPanel>
+  </Border>
+</UserControl>

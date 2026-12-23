@@ -8,6 +8,8 @@ internal static unsafe partial class NativeMethods
     public static readonly nint HwndMessage = new(-3);
     public static readonly nint HwndTopmost = new(-1);
 
+    public const int SmCxSmIcon = 49;
+    public const int SmCySmIcon = 50;
     public const int SmXVirtualScreen = 76;
     public const int SmYVirtualScreen = 77;
     public const int SmCxVirtualScreen = 78;
@@ -117,6 +119,20 @@ internal static unsafe partial class NativeMethods
     // DWM attributes
     public const int DwmwaExtendedFrameBounds = 9;
     public const int DwmwaCloaked = 14;
+    public const int DwmwaUseImmersiveDarkModeBefore20H1 = 19;
+    public const int DwmwaUseImmersiveDarkMode = 20;
+    public const int DwmwaWindowCornerPreference = 33;
+    public const int DwmwaSystemBackdropType = 38;
+
+    public const int DwmwcpRound = 2;
+    public const int DwmwcpRoundSmall = 3;
+    public const int DwmsbtTransientWindow = 3;
+
+    // LoadImage / CreateIconFromResourceEx constants
+    public const uint ImageIcon = 1u;
+    public const uint LrDefaultColor = 0x00000000u;
+    public const int IdiApplication = 32512;
+    public const uint IconResourceFormatVersion = 0x00030000u;
 
     // SetWindowPos flags
     public const uint SwpNoActivate = 0x0010u;
@@ -498,6 +514,19 @@ internal static unsafe partial class NativeMethods
     [LibraryImport("user32.dll", SetLastError = true)]
     public static partial nint CreateIconIndirect(in IconInfo piconinfo);
 
+    [LibraryImport("user32.dll", EntryPoint = "LoadImageW", SetLastError = true)]
+    public static partial nint LoadImageByIdW(nint hInst, nint lpszName, uint uType, int cxDesired, int cyDesired, uint fuLoad);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial nint CreateIconFromResourceEx(
+        byte* presbits,
+        uint dwResSize,
+        [MarshalAs(UnmanagedType.Bool)] bool fIcon,
+        uint dwVer,
+        int cxDesired,
+        int cyDesired,
+        uint flags);
+
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool DestroyIcon(nint hIcon);
@@ -530,6 +559,9 @@ internal static unsafe partial class NativeMethods
 
     [LibraryImport("dwmapi.dll")]
     public static partial int DwmGetWindowAttribute(nint hwnd, int dwAttribute, void* pvAttribute, int cbAttribute);
+
+    [LibraryImport("dwmapi.dll")]
+    public static partial int DwmSetWindowAttribute(nint hwnd, int dwAttribute, void* pvAttribute, int cbAttribute);
 
     [LibraryImport("dwmapi.dll")]
     public static partial int DwmFlush();

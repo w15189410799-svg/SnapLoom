@@ -43,8 +43,7 @@ public partial class ExportSettingsSection : UserControl
             FormatJpegRadio.IsEnabled = canEdit;
             FormatWebpRadio.IsEnabled = canEdit;
 
-            QualitySlider.Value = _currentPreferences.LossyQuality;
-            UpdateQualityPresentation(_currentPreferences.DefaultFormat, _currentPreferences.LossyQuality, canEdit);
+            ApplyQualityControlState(_currentPreferences, canEdit);
 
             FileNameTemplateTextBox.IsEnabled = canEdit;
             ResetTemplateButton.IsEnabled = canEdit &&
@@ -81,31 +80,44 @@ public partial class ExportSettingsSection : UserControl
         _lastSnapshot = null;
     }
 
-    private void UpdateQualityPresentation(ExportImageFormat format, int quality, bool canEdit)
+    private void ApplyQualityControlState(ExportPreferences preferences, bool canEdit)
     {
-        bool isLossy = format != ExportImageFormat.Png;
-        QualitySlider.IsEnabled = canEdit && isLossy;
-
-        if (!isLossy)
+        ExportImageFormat format = preferences.DefaultFormat;
+        if (format == ExportImageFormat.Png)
         {
+            QualitySliderContainer.Visibility = Visibility.Collapsed;
+            QualitySlider.IsEnabled = false;
             QualityValueText.Text = "无损";
             QualityValueText.Foreground = (Brush)FindResource("SettingsTextMutedBrush");
             QualityHintText.Text = "PNG 采用无损编码，无需调整压缩质量。";
             return;
         }
 
+        QualitySliderContainer.Visibility = Visibility.Visible;
+        QualitySlider.IsEnabled = canEdit;
+        QualitySlider.Minimum = ExportPreferences.MinLossyQuality;
+        QualitySlider.Maximum = format == ExportImageFormat.Webp
+            ? ExportPreferences.MaxWebpLossyQuality
+            : ExportPreferences.MaxLossyQuality;
+
+        int effectiveQuality = preferences.GetEffectiveQuality(format);
+        QualitySlider.Value = effectiveQuality;
+        UpdateLossyQualityTexts(format, effectiveQuality);
+    }
+
+    private void UpdateLossyQualityTexts(ExportImageFormat format, int quality)
+    {
         QualityValueText.Foreground = (Brush)FindResource("SettingsAccentBrush");
+        QualityValueText.Text = string.Create(CultureInfo.InvariantCulture, $"{quality}%");
+
         if (format == ExportImageFormat.Webp)
         {
-            int effectiveWebpQuality = ImageExporter.ClampQuality(ExportImageFormat.Webp, quality);
-            QualityValueText.Text = quality > ExportPreferences.MaxWebpLossyQuality
-                ? string.Create(CultureInfo.InvariantCulture, $"{quality}% (编码上限 {effectiveWebpQuality}%)")
-                : string.Create(CultureInfo.InvariantCulture, $"{quality}%");
-            QualityHintText.Text = "WebP 仅走高效有损路径，编码时自动上限 95% 以保障瞬时响应无卡顿。";
+            QualityLabelText.Text = "WebP 有损压缩质量 (50% ~ 95%)";
+            QualityHintText.Text = "WebP 仅走高效有损路径（50% ~ 95%），独立记忆质量并保障瞬时无卡顿导出。";
         }
         else
         {
-            QualityValueText.Text = string.Create(CultureInfo.InvariantCulture, $"{quality}%");
+            QualityLabelText.Text = "JPEG 有损压缩质量 (50% ~ 100%)";
             QualityHintText.Text = "JPEG 有损压缩质量（50% ~ 100%），推荐 85% ~ 92% 兼顾画质与体积。";
         }
     }
@@ -160,9 +172,19 @@ public partial class ExportSettingsSection : UserControl
                 ? ExportImageFormat.Webp
                 : ExportImageFormat.Png;
 
-        UpdateQualityPresentation(nextFormat, _currentPreferences.LossyQuality, _bridge.UpdateExportPreferences is not null);
-        UpdateTemplatePreview(FileNameTemplateTextBox.Text, nextFormat);
-        PublishPreferences(_currentPreferences with { DefaultFormat = nextFormat });
+        ExportPreferences next = (_currentPreferences with { DefaultFormat = nextFormat }).Normalize();
+        _isBinding = true;
+        try
+        {
+            ApplyQualityControlState(next, _bridge.UpdateExportPreferences is not null);
+            UpdateTemplatePreview(FileNameTemplateTextBox.Text, nextFormat);
+        }
+        finally
+        {
+            _isBinding = false;
+        }
+
+        PublishPreferences(next);
     }
 
     private void OnQualitySliderValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -172,15 +194,31 @@ public partial class ExportSettingsSection : UserControl
             return;
         }
 
+        ExportImageFormat format = _currentPreferences.DefaultFormat;
+        if (format == ExportImageFormat.Png)
+        {
+            return;
+        }
+
+        int maxQuality = format == ExportImageFormat.Webp
+            ? ExportPreferences.MaxWebpLossyQuality
+            : ExportPreferences.MaxLossyQuality;
         int quality = Math.Clamp(
             (int)Math.Round(e.NewValue, MidpointRounding.AwayFromZero),
             ExportPreferences.MinLossyQuality,
-            ExportPreferences.MaxLossyQuality);
-        UpdateQualityPresentation(_currentPreferences.DefaultFormat, quality, _bridge.UpdateExportPreferences is not null);
+            maxQuality);
+        UpdateLossyQualityTexts(format, quality);
 
-        if (quality != _currentPreferences.LossyQuality)
+        if (format == ExportImageFormat.Webp)
         {
-            PublishPreferences(_currentPreferences with { LossyQuality = quality });
+            if (quality != _currentPreferences.GetEffectiveWebpQuality() || !_currentPreferences.WebpQuality.HasValue)
+            {
+                PublishPreferences(_currentPreferences with { WebpQuality = quality });
+            }
+        }
+        else if (quality != _currentPreferences.GetEffectiveJpegQuality() || !_currentPreferences.JpegQuality.HasValue)
+        {
+            PublishPreferences(_currentPreferences with { JpegQuality = quality });
         }
     }
 

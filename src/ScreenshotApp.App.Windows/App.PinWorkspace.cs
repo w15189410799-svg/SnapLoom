@@ -162,9 +162,9 @@ public partial class App
 
         List<TrayMenuItem> items =
         [
-            TrayMenuItem.Command(saveLabel, onSaveWorkspace, isEnabled: activePinCount > 0),
-            TrayMenuItem.Command(restoreLabel, onRestoreWorkspace, isEnabled: savedSnapshotItemCount > 0),
-            TrayMenuItem.Command("清除贴图工作台快照", onClearWorkspaceSnapshot, isEnabled: savedSnapshotItemCount > 0),
+            TrayMenuItem.Command(saveLabel, onSaveWorkspace, isEnabled: activePinCount > 0, iconKey: "IconSaveGeometry"),
+            TrayMenuItem.Command(restoreLabel, onRestoreWorkspace, isEnabled: savedSnapshotItemCount > 0, iconKey: "IconRotate90Geometry"),
+            TrayMenuItem.Command("清除贴图工作台快照", onClearWorkspaceSnapshot, isEnabled: savedSnapshotItemCount > 0, iconKey: "IconTrashGeometry", isDanger: true),
             TrayMenuItem.Separator(),
             TrayMenuItem.Command(
                 "退出时自动保存贴图工作台",
@@ -172,7 +172,7 @@ public partial class App
                 isChecked: autoSaveWorkspaceOnExit)
         ];
 
-        return TrayMenuItem.SubMenu("贴图工作台", items);
+        return TrayMenuItem.SubMenu("贴图工作台", items, iconKey: "IconWorkspaceLayersGeometry");
     }
 
     private void SaveCurrentPinWorkspace()

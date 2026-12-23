@@ -10,6 +10,7 @@
     <RootNamespace>ScreenshotApp.App.Windows</RootNamespace>
     <AssemblyName>ScreenshotApp.App.Windows</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Resources\SnapLoom.ico</ApplicationIcon>
     <Version>2.0.0</Version>
     <Product>SnapLoom</Product>
     <Description>SnapLoom — Windows ultra-fast screenshot, zero-FFmpeg MP4/GIF dynamic screen recording, multi-capture staging queue, scrolling capture, offline OCR/redaction and live pinboard studio.</Description>
@@ -29,6 +30,11 @@
                       Private="false"
                       SkipGetTargetFrameworkProperties="true"
                       GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishReadyToRun" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Resources\SnapLoom.ico" />
+    <Resource Include="Resources\SnapLoomLogo.png" />
   </ItemGroup>
 
   <ItemGroup>

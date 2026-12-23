@@ -270,12 +270,12 @@ public partial class App
         {
             RecordingSessionState.Recording =>
             [
-                TrayMenuItem.Command("停止当前录屏", onStopRecording),
-                TrayMenuItem.Command("取消当前录屏", onCancelRecording)
+                TrayMenuItem.Command("停止当前录屏", onStopRecording, iconKey: "IconStopSquareGeometry"),
+                TrayMenuItem.Command("取消当前录屏", onCancelRecording, iconKey: "IconCancelGeometry", isDanger: true)
             ],
             RecordingSessionState.Ready or RecordingSessionState.Encoding =>
             [
-                TrayMenuItem.Command("取消当前录屏", onCancelRecording)
+                TrayMenuItem.Command("取消当前录屏", onCancelRecording, iconKey: "IconCancelGeometry", isDanger: true)
             ],
             _ => []
         };

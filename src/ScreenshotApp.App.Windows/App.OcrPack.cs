@@ -82,7 +82,8 @@ public partial class App
 
         return TrayMenuItem.SubMenu(
             "离线 OCR 引擎",
-            [TrayMenuItem.Command("状态：离线 OCR 服务未初始化", static () => { }, isEnabled: false)]);
+            [TrayMenuItem.Command("状态：离线 OCR 服务未初始化", static () => { }, isEnabled: false)],
+            iconKey: "IconExtractTextGeometry");
     }
 
     private void DisposeOcrPackSubsystem()

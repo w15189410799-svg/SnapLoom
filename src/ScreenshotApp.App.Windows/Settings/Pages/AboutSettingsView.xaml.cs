@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using ScreenshotApp.App.Windows.Chrome;
 using ScreenshotApp.Core.Settings;
 
 namespace ScreenshotApp.App.Windows.Settings.Pages;
@@ -16,6 +17,7 @@ public partial class AboutSettingsView : UserControl
         ArgumentNullException.ThrowIfNull(bridge);
         _bridge = bridge;
         InitializeComponent();
+        AboutBrandLogoImage.Source = DarkWindowChromeHelper.BrandLogoImage;
     }
 
     public void ApplySnapshot(AppSettingsSnapshot snapshot)

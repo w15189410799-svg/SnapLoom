@@ -31,11 +31,36 @@ public sealed record ExportPreferences
 
     public int LossyQuality { get; init; } = DefaultLossyQuality;
 
+    public int? JpegQuality { get; init; }
+
+    public int? WebpQuality { get; init; }
+
     public string FileNameTemplate { get; init; } = DefaultFileNameTemplate;
 
     public string? QuickSaveDirectory { get; init; }
 
     public bool AutoSaveOnCopy { get; init; }
+
+    public int GetEffectiveJpegQuality()
+    {
+        return Math.Clamp(JpegQuality ?? LossyQuality, MinLossyQuality, MaxLossyQuality);
+    }
+
+    public int GetEffectiveWebpQuality()
+    {
+        return Math.Clamp(WebpQuality ?? LossyQuality, MinLossyQuality, MaxWebpLossyQuality);
+    }
+
+    public int GetEffectiveQuality(ExportImageFormat format)
+    {
+        ExportImageFormat safeFormat = Enum.IsDefined(format) ? format : DefaultFormatValue;
+        return safeFormat switch
+        {
+            ExportImageFormat.Jpeg => GetEffectiveJpegQuality(),
+            ExportImageFormat.Webp => GetEffectiveWebpQuality(),
+            _ => 100
+        };
+    }
 
     public ExportPreferences Normalize()
     {
@@ -44,6 +69,12 @@ public sealed record ExportPreferences
             : DefaultFormatValue;
 
         int clampedQuality = Math.Clamp(LossyQuality, MinLossyQuality, MaxLossyQuality);
+        int? clampedJpegQuality = JpegQuality.HasValue
+            ? Math.Clamp(JpegQuality.Value, MinLossyQuality, MaxLossyQuality)
+            : null;
+        int? clampedWebpQuality = WebpQuality.HasValue
+            ? Math.Clamp(WebpQuality.Value, MinLossyQuality, MaxWebpLossyQuality)
+            : null;
         string normalizedTemplate = NormalizeFileNameTemplate(FileNameTemplate);
         string? normalizedDir = NormalizeQuickSaveDirectory(QuickSaveDirectory);
 
@@ -51,6 +82,8 @@ public sealed record ExportPreferences
         {
             DefaultFormat = safeFormat,
             LossyQuality = clampedQuality,
+            JpegQuality = clampedJpegQuality,
+            WebpQuality = clampedWebpQuality,
             FileNameTemplate = normalizedTemplate,
             QuickSaveDirectory = normalizedDir,
             AutoSaveOnCopy = AutoSaveOnCopy

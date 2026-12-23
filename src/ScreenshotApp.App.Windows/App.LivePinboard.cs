@@ -349,33 +349,52 @@ public partial class App
         string disableKey = HotkeyBinding.DefaultDisablePinClickThroughAltF3.DisplayName;
 
         string visibilityLabel = areAllHidden
-            ? $"显示全部贴图 ({activePinCount}) ({toggleKey})"
-            : $"隐藏全部贴图 ({activePinCount}) ({toggleKey})";
+            ? $"显示全部贴图 ({activePinCount})"
+            : $"隐藏全部贴图 ({activePinCount})";
 
         List<TrayMenuItem> items =
         [
-            TrayMenuItem.Command(visibilityLabel, onToggleVisibility)
+            TrayMenuItem.Command(
+                visibilityLabel,
+                onToggleVisibility,
+                iconKey: areAllHidden ? "IconEyeGeometry" : "IconEyeOffGeometry",
+                shortcutText: toggleKey)
         ];
 
         if (clickThroughCount > 0)
         {
             items.Add(TrayMenuItem.Command(
-                $"解除全部贴图穿透 ({clickThroughCount}) ({disableKey})",
-                onDisableAllClickThrough));
+                $"解除全部贴图穿透 ({clickThroughCount})",
+                onDisableAllClickThrough,
+                iconKey: "IconClickThroughGeometry",
+                shortcutText: disableKey));
         }
 
         if (undockedCount > 0)
         {
-            items.Add(TrayMenuItem.Command($"全部贴边收纳 ({undockedCount})", onDockAllPins));
+            items.Add(TrayMenuItem.Command(
+                $"全部贴边收纳 ({undockedCount})",
+                onDockAllPins,
+                iconKey: "IconDockRightGeometry"));
         }
 
         if (clampedDocked > 0)
         {
-            items.Add(TrayMenuItem.Command($"全部展开贴边 ({clampedDocked})", onUndockAllPins));
+            items.Add(TrayMenuItem.Command(
+                $"全部展开贴边 ({clampedDocked})",
+                onUndockAllPins,
+                iconKey: "IconUndockGeometry"));
         }
 
-        items.Add(TrayMenuItem.Command($"全部贴图打包入队 ({activePinCount} 张)", onEnqueueAllPins));
-        items.Add(TrayMenuItem.Command($"关闭全部贴图 ({activePinCount})", onCloseAllPins));
+        items.Add(TrayMenuItem.Command(
+            $"全部贴图打包入队 ({activePinCount} 张)",
+            onEnqueueAllPins,
+            iconKey: "IconEnqueueGeometry"));
+        items.Add(TrayMenuItem.Command(
+            $"关闭全部贴图 ({activePinCount})",
+            onCloseAllPins,
+            iconKey: "IconCloseAllGeometry",
+            isDanger: true));
         return items;
     }
 }

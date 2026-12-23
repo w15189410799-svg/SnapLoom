@@ -85,7 +85,7 @@ internal sealed partial class OcrTrayController
             items.Add(BuildManagePacksSubMenu(allPacks, readyPacks));
         }
 
-        return TrayMenuItem.SubMenu("离线 OCR 引擎", items);
+        return TrayMenuItem.SubMenu("离线 OCR 引擎", items, iconKey: "IconExtractTextGeometry");
     }
 
     private TrayMenuItem BuildManagePacksSubMenu(
@@ -137,7 +137,9 @@ internal sealed partial class OcrTrayController
                 string packId = pack.Descriptor.PackId;
                 subItems.Add(TrayMenuItem.Command(
                     $"卸载 {pack.Descriptor.DisplayName}",
-                    () => ObserveFireAndForget(StartUninstallPackAsync(packId))));
+                    () => ObserveFireAndForget(StartUninstallPackAsync(packId)),
+                    iconKey: "IconTrashGeometry",
+                    isDanger: true));
             }
         }
 
@@ -148,14 +150,15 @@ internal sealed partial class OcrTrayController
 
         subItems.Add(TrayMenuItem.Command(
             "从本地目录导入...",
-            () => ObserveFireAndForget(StartImportFromDialogAsync())));
+            () => ObserveFireAndForget(StartImportFromDialogAsync()),
+            iconKey: "IconFolderOpenGeometry"));
 
         if (_openPacksDirectory is not null)
         {
-            subItems.Add(TrayMenuItem.Command("打开语言包目录", _openPacksDirectory));
+            subItems.Add(TrayMenuItem.Command("打开语言包目录", _openPacksDirectory, iconKey: "IconFolderOpenGeometry"));
         }
 
-        return TrayMenuItem.SubMenu(ManagePacksSubMenuTitle, subItems);
+        return TrayMenuItem.SubMenu(ManagePacksSubMenuTitle, subItems, iconKey: "IconSettingsSlidersGeometry");
     }
 
     internal static string FormatStatusText(

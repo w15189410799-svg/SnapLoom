@@ -155,13 +155,15 @@ public partial class App
                 "切换回普通模式 (退出管理员重启)",
                 onRestartAsStandardUser,
                 isChecked: false,
-                isEnabled: canRestartExecutable);
+                isEnabled: canRestartExecutable,
+                iconKey: "IconShieldAdminGeometry");
         }
 
         return TrayMenuItem.Command(
             "以管理员身份重启 (支持管理员窗口热键)",
             onRestartAsAdministrator,
-            isEnabled: canRestartExecutable);
+            isEnabled: canRestartExecutable,
+            iconKey: "IconShieldAdminGeometry");
     }
 
     private void RestartAsAdministrator()
@@ -384,7 +386,7 @@ public partial class App
         string roleTag = isProcessElevated ? " [管理员]" : string.Empty;
         string captureSummary = FormatHotkeyShortStatus("截屏", captureHotkey.DisplayName, captureState);
         string pinSummary = FormatHotkeyShortStatus("贴图", HotkeyBinding.DefaultPinF3.DisplayName, pinState);
-        return $"ScreenshotApp{roleTag} ({captureSummary} · {pinSummary})";
+        return $"SnapLoom{roleTag} ({captureSummary} · {pinSummary})";
     }
 
     internal static string FormatCaptureActionMenuLabel(HotkeyBinding captureHotkey, HotkeyBindState captureState)
