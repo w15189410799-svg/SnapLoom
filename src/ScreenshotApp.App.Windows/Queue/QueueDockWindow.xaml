@@ -21,10 +21,10 @@
       </ResourceDictionary.MergedDictionaries>
 
       <Style x:Key="DockSubtleButtonStyle" TargetType="Button">
-        <Setter Property="Foreground" Value="#FFE2E8F0" />
-        <Setter Property="Background" Value="#1EFFFFFF" />
-        <Setter Property="BorderBrush" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Foreground" Value="#FFF4F4F6" />
+        <Setter Property="Background" Value="#FF1D1D22" />
+        <Setter Property="BorderBrush" Value="#18FFFFFF" />
+        <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="8,4" />
         <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI" />
         <Setter Property="FontSize" Value="11.5" />
@@ -39,16 +39,17 @@
                       Background="{TemplateBinding Background}"
                       BorderBrush="{TemplateBinding BorderBrush}"
                       BorderThickness="{TemplateBinding BorderThickness}"
-                      CornerRadius="5"
+                      CornerRadius="6"
                       Padding="{TemplateBinding Padding}">
                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Border>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                  <Setter TargetName="BtnBorder" Property="Background" Value="#34FFFFFF" />
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#FF282830" />
+                  <Setter TargetName="BtnBorder" Property="BorderBrush" Value="#2CFFFFFF" />
                 </Trigger>
                 <Trigger Property="IsPressed" Value="True">
-                  <Setter TargetName="BtnBorder" Property="Background" Value="#48FFFFFF" />
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#FF32323C" />
                 </Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>
@@ -83,25 +84,30 @@
       </Style>
 
       <Style x:Key="DockPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource DockSubtleButtonStyle}">
-        <Setter Property="Background" Value="#FF0095E8" />
+        <Setter Property="Background" Value="#FF3B6EF0" />
+        <Setter Property="BorderBrush" Value="#FF3B6EF0" />
+        <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Foreground" Value="#FFFFFFFF" />
-        <Setter Property="Padding" Value="10,6" />
-        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Padding" Value="8,6" />
+        <Setter Property="FontSize" Value="11.5" />
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="Button">
               <Border x:Name="BtnBorder"
                       Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}"
                       CornerRadius="6"
                       Padding="{TemplateBinding Padding}">
                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Border>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                  <Setter TargetName="BtnBorder" Property="Background" Value="#FF1AA7F5" />
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#FF4E7DF5" />
+                  <Setter TargetName="BtnBorder" Property="BorderBrush" Value="#FF4E7DF5" />
                 </Trigger>
                 <Trigger Property="IsPressed" Value="True">
-                  <Setter TargetName="BtnBorder" Property="Background" Value="#FF007BC2" />
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#FF2E5DD8" />
                 </Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>
@@ -110,22 +116,26 @@
       </Style>
 
       <Style x:Key="DockTealButtonStyle" TargetType="Button" BasedOn="{StaticResource DockPrimaryButtonStyle}">
-        <Setter Property="Background" Value="#FF0D9488" />
+        <Setter Property="Background" Value="#FF0F766E" />
+        <Setter Property="BorderBrush" Value="#FF0F766E" />
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="Button">
               <Border x:Name="BtnBorder"
                       Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}"
                       CornerRadius="6"
                       Padding="{TemplateBinding Padding}">
                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Border>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                  <Setter TargetName="BtnBorder" Property="Background" Value="#FF14B8A6" />
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#FF148A81" />
+                  <Setter TargetName="BtnBorder" Property="BorderBrush" Value="#FF148A81" />
                 </Trigger>
                 <Trigger Property="IsPressed" Value="True">
-                  <Setter TargetName="BtnBorder" Property="Background" Value="#FF0F766E" />
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#FF0C5F59" />
                 </Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>
@@ -138,15 +148,16 @@
         <Setter Property="Height" Value="24" />
         <Setter Property="FontSize" Value="11" />
         <Setter Property="FontWeight" Value="Medium" />
-        <Setter Property="Background" Value="#14FFFFFF" />
-        <Setter Property="Foreground" Value="#FFCBD5E1" />
+        <Setter Property="Background" Value="#FF19191E" />
+        <Setter Property="BorderBrush" Value="#14FFFFFF" />
+        <Setter Property="Foreground" Value="#FF9A9AA6" />
       </Style>
 
       <Style x:Key="DockChipActiveButtonStyle" TargetType="Button" BasedOn="{StaticResource DockChipButtonStyle}">
-        <Setter Property="Background" Value="#3B00A8FF" />
-        <Setter Property="BorderBrush" Value="#AA38BDF8" />
+        <Setter Property="Background" Value="#FF25252B" />
+        <Setter Property="BorderBrush" Value="#664B7BF5" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Foreground" Value="#FF7DD3FC" />
+        <Setter Property="Foreground" Value="#FFF4F4F6" />
       </Style>
 
       <Style x:Key="DockIconChipButtonStyle" TargetType="Button" BasedOn="{StaticResource DockChipButtonStyle}">
@@ -201,8 +212,8 @@
 
   <Border x:Name="DockRootBorder"
           Width="408"
-          Background="#F214181F"
-          BorderBrush="#40FFFFFF"
+          Background="#F4141417"
+          BorderBrush="#18FFFFFF"
           BorderThickness="1"
           CornerRadius="12"
           Padding="10,8"
@@ -267,8 +278,8 @@
       </Grid>
 
       <!-- 横向缩略图队列条（支持拖拽重排与单张删除） -->
-      <Border Background="#22000000"
-              BorderBrush="#1AFFFFFF"
+      <Border Background="#FF0D0D10"
+              BorderBrush="#15FFFFFF"
               BorderThickness="1"
               CornerRadius="8"
               Padding="6,6"
@@ -287,15 +298,17 @@
         </ScrollViewer>
       </Border>
 
-      <!-- 3 种一键交付按钮 + 拼图美化预览 -->
+      <!-- 4 种一键交付按钮（多图复制 / 智能拼图+美化预览 / 存至目录 / 复制路径） -->
       <Grid Margin="0,0,0,7">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="6" />
+          <ColumnDefinition Width="5" />
           <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="4" />
+          <ColumnDefinition Width="3" />
           <ColumnDefinition Width="Auto" />
-          <ColumnDefinition Width="6" />
+          <ColumnDefinition Width="5" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="5" />
           <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
@@ -303,13 +316,13 @@
                 Grid.Column="0"
                 ToolTip="以文件列表 (CF_HDROP) 写入剪贴板，微信 / Codex / 网页一次 Ctrl+V 粘贴全部原图"
                 Style="{StaticResource DockPrimaryButtonStyle}"
-                Padding="8,6"
+                Padding="6,6"
                 Click="OnDeliverMultiCopyClick">
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <Viewbox Width="14" Height="14" Stretch="Uniform" IsHitTestVisible="False">
+            <Viewbox Width="13" Height="13" Stretch="Uniform" IsHitTestVisible="False">
               <Path Data="{StaticResource IconMultiCopyGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
             </Viewbox>
-            <TextBlock Text="多图复制" Margin="5,0,0,0" VerticalAlignment="Center" />
+            <TextBlock Text="多图复制" Margin="4,0,0,0" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
 
@@ -317,40 +330,53 @@
                 Grid.Column="2"
                 ToolTip="将队列合成为一张高清拼图并写入剪贴板"
                 Style="{StaticResource DockTealButtonStyle}"
-                Padding="8,6"
+                Padding="6,6"
                 Click="OnDeliverCollageClick">
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <Viewbox Width="14" Height="14" Stretch="Uniform" IsHitTestVisible="False">
+            <Viewbox Width="13" Height="13" Stretch="Uniform" IsHitTestVisible="False">
               <Path Data="{StaticResource IconCollageGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
             </Viewbox>
-            <TextBlock Text="智能拼图" Margin="5,0,0,0" VerticalAlignment="Center" />
+            <TextBlock Text="智能拼图" Margin="4,0,0,0" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
 
         <Button x:Name="OpenCollageBeautifyButton"
                 Grid.Column="4"
-                Width="32"
+                Width="28"
                 Padding="0"
                 ToolTip="拼图并进入美化预览"
                 Style="{StaticResource DockTealButtonStyle}"
                 Click="OnOpenCollageBeautifyClick">
-          <Viewbox Width="14" Height="14" Stretch="Uniform" IsHitTestVisible="False">
+          <Viewbox Width="13" Height="13" Stretch="Uniform" IsHitTestVisible="False">
             <Path Data="{StaticResource IconBeautifyGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
           </Viewbox>
         </Button>
 
-        <Button x:Name="DeliverPathsButton"
+        <Button x:Name="DeliverSaveAllButton"
                 Grid.Column="6"
+                ToolTip="将队列全部图片按导出格式与命名模板批量保存到固定目录"
+                Style="{StaticResource DockSubtleButtonStyle}"
+                Padding="6,6"
+                Click="OnDeliverSaveAllClick">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Viewbox Width="13" Height="13" Stretch="Uniform" IsHitTestVisible="False">
+              <Path Data="{StaticResource IconQuickSaveFolderGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+            </Viewbox>
+            <TextBlock Text="存至目录" Margin="4,0,0,0" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+
+        <Button x:Name="DeliverPathsButton"
+                Grid.Column="8"
                 ToolTip="复制本地图片绝对路径，直接粘贴给 Coding Agent / CLI"
                 Style="{StaticResource DockSubtleButtonStyle}"
-                Padding="8,6"
-                FontSize="12"
+                Padding="6,6"
                 Click="OnDeliverPathsClick">
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <Viewbox Width="14" Height="14" Stretch="Uniform" IsHitTestVisible="False">
+            <Viewbox Width="13" Height="13" Stretch="Uniform" IsHitTestVisible="False">
               <Path Data="{StaticResource IconCodePathGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
             </Viewbox>
-            <TextBlock Text="复制路径" Margin="5,0,0,0" VerticalAlignment="Center" />
+            <TextBlock Text="复制路径" Margin="4,0,0,0" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
       </Grid>

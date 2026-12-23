@@ -393,6 +393,11 @@ public sealed partial class HistoryGalleryWindow
 
         if (entryChanged || mediaChanged)
         {
+            if (IsLightboxOpen)
+            {
+                CloseLightbox();
+            }
+
             if (mediaChanged && !entryChanged && item is not null)
             {
                 _ = _thumbnailCache.RemoveByEntryId(item.EntryId);
@@ -423,6 +428,7 @@ public sealed partial class HistoryGalleryWindow
         CancelAndDetachCts(ref _previewLoadCts);
         PreviewImage.Source = null;
         PreviewLoadingText.Visibility = Visibility.Collapsed;
+        UpdatePreviewLightboxAffordance();
     }
 
     private void SchedulePreviewLoad(HistoryListItemViewModel item)
@@ -512,6 +518,7 @@ public sealed partial class HistoryGalleryWindow
 
                     window.PreviewImage.Source = decoded;
                     window.PreviewLoadingText.Visibility = Visibility.Collapsed;
+                    window.UpdatePreviewLightboxAffordance();
                 });
             }
             catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
@@ -542,15 +549,19 @@ public sealed partial class HistoryGalleryWindow
         DetailContentGrid.Visibility = Visibility.Visible;
 
         DetailTitleText.Text = item.DisplayTitle;
-        string processPart = string.IsNullOrWhiteSpace(item.Entry.SourceProcessName)
-            ? "未知进程"
-            : item.Entry.SourceProcessName;
-        DetailMetaText.Text = $"{processPart} · {item.CapturedTimeFullText} · {item.DimensionsAndSizeText} · {item.DeliveryBadgesText}";
+        string trimmedProcess = item.Entry.SourceProcessName?.Trim() ?? string.Empty;
+        bool includeProcessInMeta = !string.IsNullOrEmpty(trimmedProcess) &&
+            !string.Equals(item.DisplayTitle.Trim(), trimmedProcess, StringComparison.OrdinalIgnoreCase);
+        DetailMetaText.Text = includeProcessInMeta
+            ? $"{trimmedProcess} · {item.CapturedTimeFullText} · {item.DimensionsAndSizeText} · {item.DeliveryBadgesText}"
+            : $"{item.CapturedTimeFullText} · {item.DimensionsAndSizeText} · {item.DeliveryBadgesText}";
 
         DetailPinnedBadge.Visibility = item.IsPinned ? Visibility.Visible : Visibility.Collapsed;
         DetailRedactedBadge.Visibility = item.IsRedacted ? Visibility.Visible : Visibility.Collapsed;
         DetailRedactedBadgeText.Text = item.RedactionBadgeText;
         TogglePinEntryButton.Content = item.IsPinned ? "取消收藏" : "收藏";
+        CopyPathButton.IsEnabled = _bridge.CopyFilePath is not null;
+        UpdatePreviewLightboxAffordance();
 
         UpdateOcrSection(item);
     }

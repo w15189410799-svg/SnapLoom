@@ -266,6 +266,54 @@ public sealed class ExportPreferencesAndEncoderTests
         }
     }
 
+    [Fact]
+    public void ExportPreferences_DefaultSaveToQuickSaveDirectory_DefaultsFalseAndRoundTripsSafely()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "SnapLoom_DefaultQuickSave_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            ExportPreferences defaults = new ExportPreferences().Normalize();
+            Assert.False(defaults.DefaultSaveToQuickSaveDirectory);
+
+            ExportPreferences enabled = (defaults with { DefaultSaveToQuickSaveDirectory = true }).Normalize();
+            Assert.True(enabled.DefaultSaveToQuickSaveDirectory);
+
+            // 旧版 config.json 不含 defaultSaveToQuickSaveDirectory 字段时平滑默认为 false
+            string configPath = Path.Combine(tempDir, "config.json");
+            const string legacyJson = """
+            {
+              "schemaVersion": 1,
+              "export": {
+                "defaultFormat": "Png",
+                "autoSaveOnCopy": false
+              }
+            }
+            """;
+            File.WriteAllText(configPath, legacyJson, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+            JsonAppConfigStore store = new(configPath);
+            AppConfigLoadResult loaded = store.Load();
+            Assert.True(loaded.LoadedFromDisk);
+            Assert.False(loaded.RecoveredFromCorruption);
+            Assert.False(loaded.Config.Export.DefaultSaveToQuickSaveDirectory);
+
+            store.Save(loaded.Config with
+            {
+                Export = loaded.Config.Export with { DefaultSaveToQuickSaveDirectory = true }
+            });
+            AppConfigLoadResult reloaded = store.Load();
+            Assert.True(reloaded.Config.Export.DefaultSaveToQuickSaveDirectory);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
     private static CapturedImage CreateGradientImage(int width, int height)
     {
         int stride = width * 4;

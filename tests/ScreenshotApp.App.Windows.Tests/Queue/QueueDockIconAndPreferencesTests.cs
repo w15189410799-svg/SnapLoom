@@ -76,8 +76,9 @@ public sealed class QueueDockIconAndPreferencesTests
 
                 QueueDockWindow dock = manager.DockWindow;
 
-                // 所有 13 个队列胶囊操作与参数按钮必须包含共享矢量 Path 图标与非空中文 ToolTip，且统一深色 ToolTip 样式已加载
-                Assert.Equal(13, dock.ActionAndOptionButtons.Count);
+                // 所有 14 个队列胶囊操作与参数按钮必须包含共享矢量 Path 图标与非空中文 ToolTip，且统一深色 ToolTip 样式已加载
+                Assert.Equal(14, dock.ActionAndOptionButtons.Count);
+                Assert.Contains(dock.DeliverSaveAllButtonControl, dock.ActionAndOptionButtons);
                 foreach (Button button in dock.ActionAndOptionButtons)
                 {
                     Assert.False(button.Content is string, $"Dock button '{button.Name}' must not use raw text content.");

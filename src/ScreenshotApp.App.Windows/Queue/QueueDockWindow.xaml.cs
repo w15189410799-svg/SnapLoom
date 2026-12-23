@@ -29,11 +29,11 @@ public sealed partial class QueueDockWindow : Window
     private const double ThumbnailTileGap = 6.0;
     private const double ReorderDragThresholdDip = 6.0;
 
-    private static readonly SolidColorBrush TileNormalBorderBrush = CreateFrozenBrush(Color.FromArgb(65, 255, 255, 255));
-    private static readonly SolidColorBrush TileDropTargetBorderBrush = CreateFrozenBrush(Color.FromRgb(56, 189, 248));
+    private static readonly SolidColorBrush TileNormalBorderBrush = CreateFrozenBrush(Color.FromArgb(34, 255, 255, 255));
+    private static readonly SolidColorBrush TileDropTargetBorderBrush = CreateFrozenBrush(Color.FromRgb(75, 123, 245));
     private static readonly SolidColorBrush TileDraggingBorderBrush = CreateFrozenBrush(Color.FromRgb(20, 184, 166));
-    private static readonly SolidColorBrush TileBackgroundBrush = CreateFrozenBrush(Color.FromRgb(26, 32, 42));
-    private static readonly SolidColorBrush StepBadgeBrush = CreateFrozenBrush(Color.FromArgb(220, 15, 23, 42));
+    private static readonly SolidColorBrush TileBackgroundBrush = CreateFrozenBrush(Color.FromRgb(20, 20, 23));
+    private static readonly SolidColorBrush StepBadgeBrush = CreateFrozenBrush(Color.FromArgb(224, 14, 14, 17));
     private static readonly SolidColorBrush SuccessBannerBg = CreateFrozenBrush(Color.FromArgb(40, 20, 184, 166));
     private static readonly SolidColorBrush SuccessBannerBorder = CreateFrozenBrush(Color.FromArgb(110, 20, 184, 166));
     private static readonly SolidColorBrush SuccessBannerText = CreateFrozenBrush(Color.FromRgb(153, 246, 228));
@@ -91,6 +91,7 @@ public sealed partial class QueueDockWindow : Window
         DeliverMultiCopyButton,
         DeliverCollageButton,
         OpenCollageBeautifyButton,
+        DeliverSaveAllButton,
         DeliverPathsButton,
         LayoutVerticalButton,
         LayoutHorizontalButton,
@@ -114,6 +115,8 @@ public sealed partial class QueueDockWindow : Window
     internal Button ToggleCollageBeautifyButtonControl => ToggleCollageBeautifyButton;
 
     internal Button OpenCollageBeautifyButtonControl => OpenCollageBeautifyButton;
+
+    internal Button DeliverSaveAllButtonControl => DeliverSaveAllButton;
 
     public void UpdateItems(IReadOnlyList<StagingQueueItem> items)
     {
@@ -620,6 +623,8 @@ public sealed partial class QueueDockWindow : Window
     private void OnDeliverCollageClick(object sender, RoutedEventArgs e) => _ = _manager.DeliverSmartCollage();
 
     private void OnOpenCollageBeautifyClick(object sender, RoutedEventArgs e) => _ = _manager.RequestOpenSmartCollageBeautifyPreview();
+
+    private void OnDeliverSaveAllClick(object sender, RoutedEventArgs e) => _ = _manager.DeliverBatchSaveToFixedDirectory();
 
     private void OnDeliverPathsClick(object sender, RoutedEventArgs e) => _ = _manager.DeliverFormattedPaths();
 

@@ -65,6 +65,9 @@ public partial class ExportSettingsSection : UserControl
 
             ApplyQuickSaveDirectoryPresentation(_currentPreferences, snapshot, canEdit);
 
+            DefaultSaveToQuickSaveToggle.IsChecked = _currentPreferences.DefaultSaveToQuickSaveDirectory;
+            DefaultSaveToQuickSaveToggle.IsEnabled = canEdit;
+
             AutoSaveOnCopyToggle.IsChecked = _currentPreferences.AutoSaveOnCopy;
             AutoSaveOnCopyToggle.IsEnabled = canEdit;
         }
@@ -311,6 +314,19 @@ public partial class ExportSettingsSection : UserControl
     private void OnOpenQuickSaveDirectoryClick(object sender, RoutedEventArgs e)
     {
         _bridge.OpenQuickSaveDirectory?.Invoke();
+    }
+
+    private void OnDefaultSaveToQuickSaveChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isBinding)
+        {
+            return;
+        }
+
+        PublishPreferences(_currentPreferences with
+        {
+            DefaultSaveToQuickSaveDirectory = DefaultSaveToQuickSaveToggle.IsChecked == true
+        });
     }
 
     private void OnAutoSaveOnCopyChanged(object sender, RoutedEventArgs e)

@@ -78,9 +78,20 @@ public sealed class HistoryListItemViewModel : INotifyPropertyChanged
                 ? local.ToString("HH:mm:ss", CultureInfo.InvariantCulture)
                 : local.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture);
 
-            return string.IsNullOrWhiteSpace(_entry.SourceProcessName)
-                ? timeText
-                : $"{_entry.SourceProcessName} · {timeText}";
+            if (string.IsNullOrWhiteSpace(_entry.SourceProcessName))
+            {
+                return timeText;
+            }
+
+            string trimmedTitle = _entry.SourceWindowTitle?.Trim() ?? string.Empty;
+            string trimmedProcess = _entry.SourceProcessName.Trim();
+            if (string.IsNullOrEmpty(trimmedTitle) ||
+                string.Equals(trimmedTitle, trimmedProcess, StringComparison.OrdinalIgnoreCase))
+            {
+                return timeText;
+            }
+
+            return $"{trimmedProcess} · {timeText}";
         }
     }
 

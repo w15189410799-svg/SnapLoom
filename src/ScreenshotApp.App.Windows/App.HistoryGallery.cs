@@ -147,6 +147,7 @@ public partial class App
                 ? Task.FromResult(new HistoryOcrOutcome(false, string.Empty, "历史存储尚未初始化"))
                 : RecognizeAndSaveHistoryOcrAsyncCore(_historyStore, _ocrService, entry, ct),
         CopyText = CopyTextToClipboard,
+        CopyFilePath = CopyHistoryFilePathForGallery,
         RevealInExplorer = RevealHistoryEntryInExplorer
     };
 
@@ -180,6 +181,11 @@ public partial class App
 
     private HistoryActionOutcome SaveHistoryImageForGallery(HistoryEntry entry, bool bypassHistory)
     {
+        if (ShouldRouteSaveAsToQuickSave(_appConfig.Export))
+        {
+            return QuickSaveHistoryImageForGallery(entry, bypassHistory);
+        }
+
         if (!TryLoadHistoryImage(entry, out _, out CapturedImage? image))
         {
             return new HistoryActionOutcome(false, "原图不存在或无法读取");
@@ -329,6 +335,32 @@ public partial class App
             ? $"{result.Notice.Title}：{result.Notice.Message}"
             : result.Succeeded ? "自定义动作执行完成" : "自定义动作执行失败";
         return new HistoryActionOutcome(result.Succeeded, message);
+    }
+
+    private HistoryActionOutcome CopyHistoryFilePathForGallery(HistoryEntry entry)
+    {
+        return CopyHistoryFilePathCore(_historyStore, entry, CopyTextToClipboard);
+    }
+
+    internal static HistoryActionOutcome CopyHistoryFilePathCore(
+        DiskHistoryStore? store,
+        HistoryEntry entry,
+        Func<string, bool> copyText)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(copyText);
+
+        if (store is null ||
+            !store.TryGetImagePath(entry, out string fullPath) ||
+            string.IsNullOrWhiteSpace(fullPath) ||
+            !File.Exists(fullPath))
+        {
+            return new HistoryActionOutcome(false, "历史原图文件不存在");
+        }
+
+        return copyText(fullPath)
+            ? new HistoryActionOutcome(true, "已复制文件路径")
+            : new HistoryActionOutcome(false, "剪贴板被占用，请稍后重试");
     }
 
     private HistoryActionOutcome RevealHistoryEntryInExplorer(HistoryEntry entry)

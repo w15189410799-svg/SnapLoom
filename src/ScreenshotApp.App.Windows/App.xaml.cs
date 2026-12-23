@@ -112,12 +112,20 @@ public partial class App : Application, IDisposable
             initialPreferences: _appConfig.Queue);
         _queueDockManager.BeautifyPreferencesProvider = () => _appConfig.Beautify;
         _queueDockManager.QueueCustomActionsProvider = GetEnabledQueueCustomActions;
+        _queueDockManager.BatchSaveToFixedDirectoryHandler = items => BatchQuickSaveQueueCore(
+            items,
+            queueStore,
+            _appConfig.Export,
+            _lastSaveDirectory,
+            DateTimeOffset.Now,
+            _lastQueueSourceWindowTitle);
         _queueDockManager.CustomActionRequested += OnQueueCustomActionRequested;
         _queueDockManager.OpenSmartCollageBeautifyPreviewRequested += OnQueueCollageBeautifyPreviewRequested;
         _queueDockManager.ContinueCaptureRequested += OnTriggerCaptureRequested;
         _queueDockManager.DeliveryStarting += OnQueueDeliveryStarting;
         _queueDockManager.DeliveryFinished += OnQueueDeliveryFinished;
         _queueDockManager.DeliveryCompleted += OnQueueDeliveryCompleted;
+        _queueDockManager.BatchSaveCompleted += OnQueueBatchSaveCompleted;
         _queueDockManager.PreferencesChanged += OnQueuePreferencesChanged;
         _queueDockManager.PruneCacheSafe();
 
@@ -295,12 +303,14 @@ public partial class App : Application, IDisposable
         {
             _queueDockManager.BeautifyPreferencesProvider = null;
             _queueDockManager.QueueCustomActionsProvider = null;
+            _queueDockManager.BatchSaveToFixedDirectoryHandler = null;
             _queueDockManager.CustomActionRequested -= OnQueueCustomActionRequested;
             _queueDockManager.OpenSmartCollageBeautifyPreviewRequested -= OnQueueCollageBeautifyPreviewRequested;
             _queueDockManager.ContinueCaptureRequested -= OnTriggerCaptureRequested;
             _queueDockManager.DeliveryStarting -= OnQueueDeliveryStarting;
             _queueDockManager.DeliveryFinished -= OnQueueDeliveryFinished;
             _queueDockManager.DeliveryCompleted -= OnQueueDeliveryCompleted;
+            _queueDockManager.BatchSaveCompleted -= OnQueueBatchSaveCompleted;
             _queueDockManager.PreferencesChanged -= OnQueuePreferencesChanged;
             _queueDockManager.Dispose();
             _queueDockManager = null;
@@ -818,7 +828,10 @@ public partial class App : Application, IDisposable
                     break;
 
                 case SelectionOutcomeKind.SaveAsPng:
-                    if (SaveImageWithDialog(args.Image, owner: null, args.SourceWindowTitle, out byte[]? savedPngBytes))
+                    bool saveSucceeded = ShouldRouteSaveAsToQuickSave(_appConfig.Export)
+                        ? QuickSaveImage(args.Image, args.SourceWindowTitle, out byte[]? savedPngBytes, out _, out _)
+                        : SaveImageWithDialog(args.Image, owner: null, args.SourceWindowTitle, out savedPngBytes);
+                    if (saveSucceeded)
                     {
                         RecordHistoryCapture(
                             args.Image,
@@ -1002,7 +1015,10 @@ public partial class App : Application, IDisposable
                     break;
 
                 case ScrollingCaptureExportKind.SaveAsPng:
-                    if (SaveImageWithDialog(image, owner: null, args.SourceWindowTitle, out byte[]? savedPngBytes))
+                    bool scrollSaveSucceeded = ShouldRouteSaveAsToQuickSave(_appConfig.Export)
+                        ? QuickSaveImage(image, args.SourceWindowTitle, out byte[]? savedPngBytes, out _, out _)
+                        : SaveImageWithDialog(image, owner: null, args.SourceWindowTitle, out savedPngBytes);
+                    if (scrollSaveSucceeded)
                     {
                         RecordHistoryCapture(
                             image,
@@ -1146,6 +1162,24 @@ public partial class App : Application, IDisposable
             };
 
             _trayIcon?.ShowBalloonTip("队列交付完成", summary, TrayBalloonIcon.Info);
+        }
+    }
+
+    private void OnQueueBatchSaveCompleted(QueueBatchSaveResult result)
+    {
+        if (!result.Succeeded)
+        {
+            if (_queueDockManager is { IsDockVisible: false })
+            {
+                _trayIcon?.ShowBalloonTip("批量保存失败", result.Message, TrayBalloonIcon.Warning);
+            }
+
+            return;
+        }
+
+        if (_queueDockManager is { IsDockVisible: false })
+        {
+            _trayIcon?.ShowBalloonTip("队列批量保存完成", result.Message, TrayBalloonIcon.Info);
         }
     }
 

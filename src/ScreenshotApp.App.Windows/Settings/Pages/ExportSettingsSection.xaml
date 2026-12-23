@@ -118,6 +118,24 @@
 
       <Border Height="1" Background="{StaticResource SettingsDividerBrush}" Margin="0,0,0,12" />
 
+      <!-- 保存按钮 / Ctrl+S 默认直存固定目录 -->
+      <Grid Margin="0,0,0,12">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <StackPanel>
+          <TextBlock Text="保存按钮 / Ctrl+S 默认直存固定目录" Style="{StaticResource SettingsRowLabelStyle}" />
+          <TextBlock Text="开启后点击保存或按 Ctrl+S 直接免弹窗存入上方固定目录，免去反复点选目录。"
+                     Style="{StaticResource SettingsHintTextStyle}" Margin="0,2,12,0" />
+        </StackPanel>
+        <CheckBox x:Name="DefaultSaveToQuickSaveToggle" Grid.Column="1"
+                  Style="{StaticResource SettingsToggleSwitchStyle}"
+                  Checked="OnDefaultSaveToQuickSaveChanged" Unchecked="OnDefaultSaveToQuickSaveChanged" />
+      </Grid>
+
+      <Border Height="1" Background="{StaticResource SettingsDividerBrush}" Margin="0,0,0,12" />
+
       <!-- 复制时自动静默保存 -->
       <Grid>
         <Grid.ColumnDefinitions>

@@ -99,6 +99,11 @@ public sealed class HistoryWindowBridge
 
     public required Func<string, bool> CopyText { get; init; }
 
+    /// <summary>
+    /// 复制历史原图完整本地绝对路径到剪贴板（走原生 Win32 OpenClipboard）。
+    /// </summary>
+    public Func<HistoryEntry, HistoryActionOutcome>? CopyFilePath { get; init; }
+
     public required Func<HistoryEntry, HistoryActionOutcome> RevealInExplorer { get; init; }
 
     public void NotifyStateChanged()

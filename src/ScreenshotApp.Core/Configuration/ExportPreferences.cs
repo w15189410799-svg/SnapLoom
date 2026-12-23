@@ -41,6 +41,8 @@ public sealed record ExportPreferences
 
     public bool AutoSaveOnCopy { get; init; }
 
+    public bool DefaultSaveToQuickSaveDirectory { get; init; }
+
     public int GetEffectiveJpegQuality()
     {
         return Math.Clamp(JpegQuality ?? LossyQuality, MinLossyQuality, MaxLossyQuality);
@@ -86,7 +88,8 @@ public sealed record ExportPreferences
             WebpQuality = clampedWebpQuality,
             FileNameTemplate = normalizedTemplate,
             QuickSaveDirectory = normalizedDir,
-            AutoSaveOnCopy = AutoSaveOnCopy
+            AutoSaveOnCopy = AutoSaveOnCopy,
+            DefaultSaveToQuickSaveDirectory = DefaultSaveToQuickSaveDirectory
         };
     }
 

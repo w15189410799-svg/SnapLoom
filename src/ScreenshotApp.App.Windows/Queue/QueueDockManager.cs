@@ -24,6 +24,16 @@ public sealed record CollageBeautifyPreviewRequest(
     IReadOnlyList<Guid> SourceItemIds);
 
 /// <summary>
+/// 连拍队列批量保存到固定目录的结构化结果。
+/// </summary>
+public sealed record QueueBatchSaveResult(
+    bool Succeeded,
+    int SavedCount,
+    string TargetDirectory,
+    string Message,
+    IReadOnlyList<string> SavedFilePaths);
+
+/// <summary>
 /// 协调连拍暂存队列、三形态交付服务与桌面悬浮队列胶囊（QueueDockWindow）的生命周期：
 /// - 响应 StagingQueueController.Changed（基于单调版本号防止旧快照覆盖新状态）；
 /// - 按用户确认策略：默认浮现于最后一次入队截图所在显示器工作区右下角（避开任务栏），支持拖拽位置；
@@ -86,6 +96,8 @@ public sealed class QueueDockManager : IDisposable
 
     public event Action<QueueDeliveryResult>? DeliveryCompleted;
 
+    public event Action<QueueBatchSaveResult>? BatchSaveCompleted;
+
     public event Action<QueuePreferences>? PreferencesChanged;
 
     public event Action? QueueStateChanged;
@@ -103,6 +115,11 @@ public sealed class QueueDockManager : IDisposable
     /// 当前已启用且支持 Queue/Both 作用域的自定义动作提供者；为空或返回空列表时队列胶囊完全隐藏入口。
     /// </summary>
     public Func<IReadOnlyList<CustomActionConfig>>? QueueCustomActionsProvider { get; set; }
+
+    /// <summary>
+    /// 连拍队列一键批量保存到固定目录处理器（按当前队列显示顺序无覆盖落盘，严禁重复写入历史库）。
+    /// </summary>
+    public Func<IReadOnlyList<StagingQueueItem>, QueueBatchSaveResult>? BatchSaveToFixedDirectoryHandler { get; set; }
 
     public int QueueCount => _queue.Count;
 
@@ -506,6 +523,63 @@ public sealed class QueueDockManager : IDisposable
             }
 
             HandleDeliveryOutcome(result);
+            return result;
+        }
+        finally
+        {
+            DeliveryFinished?.Invoke();
+        }
+    }
+
+    public QueueBatchSaveResult DeliverBatchSaveToFixedDirectory()
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        DeliveryStarting?.Invoke();
+        try
+        {
+            IReadOnlyList<StagingQueueItem> items = _queue.GetItemsSnapshot();
+            QueueBatchSaveResult result;
+            if (items.Count == 0)
+            {
+                result = new QueueBatchSaveResult(false, 0, string.Empty, "当前连拍队列为空，无法保存。", []);
+            }
+            else if (BatchSaveToFixedDirectoryHandler is null)
+            {
+                result = new QueueBatchSaveResult(false, 0, string.Empty, "批量保存功能尚未初始化。", []);
+            }
+            else
+            {
+                try
+                {
+                    result = BatchSaveToFixedDirectoryHandler(items);
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"[QueueDock] DeliverBatchSaveToFixedDirectory failed: {ex}");
+                    result = new QueueBatchSaveResult(false, 0, string.Empty, $"批量保存失败：{ex.Message}", []);
+                }
+
+                if (result.Succeeded && ClearQueueAfterDelivery)
+                {
+                    Guid[] deliveredIds = new Guid[items.Count];
+                    for (int i = 0; i < items.Count; i++)
+                    {
+                        deliveredIds[i] = items[i].Id;
+                    }
+
+                    _ = _deliveryService.RemoveDeliveredItems(deliveredIds);
+                }
+            }
+
+            if (_dockWindow is { IsVisible: true } && !string.IsNullOrWhiteSpace(result.Message))
+            {
+                string feedbackText = result.Succeeded && !result.Message.StartsWith('✓')
+                    ? $"✓ {result.Message}"
+                    : result.Message;
+                _dockWindow.ShowFeedback(feedbackText, isError: !result.Succeeded);
+            }
+
+            BatchSaveCompleted?.Invoke(result);
             return result;
         }
         finally

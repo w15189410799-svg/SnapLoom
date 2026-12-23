@@ -203,6 +203,25 @@ public sealed class HistoryThumbnailCache : IDisposable
     }
 
     /// <summary>
+    /// 零文件占锁全分辨率异步解码（供窗口内灯箱放大预览无缝替换降采样图，绝不使用 BitmapImage.UriSource）。
+    /// </summary>
+    public Task<BitmapSource?> DecodeFullImageAsync(
+        HistoryEntry entry,
+        Func<HistoryEntry, byte[]?> readImageBytes,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(readImageBytes);
+
+        return DecodeWithGateAsync(
+            entry,
+            readImageBytes,
+            maxDecodePixelWidth: 0,
+            maxDecodePixelHeight: 0,
+            cancellationToken);
+    }
+
+    /// <summary>
     /// 按编码帧真实像素宽高计算安全的目标解码尺寸：仅在超限时等比缩减，绝不对小图/竖屏缩略图反向放大，
     /// 并对超长滚动图按 maxPixelHeight 限高避免解码爆内存。
     /// </summary>

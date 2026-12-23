@@ -130,7 +130,8 @@ public partial class App
                 copyFileAction: CopyRecordingFileToClipboard,
                 openLocationAction: RevealRecordingFileInExplorer,
                 compatiblePipelineActions: compatibleActions,
-                runPipelineAction: OnRecordingCustomActionRequested);
+                runPipelineAction: OnRecordingCustomActionRequested,
+                copyPathAction: CopyTextToClipboard);
             toast.Closed += OnRecordingCompletionToastClosed;
             _recordingCompletionToast = toast;
 

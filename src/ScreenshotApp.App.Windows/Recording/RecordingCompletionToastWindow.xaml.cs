@@ -24,13 +24,15 @@ namespace ScreenshotApp.App.Windows.Recording;
 public sealed partial class RecordingCompletionToastWindow : Window
 {
     public const int DefaultAutoCloseSeconds = 10;
+    public const int MinFeedbackCountdownSeconds = 4;
 
-    private static readonly SolidColorBrush Mp4BadgeBrush = CreateFrozenBrush(Color.FromRgb(2, 132, 199));
-    private static readonly SolidColorBrush GifBadgeBrush = CreateFrozenBrush(Color.FromRgb(13, 148, 136));
+    private static readonly SolidColorBrush Mp4BadgeBrush = CreateFrozenBrush(Color.FromRgb(59, 110, 240));
+    private static readonly SolidColorBrush GifBadgeBrush = CreateFrozenBrush(Color.FromRgb(15, 118, 110));
 
     private readonly RecordingCompletedInfo _completedInfo;
     private readonly Func<string, bool> _copyFileAction;
     private readonly Action<string> _openLocationAction;
+    private readonly Func<string, bool>? _copyPathAction;
     private readonly Action<CustomActionConfig, RecordingCompletedInfo>? _runPipelineAction;
     private readonly IReadOnlyList<CustomActionConfig> _compatibleActions;
     private readonly DispatcherTimer _autoCloseTimer;
@@ -53,7 +55,8 @@ public sealed partial class RecordingCompletionToastWindow : Window
         Action<string> openLocationAction,
         IReadOnlyList<CustomActionConfig>? compatiblePipelineActions = null,
         Action<CustomActionConfig, RecordingCompletedInfo>? runPipelineAction = null,
-        int autoCloseSeconds = DefaultAutoCloseSeconds)
+        int autoCloseSeconds = DefaultAutoCloseSeconds,
+        Func<string, bool>? copyPathAction = null)
     {
         ArgumentNullException.ThrowIfNull(completedInfo);
         ArgumentNullException.ThrowIfNull(copyFileAction);
@@ -62,6 +65,7 @@ public sealed partial class RecordingCompletionToastWindow : Window
         _completedInfo = completedInfo;
         _copyFileAction = copyFileAction;
         _openLocationAction = openLocationAction;
+        _copyPathAction = copyPathAction;
         _runPipelineAction = runPipelineAction;
         _compatibleActions = FilterCompatibleRecordingActions(compatiblePipelineActions);
         _remainingSeconds = Math.Max(1, autoCloseSeconds);
@@ -103,6 +107,8 @@ public sealed partial class RecordingCompletionToastWindow : Window
     internal string DisplayedStatus => StatusMessageText.Text;
 
     internal Button CopyFileButtonControl => CopyFileButton;
+
+    internal Button CopyPathButtonControl => CopyPathButton;
 
     internal Button OpenLocationButtonControl => OpenLocationButton;
 
@@ -245,6 +251,7 @@ public sealed partial class RecordingCompletionToastWindow : Window
         StatusMessageText.Text = _completedInfo.CopiedToClipboard
             ? "已复制到剪贴板，按 Ctrl+V 粘贴 · 可直接拖拽发送"
             : "录屏已保存（剪贴板被占用，可点下方复制）";
+        CopyPathButton.IsEnabled = _copyPathAction is not null;
         UpdateCountdownLabel();
 
         if (_compatibleActions.Count > 0 && _runPipelineAction is not null)
@@ -340,6 +347,48 @@ public sealed partial class RecordingCompletionToastWindow : Window
         StatusMessageText.Text = copied
             ? "已重新复制到剪贴板，按 Ctrl+V 粘贴"
             : "剪贴板当前被占用，请稍后重试";
+    }
+
+    private void OnCopyPathClick(object sender, RoutedEventArgs e)
+    {
+        if (_copyPathAction is null)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(OutputFilePath))
+        {
+            StatusMessageText.Text = "复制路径失败：录屏文件路径为空";
+            RefreshCountdownAtLeast(MinFeedbackCountdownSeconds);
+            return;
+        }
+
+        bool copied = false;
+        string? errorDetail = null;
+        try
+        {
+            copied = _copyPathAction(OutputFilePath);
+        }
+        catch (Exception ex)
+        {
+            errorDetail = ex.Message;
+        }
+
+        StatusMessageText.Text = copied
+            ? "已复制文件路径，按 Ctrl+V 粘贴"
+            : string.IsNullOrWhiteSpace(errorDetail)
+                ? "复制路径失败：剪贴板当前被占用，请稍后重试"
+                : $"复制路径失败：{errorDetail}";
+        RefreshCountdownAtLeast(MinFeedbackCountdownSeconds);
+    }
+
+    private void RefreshCountdownAtLeast(int minSeconds)
+    {
+        if (_remainingSeconds < minSeconds)
+        {
+            _remainingSeconds = minSeconds;
+            UpdateCountdownLabel();
+        }
     }
 
     private void OnOpenLocationClick(object sender, RoutedEventArgs e)

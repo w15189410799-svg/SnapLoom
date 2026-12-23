@@ -188,13 +188,40 @@ public sealed partial class HistoryGalleryWindow : Window
         if (modifiers == ModifierKeys.None && key == Key.Escape)
         {
             e.Handled = true;
-            if (IsClearConfirmVisible)
+            if (IsLightboxOpen)
+            {
+                CloseLightbox();
+            }
+            else if (IsClearConfirmVisible)
             {
                 HideClearConfirmBanner();
             }
             else
             {
                 Close();
+            }
+
+            return;
+        }
+
+        if (IsLightboxOpen)
+        {
+            HandleLightboxKeyDown(key, modifiers, e);
+            return;
+        }
+
+        if (modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && key == Key.C)
+        {
+            bool hasTextSelection = (SearchTextBox.IsKeyboardFocusWithin && SearchTextBox.SelectionLength > 0) ||
+                (OcrTextBox.IsKeyboardFocusWithin && OcrTextBox.SelectionLength > 0);
+            if (!hasTextSelection)
+            {
+                FlushPendingSearchIfNeeded();
+                if (_selectedItem is not null && _bridge.CopyFilePath is not null)
+                {
+                    e.Handled = true;
+                    TriggerCopySelectedFilePath();
+                }
             }
 
             return;
@@ -322,6 +349,13 @@ public sealed partial class HistoryGalleryWindow : Window
             return;
         }
 
+        if (modifiers == ModifierKeys.None && key == Key.Z)
+        {
+            e.Handled = true;
+            OpenLightbox();
+            return;
+        }
+
         if (modifiers == ModifierKeys.None && key == Key.Delete)
         {
             e.Handled = true;
@@ -362,6 +396,7 @@ public sealed partial class HistoryGalleryWindow : Window
         _isClosed = true;
 
         // 第 1 步：取消全部窗口级 CTS（各在途异步任务在其 finally 退出后安全 Dispose，杜绝并发 ObjectDisposedException）
+        CloseLightbox();
         CancelAndDetachCts(ref _previewLoadCts);
         CancelActiveOcr();
         CancelAndDetachCts(ref _customActionCts);

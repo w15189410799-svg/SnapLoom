@@ -24,14 +24,45 @@
       </ResourceDictionary.MergedDictionaries>
       <BooleanToVisibilityConverter x:Key="BoolToVis" />
 
-      <Style x:Key="HistoryChipRadioStyle" TargetType="RadioButton" BasedOn="{StaticResource SettingsSegmentRadioStyle}">
+      <Style x:Key="HistoryChipRadioStyle" TargetType="RadioButton">
+        <Setter Property="Foreground" Value="{StaticResource SettingsTextSecondaryBrush}" />
+        <Setter Property="FontSize" Value="12" />
         <Setter Property="Padding" Value="10,5" />
-        <Setter Property="Margin" Value="0,0,6,0" />
+        <Setter Property="Margin" Value="0,0,5,0" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="RadioButton">
+              <Border x:Name="Border"
+                      Background="#FF111114"
+                      BorderBrush="#15FFFFFF"
+                      BorderThickness="1"
+                      CornerRadius="6"
+                      Padding="{TemplateBinding Padding}"
+                      SnapsToDevicePixels="True">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="Border" Property="Background" Value="#FF1E1E24" />
+                  <Setter Property="Foreground" Value="{StaticResource SettingsTextPrimaryBrush}" />
+                </Trigger>
+                <Trigger Property="IsChecked" Value="True">
+                  <Setter TargetName="Border" Property="Background" Value="#FF25252B" />
+                  <Setter TargetName="Border" Property="BorderBrush" Value="#2EFFFFFF" />
+                  <Setter Property="Foreground" Value="#FFFFFFFF" />
+                  <Setter Property="FontWeight" Value="SemiBold" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
       </Style>
 
       <Style x:Key="HistoryListItemStyle" TargetType="ListBoxItem">
         <Setter Property="Padding" Value="0" />
-        <Setter Property="Margin" Value="6,3" />
+        <Setter Property="Margin" Value="6,2.5" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Template">
@@ -41,19 +72,89 @@
                       Background="{StaticResource SettingsCardBgBrush}"
                       BorderBrush="{StaticResource SettingsCardBorderBrush}"
                       BorderThickness="1"
-                      CornerRadius="7"
+                      CornerRadius="8"
                       Padding="8,7"
                       SnapsToDevicePixels="True">
                 <ContentPresenter />
               </Border>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                  <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource SettingsSurfaceHoverBrush}" />
-                  <Setter TargetName="ItemBorder" Property="BorderBrush" Value="#2EFFFFFF" />
+                  <Setter TargetName="ItemBorder" Property="Background" Value="#FF1B1B20" />
+                  <Setter TargetName="ItemBorder" Property="BorderBrush" Value="#24FFFFFF" />
                 </Trigger>
                 <Trigger Property="IsSelected" Value="True">
-                  <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource SettingsAccentSoftBrush}" />
-                  <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{StaticResource SettingsAccentBrush}" />
+                  <Setter TargetName="ItemBorder" Property="Background" Value="#FF222229" />
+                  <Setter TargetName="ItemBorder" Property="BorderBrush" Value="#664B7BF5" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <Style x:Key="PreviewZoomPillButtonStyle" TargetType="Button">
+        <Setter Property="Foreground" Value="#FFE4E4EA" />
+        <Setter Property="Background" Value="#CC141417" />
+        <Setter Property="BorderBrush" Value="#24FFFFFF" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="Padding" Value="9,4" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="PillBorder"
+                      Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}"
+                      CornerRadius="12"
+                      Padding="{TemplateBinding Padding}"
+                      SnapsToDevicePixels="True">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="PillBorder" Property="Background" Value="#EB25252B" />
+                  <Setter TargetName="PillBorder" Property="BorderBrush" Value="#40FFFFFF" />
+                  <Setter Property="Foreground" Value="#FFFFFFFF" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="PillBorder" Property="Opacity" Value="0.88" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+      <Style x:Key="LightboxToolbarButtonStyle" TargetType="Button">
+        <Setter Property="Foreground" Value="#FFF4F4F6" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="MinWidth" Value="28" />
+        <Setter Property="Height" Value="26" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="Margin" Value="1,0" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="BtnBorder"
+                      Background="{TemplateBinding Background}"
+                      CornerRadius="6"
+                      Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#26FFFFFF" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#3CFFFFFF" />
                 </Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>
@@ -256,21 +357,44 @@
             <RowDefinition Height="Auto" />
           </Grid.RowDefinitions>
 
-          <!-- 预览图画布 -->
-          <Border Grid.Row="0" Background="#FF0E0E11" BorderBrush="{StaticResource SettingsCardBorderBrush}"
-                  BorderThickness="1" CornerRadius="8" Padding="10" ClipToBounds="True">
+          <!-- 预览图画布（点击或点右下角微胶囊展开窗口内全画布灯箱） -->
+          <Border x:Name="PreviewCanvasBorder"
+                  Grid.Row="0"
+                  Background="#FF0D0D10"
+                  BorderBrush="{StaticResource SettingsCardBorderBrush}"
+                  BorderThickness="1"
+                  CornerRadius="8"
+                  Padding="8"
+                  ClipToBounds="True"
+                  MouseLeftButtonUp="OnPreviewCanvasMouseLeftButtonUp">
             <Grid>
               <Image x:Name="PreviewImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"
                      SnapsToDevicePixels="True" />
               <TextBlock x:Name="PreviewLoadingText" Text="正在加载预览..." FontSize="12"
                          Foreground="{StaticResource SettingsTextMutedBrush}"
                          HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+              <Button x:Name="OpenLightboxButton"
+                      Visibility="Collapsed"
+                      HorizontalAlignment="Right"
+                      VerticalAlignment="Bottom"
+                      Margin="0,0,2,2"
+                      ToolTip="放大查看与缩放拖拽 (Z)"
+                      Style="{StaticResource PreviewZoomPillButtonStyle}"
+                      Click="OnOpenLightboxButtonClick">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <Path Width="12" Height="12" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                        StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                        Data="M 6.8,2.2 A 4.6,4.6 0 1 0 6.8,11.4 A 4.6,4.6 0 1 0 6.8,2.2 Z M 10.2,10.2 L 13.8,13.8 M 5.1,6.8 L 8.5,6.8 M 6.8,5.1 L 6.8,8.5"
+                        Margin="0,0,5,0" VerticalAlignment="Center" IsHitTestVisible="False" />
+                  <TextBlock Text="点击放大" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
             </Grid>
           </Border>
 
           <!-- 紧凑元信息 -->
           <Border Grid.Row="1" Background="{StaticResource SettingsCardBgBrush}" BorderBrush="{StaticResource SettingsCardBorderBrush}"
-                  BorderThickness="1" CornerRadius="7" Padding="12,8" Margin="0,10,0,0">
+                  BorderThickness="1" CornerRadius="7" Padding="11,6" Margin="0,8,0,0">
             <Grid>
               <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -279,66 +403,69 @@
               <DockPanel Grid.Row="0">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                   <Border x:Name="DetailPinnedBadge" Visibility="Collapsed" Background="#26F59E0B"
-                          CornerRadius="8" Padding="7,2" Margin="6,0,0,0">
-                    <TextBlock Text="★ 已收藏（防淘汰）" FontSize="10.5" Foreground="#FFFBBF24" />
+                          CornerRadius="8" Padding="6,1.5" Margin="6,0,0,0">
+                    <TextBlock Text="★ 已收藏（防淘汰）" FontSize="10" Foreground="#FFFBBF24" />
                   </Border>
                   <Border x:Name="DetailRedactedBadge" Visibility="Collapsed" Background="{StaticResource SettingsSuccessBgBrush}"
-                          CornerRadius="8" Padding="7,2" Margin="6,0,0,0">
-                    <TextBlock x:Name="DetailRedactedBadgeText" Text="已脱敏" FontSize="10.5" Foreground="#FF86EFAC" />
+                          CornerRadius="8" Padding="6,1.5" Margin="6,0,0,0">
+                    <TextBlock x:Name="DetailRedactedBadgeText" Text="已脱敏" FontSize="10" Foreground="#FF86EFAC" />
                   </Border>
                 </StackPanel>
-                <TextBlock x:Name="DetailTitleText" FontSize="13" FontWeight="SemiBold"
+                <TextBlock x:Name="DetailTitleText" FontSize="12.5" FontWeight="SemiBold"
                            Foreground="{StaticResource SettingsTextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
               </DockPanel>
-              <TextBlock x:Name="DetailMetaText" Grid.Row="1" FontSize="11.5" Margin="0,4,0,0"
+              <TextBlock x:Name="DetailMetaText" Grid.Row="1" FontSize="11" Margin="0,2,0,0"
                          Foreground="{StaticResource SettingsTextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
             </Grid>
           </Border>
 
           <!-- 可折叠只读 OCR 文本区 -->
           <Border Grid.Row="2" Background="{StaticResource SettingsCardBgBrush}" BorderBrush="{StaticResource SettingsCardBorderBrush}"
-                  BorderThickness="1" CornerRadius="7" Padding="12,8" Margin="0,8,0,0">
+                  BorderThickness="1" CornerRadius="7" Padding="11,5" Margin="0,6,0,0">
             <StackPanel>
               <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                   <Button x:Name="CopyOcrTextButton" Content="复制文字" Style="{StaticResource SettingsSecondaryButtonStyle}"
-                          Padding="9,3" Margin="0,0,6,0" Visibility="Collapsed" Click="OnCopyOcrTextClick" />
+                          Padding="8,3" Margin="0,0,6,0" Visibility="Collapsed" Click="OnCopyOcrTextClick" />
                   <Button x:Name="ExtractOcrButton" Content="提取文字 (OCR)" Style="{StaticResource SettingsSecondaryButtonStyle}"
-                          Padding="9,3" Margin="0,0,6,0" Click="OnExtractOcrClick" />
+                          Padding="8,3" Margin="0,0,6,0" Click="OnExtractOcrClick" />
                   <Button x:Name="ToggleOcrExpandButton" Content="展开" Style="{StaticResource SettingsSecondaryButtonStyle}"
-                          Padding="8,3" Visibility="Collapsed" Click="OnToggleOcrExpandClick" />
+                          Padding="7,3" Visibility="Collapsed" Click="OnToggleOcrExpandClick" />
                 </StackPanel>
-                <TextBlock x:Name="OcrHeaderStatusText" Text="OCR 文字：尚未提取（按需单张识别，不自动脱敏）" FontSize="11.5"
+                <TextBlock x:Name="OcrHeaderStatusText" Text="OCR 文字：尚未提取（按需单张识别，不自动脱敏）" FontSize="11"
                            Foreground="{StaticResource SettingsTextSecondaryBrush}" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis" />
               </DockPanel>
               <TextBox x:Name="OcrTextBox" Visibility="Collapsed" IsReadOnly="True" TextWrapping="Wrap"
-                       AcceptsReturn="True" VerticalScrollBarVisibility="Auto" MaxHeight="88" Margin="0,8,0,0"
-                       Style="{StaticResource SettingsTextBoxStyle}" Padding="8,6" VerticalContentAlignment="Top" />
+                       AcceptsReturn="True" VerticalScrollBarVisibility="Auto" MaxHeight="84" Margin="0,6,0,0"
+                       Style="{StaticResource SettingsTextBoxStyle}" Padding="8,5" VerticalContentAlignment="Top" />
             </StackPanel>
           </Border>
 
           <!-- 主操作栏（双行自适应 WrapPanel，确保默认宽与 MinWidth=860 下零裁切） -->
-          <StackPanel Grid.Row="3" Margin="0,10,0,0">
+          <StackPanel Grid.Row="3" Margin="0,8,0,0">
             <WrapPanel Orientation="Horizontal">
               <Button x:Name="CopyButton" Content="复制 (Enter)" Style="{StaticResource SettingsPrimaryButtonStyle}"
-                      Padding="12,6" Margin="0,0,6,6" Click="OnCopyImageClick" />
+                      Padding="11,5" Margin="0,0,6,5" Click="OnCopyImageClick" />
               <Button x:Name="PinButton" Content="贴图 (F3)" Style="{StaticResource SettingsSecondaryButtonStyle}"
-                      Padding="10,6" Margin="0,0,6,6" Click="OnPinImageClick" />
+                      Padding="9,5" Margin="0,0,6,5" Click="OnPinImageClick" />
               <Button x:Name="EnqueueButton" Content="入队 (Space)" Style="{StaticResource SettingsSecondaryButtonStyle}"
-                      Padding="10,6" Margin="0,0,6,6" Click="OnEnqueueImageClick" />
+                      Padding="9,5" Margin="0,0,6,5" Click="OnEnqueueImageClick" />
               <Button x:Name="BeautifyButton" Content="美化 (B)" Style="{StaticResource SettingsSecondaryButtonStyle}"
-                      Padding="10,6" Margin="0,0,6,6" Click="OnBeautifyImageClick" />
+                      Padding="9,5" Margin="0,0,6,5" Click="OnBeautifyImageClick" />
               <Button x:Name="CustomActionsButton" Content="运行 CLI ▾" Style="{StaticResource SettingsSecondaryButtonStyle}"
-                      Padding="10,6" Margin="0,0,6,6" Visibility="Collapsed" Click="OnCustomActionsButtonClick" />
+                      Padding="9,5" Margin="0,0,6,5" Visibility="Collapsed" Click="OnCustomActionsButtonClick" />
             </WrapPanel>
             <WrapPanel Orientation="Horizontal">
               <Button x:Name="TogglePinEntryButton" Content="收藏" Style="{StaticResource SettingsSecondaryButtonStyle}"
-                      Padding="10,5" Margin="0,0,6,0" Click="OnTogglePinEntryClick" />
+                      Padding="9,4" Margin="0,0,6,0" Click="OnTogglePinEntryClick" />
               <Button x:Name="RevealFileButton" Content="定位文件" Style="{StaticResource SettingsSecondaryButtonStyle}"
-                      Padding="10,5" Margin="0,0,6,0" Click="OnRevealFileClick" />
+                      Padding="9,4" Margin="0,0,6,0" Click="OnRevealFileClick" />
+              <Button x:Name="CopyPathButton" Content="复制路径" Style="{StaticResource SettingsSecondaryButtonStyle}"
+                      ToolTip="复制历史原图完整绝对路径 (Ctrl+Shift+C)"
+                      Padding="9,4" Margin="0,0,6,0" Click="OnCopyPathClick" />
               <Button x:Name="DeleteEntryButton" Content="删除 (Del)" Style="{StaticResource SettingsDangerButtonStyle}"
-                      Padding="10,5" Margin="0" Click="OnDeleteEntryClick" />
+                      Padding="9,4" Margin="0" Click="OnDeleteEntryClick" />
             </WrapPanel>
           </StackPanel>
         </Grid>
@@ -356,10 +483,81 @@
 
     <!-- Row 3: 底部快捷键提示条 -->
     <Border Grid.Row="3" Background="{StaticResource SettingsSidebarBgBrush}"
-            BorderBrush="{StaticResource SettingsDividerBrush}" BorderThickness="0,1,0,0" Padding="14,6">
-      <TextBlock Text="↑/↓ 切换 · Enter/Ctrl+C 复制 · Ctrl+S 另存 · Ctrl+Shift+S 快存 · F3/P 贴图 · Space 入队 · B 美化 · Del 删除 · Ctrl+F 搜索 · Esc 关闭"
-                 FontSize="11" Foreground="{StaticResource SettingsTextMutedBrush}" />
+            BorderBrush="{StaticResource SettingsDividerBrush}" BorderThickness="0,1,0,0" Padding="14,5">
+      <TextBlock Text="↑/↓ 切换 · Enter/Ctrl+C 复制 · Ctrl+Shift+C 复制路径 · Ctrl+S 另存 · Ctrl+Shift+S 快存 · Z 放大 · F3/P 贴图 · Space 入队 · B 美化 · Del 删除 · Esc 关闭"
+                 FontSize="10.5" Foreground="{StaticResource SettingsTextMutedBrush}" TextTrimming="CharacterEllipsis" />
     </Border>
+
+    <!-- 窗口内全画布灯箱放大预览叠层（零新弹窗、零额外 HWND） -->
+    <Grid x:Name="LightboxOverlayGrid"
+          Grid.RowSpan="4"
+          Panel.ZIndex="50"
+          Visibility="Collapsed"
+          Background="#EB070709"
+          PreviewMouseWheel="OnLightboxPreviewMouseWheel">
+      <Grid x:Name="LightboxViewport"
+            Background="Transparent"
+            ClipToBounds="True"
+            SizeChanged="OnLightboxViewportSizeChanged"
+            MouseLeftButtonDown="OnLightboxViewportMouseLeftButtonDown"
+            MouseMove="OnLightboxViewportMouseMove"
+            MouseLeftButtonUp="OnLightboxViewportMouseLeftButtonUp"
+            LostMouseCapture="OnLightboxViewportLostMouseCapture">
+        <Border x:Name="LightboxImageHost"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Margin="28,60,28,24"
+                RenderTransformOrigin="0.5,0.5"
+                Cursor="SizeAll">
+          <Border.RenderTransform>
+            <TransformGroup>
+              <ScaleTransform x:Name="LightboxScaleTransform" ScaleX="1" ScaleY="1" />
+              <TranslateTransform x:Name="LightboxTranslateTransform" X="0" Y="0" />
+            </TransformGroup>
+          </Border.RenderTransform>
+          <Image x:Name="LightboxImage"
+                 Stretch="Uniform"
+                 RenderOptions.BitmapScalingMode="HighQuality"
+                 SnapsToDevicePixels="True" />
+        </Border>
+      </Grid>
+
+      <Border x:Name="LightboxToolbarBorder"
+              Panel.ZIndex="10"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Top"
+              Margin="0,14,0,0"
+              Background="#E6141417"
+              BorderBrush="#24FFFFFF"
+              BorderThickness="1"
+              CornerRadius="10"
+              Padding="8,4">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <TextBlock x:Name="LightboxZoomText"
+                     Text="适应"
+                     MinWidth="46"
+                     TextAlignment="Center"
+                     FontFamily="Consolas, Segoe UI"
+                     FontSize="12"
+                     FontWeight="SemiBold"
+                     Foreground="#FFF4F4F6"
+                     VerticalAlignment="Center"
+                     Margin="2,0,6,0" />
+          <Border Width="1" Height="15" Background="#22FFFFFF" Margin="0,0,5,0" />
+          <Button x:Name="LightboxZoomOutButton" Content="−" Style="{StaticResource LightboxToolbarButtonStyle}"
+                  ToolTip="缩小 (-)" Click="OnLightboxZoomOutClick" />
+          <Button x:Name="LightboxActualSizeButton" Content="1:1" Style="{StaticResource LightboxToolbarButtonStyle}"
+                  ToolTip="原始像素 (100%)" Click="OnLightboxActualSizeClick" />
+          <Button x:Name="LightboxFitButton" Content="适应" Style="{StaticResource LightboxToolbarButtonStyle}"
+                  ToolTip="适应窗口 (0)" Click="OnLightboxFitClick" />
+          <Button x:Name="LightboxZoomInButton" Content="+" Style="{StaticResource LightboxToolbarButtonStyle}"
+                  ToolTip="放大 (+)" Click="OnLightboxZoomInClick" />
+          <Border Width="1" Height="15" Background="#22FFFFFF" Margin="5,0,5,0" />
+          <Button x:Name="LightboxCloseButton" Content="×" Style="{StaticResource LightboxToolbarButtonStyle}"
+                  ToolTip="关闭放大预览 (Esc)" Click="OnLightboxCloseClick" />
+        </StackPanel>
+      </Border>
+    </Grid>
       </Grid>
     </DockPanel>
   </Border>

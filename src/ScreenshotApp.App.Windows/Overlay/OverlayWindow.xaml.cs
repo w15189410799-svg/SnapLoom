@@ -89,6 +89,10 @@ public sealed partial class OverlayWindow : Window
 
     internal Button BeautifyButtonControl => BeautifyButton;
 
+    internal Button SaveButtonControl => SaveButton;
+
+    internal Button QuickSaveButtonControl => QuickSaveButton;
+
     internal Func<ModifierKeys>? ModifiersResolverForTesting { get; set; }
 
     private ModifierKeys CurrentModifiers => ModifiersResolverForTesting?.Invoke() ?? Keyboard.Modifiers;
@@ -117,6 +121,7 @@ public sealed partial class OverlayWindow : Window
         PinButton,
         BeautifyButton,
         SaveButton,
+        QuickSaveButton,
         EnqueueButton,
         CancelButton,
         CopyButton
@@ -710,6 +715,11 @@ public sealed partial class OverlayWindow : Window
     private void OnSaveButtonClick(object sender, RoutedEventArgs e)
     {
         ExecuteUiActionSafely(_coordinator.HandleSaveSelection);
+    }
+
+    private void OnQuickSaveButtonClick(object sender, RoutedEventArgs e)
+    {
+        ExecuteUiActionSafely(_coordinator.HandleQuickSaveSelection);
     }
 
     private void OnCancelButtonClick(object sender, RoutedEventArgs e)

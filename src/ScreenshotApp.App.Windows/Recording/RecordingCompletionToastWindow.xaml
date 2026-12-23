@@ -21,10 +21,10 @@
       </ResourceDictionary.MergedDictionaries>
 
       <Style x:Key="ToastActionButtonStyle" TargetType="Button">
-        <Setter Property="Foreground" Value="#FFE2E8F0" />
-        <Setter Property="Background" Value="#1EFFFFFF" />
-        <Setter Property="BorderBrush" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Foreground" Value="#FFF4F4F6" />
+        <Setter Property="Background" Value="#FF1D1D22" />
+        <Setter Property="BorderBrush" Value="#1AFFFFFF" />
+        <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Height" Value="26" />
         <Setter Property="Padding" Value="9,0" />
         <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI" />
@@ -33,21 +33,28 @@
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Focusable" Value="False" />
         <Setter Property="ToolTipService.InitialShowDelay" Value="220" />
+        <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="Button">
               <Border x:Name="BtnBorder"
                       Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}"
                       CornerRadius="6"
                       Padding="{TemplateBinding Padding}">
                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Border>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                  <Setter TargetName="BtnBorder" Property="Background" Value="#34FFFFFF" />
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#FF282830" />
+                  <Setter TargetName="BtnBorder" Property="BorderBrush" Value="#2CFFFFFF" />
                 </Trigger>
                 <Trigger Property="IsPressed" Value="True">
-                  <Setter TargetName="BtnBorder" Property="Background" Value="#4AFFFFFF" />
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#FF32323C" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                  <Setter TargetName="BtnBorder" Property="Opacity" Value="0.42" />
                 </Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>
@@ -56,23 +63,27 @@
       </Style>
 
       <Style x:Key="ToastPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource ToastActionButtonStyle}">
-        <Setter Property="Background" Value="#FF0095E8" />
+        <Setter Property="Background" Value="#FF3B6EF0" />
+        <Setter Property="BorderBrush" Value="#FF3B6EF0" />
         <Setter Property="Foreground" Value="#FFFFFFFF" />
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="Button">
               <Border x:Name="BtnBorder"
                       Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}"
                       CornerRadius="6"
                       Padding="{TemplateBinding Padding}">
                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Border>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                  <Setter TargetName="BtnBorder" Property="Background" Value="#FF1AA7F5" />
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#FF4E7DF5" />
+                  <Setter TargetName="BtnBorder" Property="BorderBrush" Value="#FF4E7DF5" />
                 </Trigger>
                 <Trigger Property="IsPressed" Value="True">
-                  <Setter TargetName="BtnBorder" Property="Background" Value="#FF007BC2" />
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#FF2E5DD8" />
                 </Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>
@@ -104,8 +115,8 @@
       </Style>
 
       <Style x:Key="ToastDarkContextMenuStyle" TargetType="ContextMenu">
-        <Setter Property="Background" Value="#F4181C22" />
-        <Setter Property="BorderBrush" Value="#4AFFFFFF" />
+        <Setter Property="Background" Value="#F4141417" />
+        <Setter Property="BorderBrush" Value="#18FFFFFF" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="4" />
         <Setter Property="HasDropShadow" Value="True" />
@@ -154,9 +165,9 @@
   </Window.Resources>
 
   <Border x:Name="ToastRootBorder"
-          Width="346"
-          Background="#F214181F"
-          BorderBrush="#42FFFFFF"
+          Width="360"
+          Background="#F4141417"
+          BorderBrush="#18FFFFFF"
           BorderThickness="1"
           CornerRadius="12"
           Padding="12,10"
@@ -212,8 +223,8 @@
 
       <!-- 可拖拽文件胶囊区：按住拖动即可直接将 MP4/GIF 文件拖入聊天窗/网页/桌面 -->
       <Border x:Name="DragFileArea"
-              Background="#18FFFFFF"
-              BorderBrush="#2CFFFFFF"
+              Background="#FF111114"
+              BorderBrush="#15FFFFFF"
               BorderThickness="1"
               CornerRadius="7"
               Padding="9,7"
@@ -226,14 +237,14 @@
         <StackPanel Orientation="Vertical">
           <TextBlock x:Name="FileNameText"
                      Text="SnapLoom_Rec.mp4"
-                     Foreground="#FFF1F5F9"
+                     Foreground="#FFF4F4F6"
                      FontFamily="Segoe UI, Microsoft YaHei UI"
                      FontSize="11.5"
                      FontWeight="SemiBold"
                      TextTrimming="CharacterEllipsis" />
           <TextBlock x:Name="StatusMessageText"
                      Text="已复制到剪贴板，按 Ctrl+V 粘贴 · 可直接拖拽此区域发送"
-                     Foreground="#FF94A3B8"
+                     Foreground="#FF9A9AA6"
                      FontFamily="Segoe UI, Microsoft YaHei UI"
                      FontSize="10.5"
                      Margin="0,2,0,0"
@@ -241,7 +252,7 @@
         </StackPanel>
       </Border>
 
-      <!-- 底部紧凑操作区：复制文件 / 打开位置 / 可选运行管道 -->
+      <!-- 底部紧凑操作区：可选运行管道 / 打开位置 / 复制路径 / 复制文件 -->
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
         <Button x:Name="RunPipelineButton"
                 Content="运行管道"
@@ -256,6 +267,12 @@
                 Margin="0,0,6,0"
                 Style="{StaticResource ToastActionButtonStyle}"
                 Click="OnOpenLocationClick" />
+        <Button x:Name="CopyPathButton"
+                Content="复制路径"
+                ToolTip="复制录屏文件完整绝对路径，可直接粘贴给 AI 或终端"
+                Margin="0,0,6,0"
+                Style="{StaticResource ToastActionButtonStyle}"
+                Click="OnCopyPathClick" />
         <Button x:Name="CopyFileButton"
                 Content="复制文件"
                 ToolTip="重新以文件形式复制到剪贴板 (CF_HDROP)"

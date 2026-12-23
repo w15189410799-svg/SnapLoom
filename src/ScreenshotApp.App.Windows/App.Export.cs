@@ -3,10 +3,13 @@ using System.IO;
 using System.Windows;
 using Microsoft.Win32;
 using ScreenshotApp.App.Windows.Beautify;
+using ScreenshotApp.App.Windows.Overlay;
 using ScreenshotApp.App.Windows.Pinning;
+using ScreenshotApp.App.Windows.Queue;
 using ScreenshotApp.Core.Configuration;
 using ScreenshotApp.Core.History;
 using ScreenshotApp.Core.Imaging;
+using ScreenshotApp.Core.Queue;
 using ScreenshotApp.Platform.Windows.Tray;
 
 namespace ScreenshotApp.App.Windows;
@@ -28,6 +31,40 @@ public partial class App
     {
         ArgumentNullException.ThrowIfNull(encodedBytes);
         return actualFormat == ExportImageFormat.Png ? encodedBytes : null;
+    }
+
+    internal static bool ShouldRouteSaveAsToQuickSave(ExportPreferences? preferences)
+    {
+        return preferences is { DefaultSaveToQuickSaveDirectory: true };
+    }
+
+    internal static ImageExportResult ExecuteSaveSelectionCore(
+        SelectionOutcomeKind outcome,
+        CapturedImage image,
+        ExportPreferences? preferences,
+        string? lastSaveDirectory,
+        string? sourceWindowTitle,
+        DateTimeOffset timestamp,
+        Func<CapturedImage, string?, ImageExportResult> saveWithDialogFallback,
+        string? myPicturesDirectoryOverride = null)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        ArgumentNullException.ThrowIfNull(saveWithDialogFallback);
+
+        bool useQuickSave = outcome == SelectionOutcomeKind.QuickSave ||
+            (outcome == SelectionOutcomeKind.SaveAsPng && ShouldRouteSaveAsToQuickSave(preferences));
+        if (useQuickSave)
+        {
+            return QuickSaveImageCore(
+                image,
+                preferences,
+                lastSaveDirectory,
+                sourceWindowTitle,
+                timestamp,
+                myPicturesDirectoryOverride: myPicturesDirectoryOverride);
+        }
+
+        return saveWithDialogFallback(image, sourceWindowTitle);
     }
 
     internal static bool ShouldTriggerAutoSaveOnCopy(
@@ -173,6 +210,103 @@ public partial class App
         return new ImageExportResult(true, writeResult.FilePath, format, historyPngBytes);
     }
 
+    internal static QueueBatchSaveResult BatchQuickSaveQueueCore(
+        IReadOnlyList<StagingQueueItem> items,
+        IQueueImageStore imageStore,
+        ExportPreferences? preferences,
+        string? lastSaveDirectory,
+        DateTimeOffset timestamp,
+        string? sourceWindowTitle = null,
+        string? myPicturesDirectoryOverride = null)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(imageStore);
+
+        ExportPreferences normalized = (preferences ?? new ExportPreferences()).Normalize();
+        ExportImageFormat format = normalized.DefaultFormat;
+        int effectiveQuality = normalized.GetEffectiveQuality(format);
+        string targetDir = ResolveQuickSaveDirectory(normalized, lastSaveDirectory, myPicturesDirectoryOverride);
+
+        if (items.Count == 0)
+        {
+            return new QueueBatchSaveResult(false, 0, targetDir, "当前连拍队列为空，无法保存。", []);
+        }
+
+        List<string> savedPaths = new(items.Count);
+        int failedCount = 0;
+        string? firstError = null;
+
+        for (int i = 0; i < items.Count; i++)
+        {
+            StagingQueueItem item = items[i];
+            try
+            {
+                byte[]? pngBytes = imageStore.TryReadPngBytes(item.FilePath);
+                if (pngBytes is null || pngBytes.Length == 0)
+                {
+                    failedCount++;
+                    firstError ??= $"第 {i + 1} 张缓存图片不存在或无法读取";
+                    continue;
+                }
+
+                CapturedImage? decoded = ImageCodec.DecodePng(pngBytes);
+                if (decoded is null)
+                {
+                    failedCount++;
+                    firstError ??= $"第 {i + 1} 张缓存图片解码失败";
+                    continue;
+                }
+
+                string fileName = ExportFileNameTemplate.FormatFileName(
+                    normalized.FileNameTemplate,
+                    format,
+                    timestamp,
+                    decoded.Width,
+                    decoded.Height,
+                    sourceWindowTitle);
+
+                byte[] payload = format == ExportImageFormat.Png
+                    ? pngBytes
+                    : ImageExporter.Encode(decoded, format, effectiveQuality);
+
+                ExportWriteResult writeResult = ExportFileWriter.WriteUnique(targetDir, fileName, payload, format);
+                savedPaths.Add(writeResult.FilePath);
+            }
+            catch (Exception ex)
+            {
+                failedCount++;
+                firstError ??= ex.Message;
+            }
+        }
+
+        if (failedCount == 0)
+        {
+            return new QueueBatchSaveResult(
+                Succeeded: true,
+                SavedCount: savedPaths.Count,
+                TargetDirectory: targetDir,
+                Message: $"已保存 {savedPaths.Count} 张图片至 {targetDir}",
+                SavedFilePaths: savedPaths);
+        }
+
+        if (savedPaths.Count > 0)
+        {
+            return new QueueBatchSaveResult(
+                Succeeded: false,
+                SavedCount: savedPaths.Count,
+                TargetDirectory: targetDir,
+                Message: $"部分保存失败：已保存 {savedPaths.Count}/{items.Count} 张至 {targetDir}，{failedCount} 张读取或写入失败",
+                SavedFilePaths: savedPaths);
+        }
+
+        return new QueueBatchSaveResult(
+            Succeeded: false,
+            SavedCount: 0,
+            TargetDirectory: targetDir,
+            Message: $"批量保存失败：{firstError ?? "无法读取队列缓存图片"}",
+            SavedFilePaths: []);
+    }
+
     internal static ImageExportResult TryAutoSaveOnCopyCore(
         CapturedImage image,
         ExportPreferences? preferences,
@@ -218,6 +352,11 @@ public partial class App
 
     private bool SaveImageFromWindowWithResult(CapturedImage image, Window? owner)
     {
+        if (ShouldRouteSaveAsToQuickSave(_appConfig.Export))
+        {
+            return QuickSaveImageFromWindow(image, owner);
+        }
+
         string? sourceWindowTitle = ResolveSourceWindowTitleFromOwner(owner);
         if (!SaveImageWithDialog(image, owner, sourceWindowTitle, out byte[]? savedPngBytes))
         {

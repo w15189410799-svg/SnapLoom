@@ -9,11 +9,11 @@ namespace ScreenshotApp.App.Windows.History;
 
 public sealed partial class HistoryGalleryWindow
 {
-    private static readonly SolidColorBrush FeedbackInfoBorderBrush = FreezeBrush(Color.FromArgb(0x66, 0x00, 0xA8, 0xFF));
+    private static readonly SolidColorBrush FeedbackInfoBorderBrush = FreezeBrush(Color.FromArgb(0x66, 0x4B, 0x7B, 0xF5));
     private static readonly SolidColorBrush FeedbackErrorBorderBrush = FreezeBrush(Color.FromArgb(0x88, 0xEF, 0x44, 0x44));
-    private static readonly SolidColorBrush MenuDarkBgBrush = FreezeBrush(Color.FromRgb(0x18, 0x1E, 0x27));
-    private static readonly SolidColorBrush MenuDarkFgBrush = FreezeBrush(Color.FromRgb(0xF1, 0xF5, 0xF9));
-    private static readonly SolidColorBrush MenuDarkBorderBrush = FreezeBrush(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF));
+    private static readonly SolidColorBrush MenuDarkBgBrush = FreezeBrush(Color.FromRgb(0x14, 0x14, 0x17));
+    private static readonly SolidColorBrush MenuDarkFgBrush = FreezeBrush(Color.FromRgb(0xF4, 0xF4, 0xF6));
+    private static readonly SolidColorBrush MenuDarkBorderBrush = FreezeBrush(Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF));
 
     private void RefreshPauseAndPolicyBanners()
     {
@@ -120,6 +120,7 @@ public sealed partial class HistoryGalleryWindow
         }
 
         HideClearConfirmBanner();
+        CloseLightbox();
         CancelPreviewLoadingAndReleaseImage();
         CancelActiveOcr();
 
@@ -145,6 +146,8 @@ public sealed partial class HistoryGalleryWindow
     private void OnTogglePinEntryClick(object sender, RoutedEventArgs e) => TriggerTogglePinSelectedEntry();
 
     private void OnRevealFileClick(object sender, RoutedEventArgs e) => TriggerRevealSelectedFile();
+
+    private void OnCopyPathClick(object sender, RoutedEventArgs e) => TriggerCopySelectedFilePath();
 
     private void OnDeleteEntryClick(object sender, RoutedEventArgs e) => TriggerDeleteSelectedEntry();
 
@@ -261,6 +264,17 @@ public sealed partial class HistoryGalleryWindow
         ShowFeedbackBadge(outcome.Message, isError: !outcome.Succeeded);
     }
 
+    internal void TriggerCopySelectedFilePath()
+    {
+        if (_isClosed || _selectedItem is null || _bridge.CopyFilePath is null)
+        {
+            return;
+        }
+
+        HistoryActionOutcome outcome = _bridge.CopyFilePath(_selectedItem.Entry);
+        ShowFeedbackBadge(outcome.Message, isError: !outcome.Succeeded);
+    }
+
     internal void TriggerDeleteSelectedEntry()
     {
         if (_isClosed || _selectedItem is null)
@@ -271,6 +285,7 @@ public sealed partial class HistoryGalleryWindow
         HistoryListItemViewModel target = _selectedItem;
         int removedIndex = _items.IndexOf(target);
 
+        CloseLightbox();
         CancelPreviewLoadingAndReleaseImage();
         CancelActiveOcr();
 

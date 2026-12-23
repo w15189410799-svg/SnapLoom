@@ -51,9 +51,9 @@ public sealed class OverlayToolbarTests
             Assert.True(overlay.IsActionToolbarVisible);
             Assert.False(overlay.ActionToolbarPlacement.IsEmpty);
 
-            // 全部 23 个主工具条按钮（独立选择工具 + 10 大类标注入口 + 撤销/重做 + 智能脱敏/提取文字/长截图/区域录屏/贴图/美化/保存/入队/取消/确认）必须使用 16x16 矢量 Path 图标并配置非空中文 Tooltip
+            // 全部 24 个主工具条按钮（独立选择工具 + 10 大类标注入口 + 撤销/重做 + 智能脱敏/提取文字/长截图/区域录屏/贴图/美化/保存/快存/入队/取消/确认）必须使用 16x16 矢量 Path 图标并配置非空中文 Tooltip
             IReadOnlyList<Button> primaryButtons = overlay.PrimaryToolbarButtons;
-            Assert.Equal(23, primaryButtons.Count);
+            Assert.Equal(24, primaryButtons.Count);
             Assert.Equal(10, overlay.AnnotationGroupButtons.Count);
             Assert.Equal("放大镜 (0)", overlay.LoupeToolButtonControl.ToolTip as string);
             Assert.Same(
@@ -86,6 +86,10 @@ public sealed class OverlayToolbarTests
             Assert.Same(
                 overlay.FindResource("IconRecordingGeometry"),
                 Assert.IsType<Path>(FindIconPath(overlay.RecordingButtonControl.Content)).Data);
+            Assert.Equal("快速保存到固定目录 (Ctrl+Shift+S)", overlay.QuickSaveButtonControl.ToolTip as string);
+            Assert.Same(
+                overlay.FindResource("IconQuickSaveFolderGeometry"),
+                Assert.IsType<Path>(FindIconPath(overlay.QuickSaveButtonControl.Content)).Data);
 
             foreach (Button button in primaryButtons)
             {
@@ -124,10 +128,10 @@ public sealed class OverlayToolbarTests
             Assert.NotSame(enqueueGeometry, copyIconPath.Data);
             Assert.Equal(1.6, copyIconPath.StrokeThickness);
 
-            // 紧凑图标工具条宽度（23 按钮含角标）保持紧凑不超宽（不超过 750 DIP）
+            // 紧凑图标工具条宽度（24 按钮含角标）保持紧凑不超宽（不超过 780 DIP）
             Assert.True(
-                overlay.ActionToolbarPlacement.Width < 750.0,
-                $"Expected compact icon toolbar width < 750, got {overlay.ActionToolbarPlacement.Width:0.0}");
+                overlay.ActionToolbarPlacement.Width < 780.0,
+                $"Expected compact icon toolbar width < 780, got {overlay.ActionToolbarPlacement.Width:0.0}");
 
             coordinator.CancelSession();
         });
@@ -252,8 +256,8 @@ public sealed class OverlayToolbarTests
 
             // 最宽状态（图形描边含 5 子按钮 + 3 线宽 + 6 色板）依然保持紧凑不超宽
             Assert.True(
-                overlay.ActionToolbarPlacement.Width < 750.0,
-                $"Expected expanded Shape toolbar width < 750, got {overlay.ActionToolbarPlacement.Width:0.0}");
+                overlay.ActionToolbarPlacement.Width < 780.0,
+                $"Expected expanded Shape toolbar width < 780, got {overlay.ActionToolbarPlacement.Width:0.0}");
 
             Button shapeGroupButton = overlay.AnnotationGroupButtons[0];
             coordinator.HandleSetShapeKind(AnnotationShapeKind.RoundedRectangle);

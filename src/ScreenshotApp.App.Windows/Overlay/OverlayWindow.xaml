@@ -409,6 +409,12 @@
                     Click="OnSaveButtonClick">
               <Path Data="{StaticResource IconSaveGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
             </Button>
+            <Button x:Name="QuickSaveButton"
+                    ToolTip="快速保存到固定目录 (Ctrl+Shift+S)"
+                    Style="{StaticResource ToolbarActionButtonStyle}"
+                    Click="OnQuickSaveButtonClick">
+              <Path Data="{StaticResource IconQuickSaveFolderGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+            </Button>
 
             <StackPanel x:Name="QueueExtensionHost" Orientation="Horizontal" Visibility="Visible">
               <Button x:Name="EnqueueButton"
