@@ -43,6 +43,7 @@ public sealed partial class PinWindow
 
         UpdateBorderVisual();
         UpdateMarkerBadgeVisual();
+        SyncMarkerEditorFromExternalMarker(_marker);
 
         if (showBadge && !IsDocked)
         {

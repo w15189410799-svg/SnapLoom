@@ -722,13 +722,26 @@ public sealed partial class PinWindow : Window
 
     private void OnPinContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
-        if (HandleAnnotationRightClickBeforeContextMenu())
+        if (PrepareForContextMenuOpening(e.OriginalSource as DependencyObject))
         {
             e.Handled = true;
-            return;
+        }
+    }
+
+    internal bool PrepareForContextMenuOpening(DependencyObject? originalSource)
+    {
+        if (HandleAnnotationRightClickBeforeContextMenu())
+        {
+            return true;
+        }
+
+        if (_isMarkerEditorOpen && !IsDescendantOf(originalSource, MarkerEditorHost))
+        {
+            CloseMarkerEditor(commit: true);
         }
 
         SyncContextMenuState();
+        return false;
     }
 
     private void OnPinContextMenuOpened(object sender, RoutedEventArgs e)
@@ -1138,7 +1151,7 @@ public sealed partial class PinWindow : Window
                 break;
 
             case Key.K when !ctrlPressed && !altPressed && !shiftPressed:
-                _ = OpenMarkerEditor();
+                _ = OpenMarkerEditor(swallowOpeningKeyText: true);
                 e.Handled = true;
                 break;
 

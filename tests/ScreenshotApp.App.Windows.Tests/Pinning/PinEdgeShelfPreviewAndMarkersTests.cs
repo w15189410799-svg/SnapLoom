@@ -171,6 +171,103 @@ public sealed class PinEdgeShelfPreviewAndMarkersTests
         });
     }
 
+    [Fact]
+    public void PinShelfPreviewWindow_ExternalCloseViaAltF4_DoesNotThrowDisposesPreviewAndKeepsDrawerExpanded()
+    {
+        RunOnStaThread(() =>
+        {
+            FakeMonitorService monitorService = new(Primary150);
+            using PinWindowManager manager = new(monitorService);
+
+            PinWindow p1 = manager.PinAtSelection(CreateSolidImage(new PixelRect(120, 140, 480, 320), b: 180, g: 80, r: 40));
+            PinWindow p2 = manager.PinAtSelection(CreateSolidImage(new PixelRect(480, 260, 400, 280), b: 40, g: 200, r: 30));
+            Assert.True(manager.DockWindowToEdge(p1, PinDockEdge.Right));
+            Assert.True(manager.DockWindowToEdge(p2, PinDockEdge.Right));
+
+            PinEdgeShelfWindow shelf = Assert.Single(manager.ActiveEdgeShelves);
+            shelf.ExpandDrawer();
+
+            Button? previewBtn = shelf.GetCardPreviewButtonForTesting(p1);
+            Assert.NotNull(previewBtn);
+            previewBtn!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+            PinShelfPreviewWindow? preview = shelf.ActivePreviewWindow;
+            Assert.NotNull(preview);
+            Assert.True(shelf.HasActivePreview);
+
+            // 直接调用 preview.Close() 模拟聚焦态 Alt+F4 / WM_CLOSE，绝不抛出重入 Close() 的 InvalidOperationException
+            preview!.Close();
+
+            Assert.True(preview.IsClosed);
+            Assert.False(shelf.HasActivePreview);
+            Assert.Null(shelf.ActivePreviewWindow);
+            Assert.True(shelf.IsDrawerExpanded);
+
+            // 关闭后可再次正常打开预览
+            previewBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.NotNull(shelf.ActivePreviewWindow);
+            Assert.False(shelf.ActivePreviewWindow!.IsClosed);
+
+            manager.CloseAll();
+            Assert.Empty(manager.ActiveEdgeShelves);
+            Assert.Equal(0, GdiResourceTracker.LiveDIBs);
+        });
+    }
+
+    [Fact]
+    public void PinEdgeShelf_HandleDragReleasedOutsideOrLostCapture_ResetsHoverAndRestoresIdleOpacity()
+    {
+        RunOnStaThread(() =>
+        {
+            FakeMonitorService monitorService = new(Primary150);
+            using PinWindowManager manager = new(monitorService);
+
+            PinWindow p1 = manager.PinAtSelection(CreateSolidImage(new PixelRect(200, 220, 320, 220), b: 220, g: 40, r: 20));
+            PinWindow p2 = manager.PinAtSelection(CreateSolidImage(new PixelRect(560, 220, 320, 220), b: 40, g: 210, r: 30));
+            Assert.True(manager.DockWindowToEdge(p1, PinDockEdge.Right));
+            Assert.True(manager.DockWindowToEdge(p2, PinDockEdge.Right));
+
+            PinEdgeShelfWindow shelf = Assert.Single(manager.ActiveEdgeShelves);
+            int cursorY = shelf.PreferredCenterY;
+            shelf.CaptureMouseOverrideForTesting = () => true;
+            shelf.ReleaseMouseCaptureOverrideForTesting = () => { };
+            shelf.PhysicalCursorYProviderForTesting = () => cursorY;
+
+            UIElement handleRoot = (UIElement)shelf.FindName("HandleRoot");
+            Assert.False(shelf.IsHandleHovered);
+            Assert.Equal(PinEdgeShelfWindow.HandleIdleAlphaByte, shelf.EffectiveAlphaByte);
+
+            // 悬停 -> 拖拽期间移出把手 -> 在把手外松开左键，必须恢复非悬停与 224 半透明态
+            handleRoot.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = UIElement.MouseEnterEvent });
+            Assert.True(shelf.IsHandleHovered);
+            Assert.Equal(255, shelf.EffectiveAlphaByte);
+
+            handleRoot.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
+            cursorY += 120;
+            handleRoot.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = UIElement.MouseMoveEvent });
+            handleRoot.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = UIElement.MouseLeaveEvent });
+            Assert.True(shelf.IsHandleHovered);
+
+            handleRoot.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+            Assert.False(shelf.IsHandleHovered);
+            Assert.Equal(PinEdgeShelfWindow.HandleIdleAlphaByte, shelf.EffectiveAlphaByte);
+
+            // 悬停 -> 拖拽途中意外丢失鼠标捕获（LostMouseCapture）-> 同样必须复位悬停与 224 半透明态
+            handleRoot.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = UIElement.MouseEnterEvent });
+            Assert.True(shelf.IsHandleHovered);
+            handleRoot.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
+            cursorY -= 80;
+            handleRoot.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = UIElement.MouseMoveEvent });
+            handleRoot.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = UIElement.LostMouseCaptureEvent });
+
+            Assert.False(shelf.IsHandleHovered);
+            Assert.Equal(PinEdgeShelfWindow.HandleIdleAlphaByte, shelf.EffectiveAlphaByte);
+
+            manager.CloseAll();
+            Assert.Equal(0, GdiResourceTracker.LiveDIBs);
+        });
+    }
+
     private static void RaiseKey(UIElement target, PresentationSource source, Key key)
     {
         target.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key)

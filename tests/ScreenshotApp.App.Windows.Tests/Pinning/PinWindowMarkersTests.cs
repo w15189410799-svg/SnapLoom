@@ -141,6 +141,112 @@ public sealed class PinWindowMarkersTests
         });
     }
 
+    [Fact]
+    public void PinWindow_PressingKToOpenMarkerEditor_SwallowsLeakedOpeningCharWithoutBlockingSubsequentKInput()
+    {
+        RunOnStaThread(() =>
+        {
+            FakeMonitorService monitorService = new(Primary150);
+            using PinWindowManager manager = new(monitorService);
+
+            PinWindow pin = manager.PinAtSelection(
+                CreatePatternImage(new PixelRect(240, 200, 320, 200)));
+            pin.SetMarker(new PinMarker { Bookmark = "登录接口" }, showBadge: false);
+
+            PresentationSource? source = PresentationSource.FromVisual(pin);
+            Assert.NotNull(source);
+
+            // 按 K 打开编辑条，紧随的 WM_CHAR('k') 必须被吞掉，绝不污染书签文本
+            RaiseKey(pin, source!, Key.K);
+            Assert.True(pin.IsMarkerEditorOpen);
+            System.Windows.Controls.TextBox? textBox = pin.MarkerBookmarkTextBoxControl;
+            Assert.NotNull(textBox);
+
+            TextCompositionEventArgs leaked = RaisePreviewTextInput(textBox!, "k");
+            Assert.True(leaked.Handled);
+            Assert.Equal("登录接口", textBox!.Text);
+
+            // 紧随之后的正常第二次输入 'k' 必须放行不被吞掉
+            TextCompositionEventArgs normal = RaisePreviewTextInput(textBox, "k");
+            Assert.False(normal.Handled);
+
+            // 关闭后再次按 K，若无紧随 WM_CHAR 经 Dispatcher 泵转后自动复位，后续输入 'k' 同样正常放行
+            pin.CloseMarkerEditor(commit: false);
+            RaiseKey(pin, source!, Key.K);
+            System.Windows.Controls.TextBox? textBox2 = pin.MarkerBookmarkTextBoxControl;
+            Assert.NotNull(textBox2);
+            PumpDispatcherBackground();
+
+            TextCompositionEventArgs afterReset = RaisePreviewTextInput(textBox2!, "k");
+            Assert.False(afterReset.Handled);
+
+            manager.CloseAll();
+            Assert.Equal(0, GdiResourceTracker.LiveDIBs);
+        });
+    }
+
+    [Fact]
+    public void PinWindow_ExternalSetMarkerAndContextMenuOpeningWhileEditorOpen_NeverOverwritesWithStaleDraft()
+    {
+        RunOnStaThread(() =>
+        {
+            FakeMonitorService monitorService = new(Primary150);
+            using PinWindowManager manager = new(monitorService);
+
+            PinWindow pin = manager.PinAtSelection(
+                CreatePatternImage(new PixelRect(240, 200, 320, 200)));
+            pin.SetMarker(new PinMarker { Color = PinMarkerColor.Blue, Number = 1, Bookmark = "旧书签" }, showBadge: false);
+
+            Assert.True(pin.OpenMarkerEditor());
+            Assert.Equal("旧书签", pin.MarkerBookmarkTextBoxControl!.Text);
+
+            // 编辑条打开期间外部修改标记 -> 草稿同步刷新，随后按 Enter 提交绝不用旧草稿覆盖新值
+            pin.SetMarker(new PinMarker { Color = PinMarkerColor.Red, Number = 4, Bookmark = "新书签" }, showBadge: false);
+            Assert.Equal("新书签", pin.MarkerBookmarkTextBoxControl!.Text);
+
+            PresentationSource? source = PresentationSource.FromVisual(pin);
+            Assert.NotNull(source);
+            RaiseKey(pin, source!, Key.Enter);
+            Assert.False(pin.IsMarkerEditorOpen);
+            Assert.Equal(PinMarkerColor.Red, pin.Marker.Color);
+            Assert.Equal(4, pin.Marker.Number);
+            Assert.Equal("新书签", pin.Marker.Bookmark);
+
+            // 右键编辑器内部（如输入框）不收起编辑条；右键贴图空白区时自动提交收起编辑条
+            Assert.True(pin.OpenMarkerEditor());
+            pin.MarkerBookmarkTextBoxControl!.Text = "右键前提交";
+            _ = pin.PrepareForContextMenuOpening(pin.MarkerBookmarkTextBoxControl);
+            Assert.True(pin.IsMarkerEditorOpen);
+
+            _ = pin.PrepareForContextMenuOpening(pin);
+            Assert.False(pin.IsMarkerEditorOpen);
+            Assert.Equal("右键前提交", pin.Marker.Bookmark);
+
+            manager.CloseAll();
+            Assert.Equal(0, GdiResourceTracker.LiveDIBs);
+        });
+    }
+
+    private static TextCompositionEventArgs RaisePreviewTextInput(UIElement target, string text)
+    {
+        TextComposition composition = new(InputManager.Current, target, text);
+        TextCompositionEventArgs args = new(InputManager.Current.PrimaryKeyboardDevice, composition)
+        {
+            RoutedEvent = TextCompositionManager.PreviewTextInputEvent
+        };
+        target.RaiseEvent(args);
+        return args;
+    }
+
+    private static void PumpDispatcherBackground()
+    {
+        DispatcherFrame frame = new();
+        _ = Dispatcher.CurrentDispatcher.BeginInvoke(
+            DispatcherPriority.Background,
+            new Action(() => frame.Continue = false));
+        Dispatcher.PushFrame(frame);
+    }
+
     private static void RaiseKey(UIElement target, PresentationSource source, Key key)
     {
         target.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key)

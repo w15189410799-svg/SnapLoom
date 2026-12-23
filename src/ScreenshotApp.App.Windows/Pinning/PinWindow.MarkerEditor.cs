@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using ScreenshotApp.Core.Pinning;
 
 namespace ScreenshotApp.App.Windows.Pinning;
@@ -26,6 +27,8 @@ public sealed partial class PinWindow
     private static readonly SolidColorBrush MarkerSwatchIdleRingBrush = CreateFrozenBrush(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF));
 
     private bool _isMarkerEditorOpen;
+    private bool _swallowNextOpeningKeyChar;
+    private int _swallowOpeningKeyToken;
     private PinMarkerColor _markerDraftColor;
     private int? _markerDraftNumber;
     private TextBox? _markerBookmarkTextBox;
@@ -38,7 +41,7 @@ public sealed partial class PinWindow
 
     internal TextBox? MarkerBookmarkTextBoxControl => _markerBookmarkTextBox;
 
-    public bool OpenMarkerEditor()
+    public bool OpenMarkerEditor(bool swallowOpeningKeyText = false)
     {
         if (_isClosed || _isBatchHidden || IsDocked || _isAnnotationEditMode || _isRulerMode)
         {
@@ -60,6 +63,7 @@ public sealed partial class PinWindow
 
         if (_isMarkerEditorOpen)
         {
+            ArmOpeningKeyTextSwallow(swallowOpeningKeyText);
             FocusMarkerBookmarkTextBox(selectAll: true);
             return true;
         }
@@ -81,6 +85,7 @@ public sealed partial class PinWindow
             Activate();
         }
 
+        ArmOpeningKeyTextSwallow(swallowOpeningKeyText);
         FocusMarkerBookmarkTextBox(selectAll: false);
         return true;
     }
@@ -154,10 +159,13 @@ public sealed partial class PinWindow
     {
         if (_markerBookmarkTextBox is not null)
         {
+            _markerBookmarkTextBox.PreviewTextInput -= OnMarkerBookmarkPreviewTextInput;
             _markerBookmarkTextBox.TextChanged -= OnMarkerBookmarkTextChanged;
         }
 
         _isMarkerEditorOpen = false;
+        _swallowNextOpeningKeyChar = false;
+        _swallowOpeningKeyToken++;
         _markerBookmarkTextBox = null;
         _markerPlaceholderText = null;
         _markerAutoNumberButton = null;
@@ -165,6 +173,63 @@ public sealed partial class PinWindow
         _markerSwatchRings.Clear();
         MarkerEditorHost.Children.Clear();
         MarkerEditorHost.Visibility = Visibility.Collapsed;
+    }
+
+    private void SyncMarkerEditorFromExternalMarker(PinMarker marker)
+    {
+        if (!_isMarkerEditorOpen)
+        {
+            return;
+        }
+
+        _markerDraftColor = marker.Color;
+        _markerDraftNumber = marker.Number;
+        if (_markerBookmarkTextBox is not null)
+        {
+            string updatedBookmark = marker.Bookmark ?? string.Empty;
+            if (!string.Equals(_markerBookmarkTextBox.Text, updatedBookmark, StringComparison.Ordinal))
+            {
+                _markerBookmarkTextBox.Text = updatedBookmark;
+                _markerBookmarkTextBox.CaretIndex = updatedBookmark.Length;
+            }
+        }
+
+        SyncMarkerEditorDraftVisuals();
+    }
+
+    private void ArmOpeningKeyTextSwallow(bool swallowOpeningKeyText)
+    {
+        _swallowOpeningKeyToken++;
+        if (!swallowOpeningKeyText)
+        {
+            _swallowNextOpeningKeyChar = false;
+            return;
+        }
+
+        int token = _swallowOpeningKeyToken;
+        _swallowNextOpeningKeyChar = true;
+        // Background 优先级严格晚于已入队的 Win32 WM_CHAR，既吞掉开窗同帧漏入的 'k'/'K'，又在无 WM_CHAR 时自动复位不误吞后续输入。
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            if (_swallowOpeningKeyToken == token)
+            {
+                _swallowNextOpeningKeyChar = false;
+            }
+        });
+    }
+
+    private void OnMarkerBookmarkPreviewTextInput(object sender, TextCompositionEventArgs e)
+    {
+        if (!_swallowNextOpeningKeyChar)
+        {
+            return;
+        }
+
+        _swallowNextOpeningKeyChar = false;
+        if (string.Equals(e.Text, "k", StringComparison.OrdinalIgnoreCase))
+        {
+            e.Handled = true;
+        }
     }
 
     private Border BuildMarkerEditorBar(string initialBookmark)
@@ -249,6 +314,7 @@ public sealed partial class PinWindow
             FontSize = 11.5,
             VerticalContentAlignment = VerticalAlignment.Center
         };
+        _markerBookmarkTextBox.PreviewTextInput += OnMarkerBookmarkPreviewTextInput;
         _markerBookmarkTextBox.TextChanged += OnMarkerBookmarkTextChanged;
 
         _markerPlaceholderText = new TextBlock

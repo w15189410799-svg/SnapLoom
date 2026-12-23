@@ -54,6 +54,7 @@ public sealed partial class PinEdgeShelfWindow
                 _previewWindow = new PinShelfPreviewWindow(
                     requestUndockPin: HandlePreviewUndockRequested,
                     requestClosePreview: returnFocus => ClosePreviewWindow(returnFocusToShelf: returnFocus),
+                    notifyExternalClosing: HandlePreviewExternalClosing,
                     notifyDeactivated: ScheduleDeactivateCollapseCheck);
             }
 
@@ -89,6 +90,35 @@ public sealed partial class PinEdgeShelfWindow
             preview.CloseForDisposal();
             if (!_isClosed && !_isClosing && _isExpanded)
             {
+                UpdateCardPreviewSelectionVisuals();
+            }
+        }
+        finally
+        {
+            _suppressDeactivateCollapse = false;
+        }
+    }
+
+    private void HandlePreviewExternalClosing(PinShelfPreviewWindow closingPreview)
+    {
+        if (!ReferenceEquals(_previewWindow, closingPreview))
+        {
+            return;
+        }
+
+        _previewWindow = null;
+        _previewedPin = null;
+
+        _suppressDeactivateCollapse = true;
+        try
+        {
+            if (_isExpanded && !_isClosed && !_isClosing)
+            {
+                if (IsVisible)
+                {
+                    RestoreFocusToSelf();
+                }
+
                 UpdateCardPreviewSelectionVisuals();
             }
         }

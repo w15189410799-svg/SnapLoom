@@ -132,10 +132,12 @@ public sealed partial class PinEdgeShelfWindow
 
         if (wasDragging)
         {
+            SyncHandleHoverStateAfterDrag();
             _callbacks.HandleBoundsUpdated(this, _currentPhysicalBounds);
             return;
         }
 
+        SyncHandleHoverStateAfterDrag();
         HandleShortClickOnHandle();
     }
 
@@ -145,9 +147,26 @@ public sealed partial class PinEdgeShelfWindow
         _isHandleLeftDown = false;
         _isDraggingHandle = false;
         _capturedForDrag = false;
+        SyncHandleHoverStateAfterDrag();
         if (wasDragging && !_isExpanded)
         {
             _callbacks.HandleBoundsUpdated(this, _currentPhysicalBounds);
+        }
+    }
+
+    private void SyncHandleHoverStateAfterDrag()
+    {
+        if (_isExpanded || _isClosed || _isClosing)
+        {
+            return;
+        }
+
+        bool isOver = HandleRoot.IsMouseOver;
+        if (_isHovered != isOver)
+        {
+            _isHovered = isOver;
+            UpdateVisualDirectionAndBadge();
+            ApplyShelfOpacity();
         }
     }
 

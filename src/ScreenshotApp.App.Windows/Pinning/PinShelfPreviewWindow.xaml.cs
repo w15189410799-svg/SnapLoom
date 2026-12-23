@@ -21,6 +21,7 @@ public sealed partial class PinShelfPreviewWindow : Window
 {
     private readonly Action<PinWindow> _requestUndockPin;
     private readonly Action<bool> _requestClosePreview;
+    private readonly Action<PinShelfPreviewWindow> _notifyExternalClosing;
     private readonly Action _notifyDeactivated;
 
     private nint _hwnd;
@@ -37,14 +38,17 @@ public sealed partial class PinShelfPreviewWindow : Window
     internal PinShelfPreviewWindow(
         Action<PinWindow> requestUndockPin,
         Action<bool> requestClosePreview,
+        Action<PinShelfPreviewWindow> notifyExternalClosing,
         Action notifyDeactivated)
     {
         ArgumentNullException.ThrowIfNull(requestUndockPin);
         ArgumentNullException.ThrowIfNull(requestClosePreview);
+        ArgumentNullException.ThrowIfNull(notifyExternalClosing);
         ArgumentNullException.ThrowIfNull(notifyDeactivated);
 
         _requestUndockPin = requestUndockPin;
         _requestClosePreview = requestClosePreview;
+        _notifyExternalClosing = notifyExternalClosing;
         _notifyDeactivated = notifyDeactivated;
 
         InitializeComponent();
@@ -133,14 +137,13 @@ public sealed partial class PinShelfPreviewWindow : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
+        _isClosing = true;
         if (!_allowClose)
         {
-            e.Cancel = true;
-            _requestClosePreview(true);
-            return;
+            _allowClose = true;
+            _notifyExternalClosing(this);
         }
 
-        _isClosing = true;
         ReleaseImageResources();
         base.OnClosing(e);
     }
