@@ -358,6 +358,70 @@ public sealed class TrayContextMenuWindowTests
         });
     }
 
+    [Fact]
+    public void TrayContextMenuWindow_CascadingSubMenu_RelaxesMaxWidthForLongOcrLabelsWithoutClipping()
+    {
+        RunOnStaThread(() =>
+        {
+            int liveDibsBefore = GdiResourceTracker.LiveDIBs;
+
+            TrayMenuItem[] items =
+            [
+                TrayMenuItem.Command("截屏", static () => { }, iconKey: "IconCaptureCropGeometry", shortcutText: "F1"),
+                TrayMenuItem.SubMenu(
+                    "离线 OCR 引擎",
+                    [
+                        TrayMenuItem.Command("状态：高精度已就绪（PP-OCRv5 Mobile · 中日英繁）", static () => { }, isEnabled: false),
+                        TrayMenuItem.SubMenu(
+                            "管理 / 下载语言包",
+                            [
+                                TrayMenuItem.Command("下载 中日英繁多语包 (PP-OCRv5 Mobile · ~21~27 MB)", static () => { })
+                            ],
+                            iconKey: "IconFolderOpenGeometry")
+                    ],
+                    iconKey: "IconExtractTextGeometry")
+            ];
+
+            StubMonitorService monitorService = new();
+            TrayContextMenuWindow menu = new(items);
+            try
+            {
+                menu.ShowAtPhysicalPoint(1880, 1020, monitorService);
+                Assert.Equal(TrayContextMenuWindow.MaxMenuWidthDip, menu.MenuFrameBorder.MaxWidth);
+
+                TrayContextMenuWindow? ocrSub = menu.OpenSubMenuAtIndexForTesting(1, activateChild: false);
+                Assert.NotNull(ocrSub);
+                Assert.Equal(TrayContextMenuWindow.SubMenuMaxMenuWidthDip, ocrSub!.MenuFrameBorder.MaxWidth);
+                Assert.True(ocrSub.ActualWidth > TrayContextMenuWindow.MaxMenuWidthDip);
+                Assert.True(ocrSub.ActualWidth <= TrayContextMenuWindow.SubMenuMaxMenuWidthDip + 1.0);
+
+                var statusTitle = ocrSub.Rows[0].TitleText;
+                statusTitle.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                Assert.True(statusTitle.DesiredSize.Width <= statusTitle.ActualWidth + 1.0);
+
+                TrayContextMenuWindow? packsSub = ocrSub.OpenSubMenuAtIndexForTesting(1, activateChild: false);
+                Assert.NotNull(packsSub);
+                Assert.Equal(TrayContextMenuWindow.SubMenuMaxMenuWidthDip, packsSub!.MenuFrameBorder.MaxWidth);
+                Assert.True(packsSub.ActualWidth > TrayContextMenuWindow.MaxMenuWidthDip);
+                Assert.True(packsSub.ActualWidth <= TrayContextMenuWindow.SubMenuMaxMenuWidthDip + 1.0);
+
+                var packTitle = packsSub.Rows[0].TitleText;
+                packTitle.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                Assert.True(packTitle.DesiredSize.Width <= packTitle.ActualWidth + 1.0);
+            }
+            finally
+            {
+                if (!menu.IsClosed)
+                {
+                    menu.CloseEntireMenuTree();
+                }
+            }
+
+            Assert.Equal(liveDibsBefore, GdiResourceTracker.LiveDIBs);
+            Assert.False(MediaResourceTracker.HasAnyLiveResources);
+        });
+    }
+
     private sealed class StubMonitorService : IMonitorService
     {
         private static readonly MonitorInfo Primary = new(

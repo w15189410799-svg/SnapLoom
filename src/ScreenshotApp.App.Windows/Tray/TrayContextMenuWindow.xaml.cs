@@ -22,6 +22,7 @@ public sealed partial class TrayContextMenuWindow : Window
     internal const double RowHeightDip = 28.0;
     internal const double OuterPaddingDip = 4.0;
     internal const double MaxMenuWidthDip = 248.0;
+    internal const double SubMenuMaxMenuWidthDip = 360.0;
 
     internal static readonly SolidColorBrush HoverRowBrush = CreateFrozenBrush(0x14, 0xFF, 0xFF, 0xFF);
     internal static readonly SolidColorBrush DangerHoverRowBrush = CreateFrozenBrush(0x22, 0xEF, 0x44, 0x44);
@@ -42,6 +43,7 @@ public sealed partial class TrayContextMenuWindow : Window
     private readonly IReadOnlyList<TrayMenuItem> _items;
     private readonly Action<Exception>? _callbackExceptionHandler;
     private readonly TrayContextMenuWindow? _parentMenu;
+    private readonly double _maxMenuWidthDip;
     private readonly List<MenuRowEntry> _rows = [];
     private readonly DispatcherTimer _subMenuOpenTimer;
     private readonly DispatcherTimer _subMenuCloseTimer;
@@ -72,6 +74,7 @@ public sealed partial class TrayContextMenuWindow : Window
         _items = items;
         _callbackExceptionHandler = callbackExceptionHandler;
         _parentMenu = parentMenu;
+        _maxMenuWidthDip = parentMenu is null ? MaxMenuWidthDip : SubMenuMaxMenuWidthDip;
 
         _subMenuOpenTimer = new DispatcherTimer { Interval = SubMenuHoverDelay };
         _subMenuOpenTimer.Tick += OnSubMenuOpenTimerTick;
@@ -80,6 +83,7 @@ public sealed partial class TrayContextMenuWindow : Window
         _subMenuCloseTimer.Tick += OnSubMenuCloseTimerTick;
 
         InitializeComponent();
+        MenuFrameBorder.MaxWidth = _maxMenuWidthDip;
         BuildMenuRows();
     }
 
@@ -177,7 +181,7 @@ public sealed partial class TrayContextMenuWindow : Window
     {
         _targetMonitor = targetMonitor;
 
-        MenuFrameBorder.Measure(new Size(MaxMenuWidthDip, 1200));
+        MenuFrameBorder.Measure(new Size(_maxMenuWidthDip, 1200));
         Size measured = MenuFrameBorder.DesiredSize;
         int initialPhysW = Math.Max(1, DpiScaleMath.ToPhysicalPixel(measured.Width, targetMonitor.ScaleX));
         int initialPhysH = Math.Max(1, DpiScaleMath.ToPhysicalPixel(measured.Height, targetMonitor.ScaleY));
