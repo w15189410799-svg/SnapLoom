@@ -363,7 +363,7 @@ public partial class App : Application, IDisposable
 
     private void OnTriggerCaptureRequested()
     {
-        CloseActiveTrayMenuIfOpen();
+        _ = CloseActiveTrayMenuIfOpen(flushDwmIfClosed: true);
         if (_isRecordingCaptureHotkey)
         {
             return;
@@ -858,6 +858,7 @@ public partial class App : Application, IDisposable
 
     private void OnBeforeScreenCapture()
     {
+        _ = CloseActiveTrayMenuIfOpen(flushDwmIfClosed: true);
         _queueDockManager?.SuspendForCapture();
     }
 

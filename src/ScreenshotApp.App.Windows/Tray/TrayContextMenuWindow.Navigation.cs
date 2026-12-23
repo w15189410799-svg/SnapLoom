@@ -18,6 +18,8 @@ public sealed partial class TrayContextMenuWindow
         _parentMenu?.CancelPendingSubMenuClose();
     }
 
+    internal Action? FlushDwmCompositionOverrideForTesting { get; set; }
+
     internal bool InvokeRowForTesting(int rowIndex)
     {
         if (rowIndex < 0 || rowIndex >= _rows.Count)
@@ -34,6 +36,10 @@ public sealed partial class TrayContextMenuWindow
         OpenSubMenuForRow(rowIndex, activateChild);
         return _activeSubMenu;
     }
+
+    internal void CloseActiveSubMenuForTesting() => CloseActiveSubMenu();
+
+    internal bool IsFocusWithinMenuTreeForTesting() => IsFocusWithinMenuTree();
 
     internal void CloseEntireMenuTree()
     {
@@ -207,10 +213,13 @@ public sealed partial class TrayContextMenuWindow
         }
 
         Action? action = entry.Item.OnClick;
-        GetRootMenu().CloseEntireMenuTree();
+        TrayContextMenuWindow root = GetRootMenu();
+        Action flushDwm = root.FlushDwmCompositionOverrideForTesting ?? Win32WindowHelper.FlushDwmComposition;
+        root.CloseEntireMenuTree();
 
         if (action is not null)
         {
+            flushDwm();
             try
             {
                 action();
@@ -323,6 +332,11 @@ public sealed partial class TrayContextMenuWindow
 
         (int anchorTop, int anchorBottom) = ResolveRowPhysicalVerticalBounds(entry);
         TrayContextMenuWindow child = new(entry.Item.Children, _callbackExceptionHandler, parentMenu: this);
+        if (IsVisible)
+        {
+            child.Owner = this;
+        }
+
         child.Closed += OnActiveSubMenuClosed;
         _activeSubMenu = child;
         _activeSubMenuRowIndex = rowIndex;
@@ -377,8 +391,33 @@ public sealed partial class TrayContextMenuWindow
             return;
         }
 
+        bool shouldRestoreFocus = !_isClosed && !_isClosingTree && sub.IsFocusWithinMenuTree();
         sub.Closed -= OnActiveSubMenuClosed;
+
+        // 趁本进程仍持有前台锁先将焦点归还给父菜单，再销毁子菜单，防止前台权流回外部进程导致父菜单沦为僵尸置顶窗。
+        if (shouldRestoreFocus)
+        {
+            RestoreFocusToSelf();
+        }
+
         sub.CloseEntireMenuTree();
+    }
+
+    private void RestoreFocusToSelf()
+    {
+        if (_isClosed || _isClosingTree)
+        {
+            return;
+        }
+
+        nint myHwnd = new WindowInteropHelper(this).Handle;
+        if (myHwnd != nint.Zero)
+        {
+            _ = Win32WindowHelper.TryRestoreForegroundWindow(myHwnd);
+        }
+
+        _ = Activate();
+        _ = Focus();
     }
 
     private void OnActiveSubMenuClosed(object? sender, EventArgs e)
@@ -407,8 +446,7 @@ public sealed partial class TrayContextMenuWindow
         }
 
         parent.CloseActiveSubMenu();
-        _ = parent.Activate();
-        _ = parent.Focus();
+        parent.RestoreFocusToSelf();
     }
 
     private TrayContextMenuWindow GetRootMenu()

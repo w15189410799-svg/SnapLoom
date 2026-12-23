@@ -3,6 +3,7 @@ using ScreenshotApp.Core.Lifecycle;
 using ScreenshotApp.Platform.Abstractions.Services;
 using ScreenshotApp.Platform.Windows.Monitors;
 using ScreenshotApp.Platform.Windows.Tray;
+using ScreenshotApp.Platform.Windows.Windows;
 
 namespace ScreenshotApp.App.Windows;
 
@@ -37,17 +38,36 @@ public partial class App
         menu.ShowAtPhysicalPoint(physicalX, physicalY, monitors);
     }
 
-    private void CloseActiveTrayMenuIfOpen()
+    private bool CloseActiveTrayMenuIfOpen(bool flushDwmIfClosed = false)
     {
-        TrayContextMenuWindow? menu = _activeTrayMenu;
-        _activeTrayMenu = null;
+        return CloseTrayMenuIfOpenCore(
+            ref _activeTrayMenu,
+            OnActiveTrayMenuClosed,
+            flushDwmIfClosed);
+    }
+
+    internal static bool CloseTrayMenuIfOpenCore(
+        ref TrayContextMenuWindow? activeMenu,
+        EventHandler closedHandler,
+        bool flushDwmIfClosed,
+        Action? flushDwmAction = null)
+    {
+        TrayContextMenuWindow? menu = activeMenu;
+        activeMenu = null;
         if (menu is null)
         {
-            return;
+            return false;
         }
 
-        menu.Closed -= OnActiveTrayMenuClosed;
+        menu.Closed -= closedHandler;
+        bool wasOpen = !menu.IsClosed;
         menu.CloseEntireMenuTree();
+        if (flushDwmIfClosed && wasOpen)
+        {
+            (flushDwmAction ?? Win32WindowHelper.FlushDwmComposition)();
+        }
+
+        return wasOpen;
     }
 
     private void OnActiveTrayMenuClosed(object? sender, EventArgs e)

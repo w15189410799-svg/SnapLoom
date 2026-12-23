@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Threading;
 using ScreenshotApp.App.Windows.Tray;
 using ScreenshotApp.Platform.Abstractions.Models;
 using ScreenshotApp.Platform.Abstractions.Primitives;
@@ -197,6 +198,135 @@ public sealed class TrayContextMenuWindowTests
                     menu.CloseEntireMenuTree();
                 }
             }
+
+            Assert.Equal(liveDibsBefore, GdiResourceTracker.LiveDIBs);
+            Assert.False(MediaResourceTracker.HasAnyLiveResources);
+        });
+    }
+
+    [Fact]
+    public void TrayContextMenuWindow_ActivatedSubMenuCloseAndHoverSwitch_RestoresParentFocusAndPreservesEscapeDismissal()
+    {
+        RunOnStaThread(() =>
+        {
+            int liveDibsBefore = GdiResourceTracker.LiveDIBs;
+
+            TrayMenuItem[] items =
+            [
+                TrayMenuItem.Command("截屏", static () => { }, iconKey: "IconCaptureCropGeometry"),
+                TrayMenuItem.SubMenu(
+                    "贴图工作台",
+                    [
+                        TrayMenuItem.Command("保存当前贴图工作台", static () => { })
+                    ],
+                    iconKey: "IconWorkspaceLayersGeometry"),
+                TrayMenuItem.SubMenu(
+                    "离线 OCR 引擎",
+                    [
+                        TrayMenuItem.Command("状态：就绪", static () => { }, isEnabled: false),
+                        TrayMenuItem.Command("自动模式", static () => { }, isChecked: true)
+                    ],
+                    iconKey: "IconExtractTextGeometry")
+            ];
+
+            StubMonitorService monitorService = new();
+            TrayContextMenuWindow menu = new(items);
+            try
+            {
+                menu.ShowAtPhysicalPoint(1880, 1020, monitorService);
+
+                // 1. 激活态打开子菜单 A，模拟定时收起（鼠标回到父菜单非子菜单项）：父菜单必须在子菜单销毁前收回前台焦点且不被误关闭
+                TrayContextMenuWindow? subA = menu.OpenSubMenuAtIndexForTesting(1, activateChild: true);
+                Assert.NotNull(subA);
+                Assert.Same(menu, subA!.Owner);
+                Assert.True(menu.IsFocusWithinMenuTreeForTesting());
+
+                menu.CloseActiveSubMenuForTesting();
+                Dispatcher.CurrentDispatcher.Invoke(static () => { }, DispatcherPriority.Input);
+                Assert.True(subA.IsClosed);
+                Assert.False(menu.IsClosed);
+                Assert.Null(menu.ActiveSubMenu);
+                Assert.True(menu.IsFocusWithinMenuTreeForTesting());
+
+                // 2. 再次激活态打开子菜单 A，随后悬停非激活切换至子菜单 B：先还焦点给父菜单再关 A 开 B，父菜单仍保持激活并可响应 Esc 关闭整棵树
+                TrayContextMenuWindow? subA2 = menu.OpenSubMenuAtIndexForTesting(1, activateChild: true);
+                Assert.NotNull(subA2);
+
+                TrayContextMenuWindow? subB = menu.OpenSubMenuAtIndexForTesting(2, activateChild: false);
+                Dispatcher.CurrentDispatcher.Invoke(static () => { }, DispatcherPriority.Input);
+                Assert.NotNull(subB);
+                Assert.True(subA2!.IsClosed);
+                Assert.False(subB!.IsClosed);
+                Assert.Same(menu, subB.Owner);
+                Assert.True(menu.IsFocusWithinMenuTreeForTesting());
+
+                PresentationSource rootSource = PresentationSource.FromVisual(menu)!;
+                menu.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, rootSource, 0, Key.Escape)
+                {
+                    RoutedEvent = UIElement.PreviewKeyDownEvent
+                });
+                Assert.True(subB.IsClosed);
+                Assert.True(menu.IsClosed);
+            }
+            finally
+            {
+                if (!menu.IsClosed)
+                {
+                    menu.CloseEntireMenuTree();
+                }
+            }
+
+            Assert.Equal(liveDibsBefore, GdiResourceTracker.LiveDIBs);
+            Assert.False(MediaResourceTracker.HasAnyLiveResources);
+        });
+    }
+
+    [Fact]
+    public void TrayContextMenuWindow_CommandExecutionAndCaptureCloseHelper_FlushDwmAfterClosingMenu()
+    {
+        RunOnStaThread(() =>
+        {
+            int liveDibsBefore = GdiResourceTracker.LiveDIBs;
+            List<string> events = [];
+
+            // 1. 菜单内点击命令：必须先关闭菜单树 -> 刷新 DWM 合成帧 -> 再执行业务动作（防截屏底图截入托盘菜单残影）
+            TrayContextMenuWindow? menuRef = null;
+            TrayMenuItem[] items =
+            [
+                TrayMenuItem.Command("截屏", () =>
+                {
+                    Assert.True(menuRef!.IsClosed);
+                    events.Add("Action");
+                })
+            ];
+
+            StubMonitorService monitorService = new();
+            menuRef = new TrayContextMenuWindow(items)
+            {
+                FlushDwmCompositionOverrideForTesting = () =>
+                {
+                    Assert.True(menuRef!.IsClosed);
+                    events.Add("FlushDwm");
+                }
+            };
+            menuRef.ShowAtPhysicalPoint(1880, 1020, monitorService);
+            Assert.True(menuRef.InvokeRowForTesting(0));
+            Assert.Equal(["FlushDwm", "Action"], events);
+
+            // 2. 全局热键 / MCP 抓屏前置清理辅助：打开态关闭并刷新 DWM，空态直接跳过零开销
+            TrayContextMenuWindow? activeMenu = new([TrayMenuItem.Command("设置...", static () => { })]);
+            EventHandler dummyHandler = static (_, _) => { };
+            activeMenu.Closed += dummyHandler;
+            activeMenu.ShowAtPhysicalPoint(1880, 1020, monitorService);
+
+            int flushCalls = 0;
+            Assert.True(App.CloseTrayMenuIfOpenCore(ref activeMenu, dummyHandler, flushDwmIfClosed: true, () => flushCalls++));
+            Assert.Null(activeMenu);
+            Assert.Equal(1, flushCalls);
+
+            // 再次调用（无打开菜单时）不得重复刷新 DWM
+            Assert.False(App.CloseTrayMenuIfOpenCore(ref activeMenu, dummyHandler, flushDwmIfClosed: true, () => flushCalls++));
+            Assert.Equal(1, flushCalls);
 
             Assert.Equal(liveDibsBefore, GdiResourceTracker.LiveDIBs);
             Assert.False(MediaResourceTracker.HasAnyLiveResources);
