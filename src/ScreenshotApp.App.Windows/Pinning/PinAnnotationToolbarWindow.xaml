@@ -10,13 +10,14 @@
         Topmost="True"
         SizeToContent="WidthAndHeight"
         WindowStartupLocation="Manual"
-        Background="#FF181C22"
+        Background="#FF111114"
         SnapsToDevicePixels="True"
         FocusVisualStyle="{x:Null}">
   <Window.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
         <chrome:SharedResourceDictionary SharedSource="/ScreenshotApp.App.Windows;component/Resources/VectorIcons.xaml" />
+        <chrome:SharedResourceDictionary SharedSource="/ScreenshotApp.App.Windows;component/Resources/TextStylePopupStyles.xaml" />
       </ResourceDictionary.MergedDictionaries>
 
       <Style x:Key="PinToolButtonStyle" TargetType="Button">
@@ -125,7 +126,7 @@
     </ResourceDictionary>
   </Window.Resources>
 
-  <Border x:Name="ToolbarRootBorder" Background="#FF181C22" BorderBrush="#6634D399" BorderThickness="1" Padding="4,4">
+  <Border x:Name="ToolbarRootBorder" Background="#FF111114" BorderBrush="#6634D399" BorderThickness="1" Padding="4,4">
     <StackPanel Orientation="Vertical">
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
         <Button x:Name="SelectToolButton" ToolTip="选择/编辑标注 (V)" Style="{StaticResource PinToolButtonStyle}" Click="OnSelectToolButtonClick">
@@ -250,6 +251,246 @@
             <Button x:Name="SizeLargeButton" ToolTip="粗线宽" Style="{StaticResource PinToolButtonStyle}" Width="24" Height="24" Click="OnSizeLargeButtonClick">
               <Ellipse Width="10" Height="10" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Control}}" IsHitTestVisible="False" />
             </Button>
+          </StackPanel>
+
+          <StackPanel x:Name="TextStyleHost" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+            <Button x:Name="TextFontFamilyButton"
+                    MinWidth="76"
+                    MaxWidth="124"
+                    ToolTip="选择本机字体"
+                    Style="{StaticResource TextPickerPillButtonStyle}"
+                    Click="OnTextFontFamilyButtonClick">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="TextFontFamilyLabel"
+                           Text="微软雅黑 UI"
+                           TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1"
+                           Text="▾"
+                           Foreground="#FF9A9AA6"
+                           FontSize="9"
+                           Margin="4,0,0,0"
+                           VerticalAlignment="Center" />
+              </Grid>
+            </Button>
+
+            <Popup x:Name="FontFamilyPopup"
+                   PlacementTarget="{Binding ElementName=TextFontFamilyButton}"
+                   Placement="Bottom"
+                   VerticalOffset="4"
+                   StaysOpen="False"
+                   AllowsTransparency="True"
+                   Focusable="False"
+                   Opened="OnFontFamilyPopupOpened"
+                   Closed="OnFontFamilyPopupClosed">
+              <Border Background="{StaticResource TextPopupBgBrush}"
+                      BorderBrush="{StaticResource TextPopupBorderBrush}"
+                      BorderThickness="1"
+                      CornerRadius="7"
+                      Padding="6"
+                      Width="220">
+                <StackPanel>
+                  <TextBlock Text="本机字体"
+                             Foreground="#FF9A9AA6"
+                             FontFamily="Segoe UI, Microsoft YaHei UI"
+                             FontSize="11"
+                             Margin="4,0,4,4" />
+                  <TextBlock x:Name="FontLoadingText"
+                             Text="正在读取本机字体..."
+                             Foreground="#FF9A9AA6"
+                             FontFamily="Segoe UI, Microsoft YaHei UI"
+                             FontSize="11.5"
+                             HorizontalAlignment="Center"
+                             Margin="0,12,0,8"
+                             Visibility="Collapsed" />
+                  <ListBox x:Name="FontFamilyListBox"
+                           MaxHeight="250"
+                           Background="Transparent"
+                           BorderThickness="0"
+                           Focusable="False"
+                           VirtualizingPanel.IsVirtualizing="True"
+                           VirtualizingPanel.VirtualizationMode="Recycling"
+                           ScrollViewer.CanContentScroll="True"
+                           ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                           ScrollViewer.VerticalScrollBarVisibility="Auto">
+                    <ListBox.Resources>
+                      <Style TargetType="ScrollBar" BasedOn="{StaticResource TextPopupDarkScrollBarStyle}" />
+                    </ListBox.Resources>
+                    <ListBox.ItemContainerStyle>
+                      <Style TargetType="ListBoxItem">
+                        <Setter Property="Padding" Value="0" />
+                        <Setter Property="Margin" Value="0,1" />
+                        <Setter Property="Focusable" Value="False" />
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="Template">
+                          <Setter.Value>
+                            <ControlTemplate TargetType="ListBoxItem">
+                              <ContentPresenter />
+                            </ControlTemplate>
+                          </Setter.Value>
+                        </Setter>
+                      </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                      <DataTemplate>
+                        <Button Style="{StaticResource TextPopupFontItemButtonStyle}"
+                                Tag="{Binding FamilyKey}"
+                                ToolTip="{Binding FamilyKey}"
+                                Click="OnFontFamilyItemClick">
+                          <Grid>
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="16" />
+                              <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="✓"
+                                       Foreground="#FF6EE7B7"
+                                       FontSize="11.5"
+                                       FontWeight="Bold"
+                                       VerticalAlignment="Center"
+                                       Visibility="{Binding CheckmarkVisibility}" />
+                            <TextBlock Grid.Column="1"
+                                       Text="{Binding DisplayName}"
+                                       FontFamily="{Binding PreviewFontFamily}"
+                                       FontSize="12.5"
+                                       TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center" />
+                          </Grid>
+                        </Button>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </StackPanel>
+              </Border>
+            </Popup>
+
+            <StackPanel x:Name="TextFontSizeStepperHost"
+                        Orientation="Horizontal"
+                        VerticalAlignment="Center"
+                        Margin="5,0,0,0"
+                        PreviewMouseWheel="OnTextFontSizeAreaPreviewMouseWheel">
+              <Button x:Name="FontSizeDecrementButton"
+                      Content="−"
+                      ToolTip="减小字号 (-2px · 悬停滚轮 ±1px)"
+                      Style="{StaticResource PinToolButtonStyle}"
+                      Width="22"
+                      Height="24"
+                      FontSize="12"
+                      Click="OnFontSizeDecrementButtonClick" />
+              <Button x:Name="FontSizeValueButton"
+                      MinWidth="44"
+                      Padding="6,0,5,0"
+                      Margin="1,0"
+                      ToolTip="自由调节字号 (10–144px · 悬停滚轮 ±1px)"
+                      Style="{StaticResource TextPickerPillButtonStyle}"
+                      Click="OnFontSizeValueButtonClick">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                  <TextBlock x:Name="FontSizeValueLabel"
+                             Text="20"
+                             FontWeight="SemiBold"
+                             VerticalAlignment="Center" />
+                  <TextBlock Text="▾"
+                             Foreground="#FF9A9AA6"
+                             FontSize="9"
+                             Margin="3,0,0,0"
+                             VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button x:Name="FontSizeIncrementButton"
+                      Content="+"
+                      ToolTip="增大字号 (+2px · 悬停滚轮 ±1px)"
+                      Style="{StaticResource PinToolButtonStyle}"
+                      Width="22"
+                      Height="24"
+                      FontSize="12"
+                      Click="OnFontSizeIncrementButtonClick" />
+            </StackPanel>
+
+            <Popup x:Name="FontSizePopup"
+                   PlacementTarget="{Binding ElementName=FontSizeValueButton}"
+                   Placement="Bottom"
+                   VerticalOffset="4"
+                   StaysOpen="False"
+                   AllowsTransparency="True"
+                   Focusable="False"
+                   Opened="OnFontSizePopupOpened"
+                   Closed="OnFontSizePopupClosed">
+              <Border Background="{StaticResource TextPopupBgBrush}"
+                      BorderBrush="{StaticResource TextPopupBorderBrush}"
+                      BorderThickness="1"
+                      CornerRadius="7"
+                      Padding="8"
+                      Width="212">
+                <StackPanel>
+                  <Grid Margin="2,0,2,6">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="字号 (px)"
+                               Foreground="#FF9A9AA6"
+                               FontFamily="Segoe UI, Microsoft YaHei UI"
+                               FontSize="11"
+                               VerticalAlignment="Center" />
+                    <TextBlock x:Name="FontSizePopupCurrentText"
+                               Grid.Column="1"
+                               Text="20 px"
+                               Foreground="#FFF4F4F6"
+                               FontFamily="Segoe UI, Microsoft YaHei UI"
+                               FontSize="11.5"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center" />
+                  </Grid>
+                  <UniformGrid x:Name="FontSizePresetGrid" Columns="4" Margin="0,0,0,6">
+                    <Button Content="12" Tag="12" Style="{StaticResource TextSizeChipButtonStyle}" Click="OnFontSizeChipClick" />
+                    <Button Content="14" Tag="14" Style="{StaticResource TextSizeChipButtonStyle}" Click="OnFontSizeChipClick" />
+                    <Button Content="16" Tag="16" Style="{StaticResource TextSizeChipButtonStyle}" Click="OnFontSizeChipClick" />
+                    <Button Content="18" Tag="18" Style="{StaticResource TextSizeChipButtonStyle}" Click="OnFontSizeChipClick" />
+                    <Button Content="20" Tag="20" Style="{StaticResource TextSizeChipButtonStyle}" Click="OnFontSizeChipClick" />
+                    <Button Content="24" Tag="24" Style="{StaticResource TextSizeChipButtonStyle}" Click="OnFontSizeChipClick" />
+                    <Button Content="28" Tag="28" Style="{StaticResource TextSizeChipButtonStyle}" Click="OnFontSizeChipClick" />
+                    <Button Content="32" Tag="32" Style="{StaticResource TextSizeChipButtonStyle}" Click="OnFontSizeChipClick" />
+                    <Button Content="36" Tag="36" Style="{StaticResource TextSizeChipButtonStyle}" Click="OnFontSizeChipClick" />
+                    <Button Content="48" Tag="48" Style="{StaticResource TextSizeChipButtonStyle}" Click="OnFontSizeChipClick" />
+                    <Button Content="64" Tag="64" Style="{StaticResource TextSizeChipButtonStyle}" Click="OnFontSizeChipClick" />
+                    <Button Content="72" Tag="72" Style="{StaticResource TextSizeChipButtonStyle}" Click="OnFontSizeChipClick" />
+                  </UniformGrid>
+                  <Border Height="1" Background="#1AFFFFFF" Margin="2,2,2,6" />
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="10"
+                               Foreground="#FF676773"
+                               FontFamily="Segoe UI, Microsoft YaHei UI"
+                               FontSize="10.5"
+                               Margin="2,0,6,0"
+                               VerticalAlignment="Center" />
+                    <Slider x:Name="FontSizeSlider"
+                            Grid.Column="1"
+                            Minimum="10"
+                            Maximum="144"
+                            Value="20"
+                            TickFrequency="1"
+                            IsSnapToTickEnabled="True"
+                            IsMoveToPointEnabled="True"
+                            Style="{StaticResource TextPopupDarkSliderStyle}"
+                            ValueChanged="OnFontSizeSliderValueChanged" />
+                    <TextBlock Text="144"
+                               Foreground="#FF676773"
+                               FontFamily="Segoe UI, Microsoft YaHei UI"
+                               FontSize="10.5"
+                               Margin="6,0,2,0"
+                               VerticalAlignment="Center" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+            </Popup>
           </StackPanel>
 
           <StackPanel x:Name="SpotlightDimHost" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">

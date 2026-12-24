@@ -197,13 +197,12 @@ public sealed class OverlayToolbarTests
             Assert.False(overlay.IsColorPaletteVisible);
             Assert.All(sizeButtons, static b => Assert.IsType<Ellipse>(b.Content));
 
-            // 切换到文字 -> 更新字号提示并显示色板
+            // 切换到文字 -> 隐藏 3 圆点并展示自由字号/字体栏与色板
             coordinator.HandleSelectAnnotationTool(AnnotationTool.Text);
-            Assert.Equal("小号字号", sizeButtons[0].ToolTip);
-            Assert.Equal("中号字号", sizeButtons[1].ToolTip);
-            Assert.Equal("大号字号", sizeButtons[2].ToolTip);
+            Assert.False(overlay.IsSizePresetHostVisible);
+            Assert.True(overlay.IsTextStyleHostVisible);
+            Assert.Equal("20", overlay.TextFontSizeDisplayText);
             Assert.True(overlay.IsColorPaletteVisible);
-            Assert.All(sizeButtons, static b => Assert.IsType<Ellipse>(b.Content));
 
             // 切换到直线 -> 显示线宽提示、色板及 Shift 锁角提示
             coordinator.HandleSelectAnnotationTool(AnnotationTool.Line);

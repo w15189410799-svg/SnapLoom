@@ -151,6 +151,7 @@ public sealed partial class PinAnnotationToolbarWindow : Window
 
     internal void CloseForDisposal()
     {
+        CloseTextStylePopups();
         _allowClose = true;
         if (_isClosing || _isClosed)
         {
@@ -176,6 +177,7 @@ public sealed partial class PinAnnotationToolbarWindow : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
+        CloseTextStylePopups();
         _isClosing = true;
         if (!_allowClose)
         {
@@ -190,6 +192,7 @@ public sealed partial class PinAnnotationToolbarWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        CloseTextStylePopups();
         _isClosed = true;
         _isClosing = false;
         SourceInitialized -= OnSourceInitialized;

@@ -37,7 +37,6 @@ public sealed partial class PinAnnotationCanvasElement : FrameworkElement
     private static readonly DashStyle RegionMarqueeDashStyle = CreateFrozenDashStyle(4.0, 3.0);
     private static readonly DashStyle AutoRedactionDashStyle = CreateFrozenDashStyle(4.0, 2.5);
     private static readonly Typeface UiTypeface = new(new FontFamily("Segoe UI, Microsoft YaHei UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
-    private static readonly Typeface AnnotationTextTypeface = new(new FontFamily("Microsoft YaHei UI, Segoe UI"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
 
     private readonly Dictionary<(int BlockSize, PixelRect SampleBounds), AnnotationColor> _mosaicColorCache = [];
     private readonly SpotlightEraserBrushCache _spotlightEraserCache = new();

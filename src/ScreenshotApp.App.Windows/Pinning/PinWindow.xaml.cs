@@ -83,6 +83,10 @@ public sealed class PinWindowCallbacks
 
     public Action<BeautifyOptions>? UpdateBeautifyPreferences { get; init; }
 
+    public Func<AnnotationPreferences>? GetAnnotationPreferences { get; init; }
+
+    public Action<AnnotationPreferences>? UpdateAnnotationPreferences { get; init; }
+
     public Func<IReadOnlyList<CustomActionConfig>>? GetSingleCustomActions { get; init; }
 
     public Action<PinWindow, CustomActionConfig, CapturedImage>? RequestRunCustomAction { get; init; }
@@ -1073,6 +1077,13 @@ public sealed partial class PinWindow : Window
 
         if ((CurrentModifiers & ModifierKeys.Control) != 0)
         {
+            if (CanAdjustPinTextFontSizeByWheel())
+            {
+                HandleToolbarStepTextFontSize(steps, stepPixels: 1f);
+                e.Handled = true;
+                return;
+            }
+
             AdjustOpacityByWheel(steps);
             e.Handled = true;
             return;

@@ -122,6 +122,8 @@ public sealed partial class OverlayWindow
 
         if (!annotations.IsAnnotationModeActive)
         {
+            CloseTextStylePopups();
+            TextStyleHost.Visibility = Visibility.Collapsed;
             AnnotationStyleBar.Visibility = Visibility.Collapsed;
             return;
         }
@@ -137,15 +139,26 @@ public sealed partial class OverlayWindow
         bool hasSubModeHost = SyncSecondarySubModeHost(annotations, normalStyle, activeStyle);
 
         bool showSizePresets = ShouldShowSizePresets(annotations);
+        bool showTextStyle = annotations.ActiveTool == AnnotationTool.Text;
         bool showSpotlightDim = annotations.ActiveTool == AnnotationTool.Spotlight;
         bool showLoupeZoom = annotations.ActiveTool == AnnotationTool.Loupe;
         SizePresetHost.Visibility = showSizePresets ? Visibility.Visible : Visibility.Collapsed;
+        TextStyleHost.Visibility = showTextStyle ? Visibility.Visible : Visibility.Collapsed;
         SpotlightDimHost.Visibility = showSpotlightDim ? Visibility.Visible : Visibility.Collapsed;
         LoupeZoomHost.Visibility = showLoupeZoom ? Visibility.Visible : Visibility.Collapsed;
+        if (!showTextStyle)
+        {
+            CloseTextStylePopups();
+        }
+
         if (showSizePresets)
         {
             (string smallTip, string mediumTip, string largeTip) = GetSizePresetTooltips(annotations.ActiveTool);
             SyncSizePresetButtons(annotations.SizePreset, smallTip, mediumTip, largeTip, normalStyle, activeStyle);
+        }
+        else if (showTextStyle)
+        {
+            SyncTextStyleControls(annotations, _coordinator.ResolveActiveStyleDpiScale());
         }
         else if (showSpotlightDim)
         {
@@ -158,8 +171,8 @@ public sealed partial class OverlayWindow
 
         bool showColors = AnnotationToolStyle.SupportsColor(activeGroup);
         ColorPaletteHost.Visibility = showColors ? Visibility.Visible : Visibility.Collapsed;
-        ColorPaletteDivider.Visibility = (showSizePresets || showSpotlightDim || showLoupeZoom) && showColors ? Visibility.Visible : Visibility.Collapsed;
-        SubModeDivider.Visibility = hasSubModeHost && (showSizePresets || showSpotlightDim || showLoupeZoom || showColors) ? Visibility.Visible : Visibility.Collapsed;
+        ColorPaletteDivider.Visibility = (showSizePresets || showTextStyle || showSpotlightDim || showLoupeZoom) && showColors ? Visibility.Visible : Visibility.Collapsed;
+        SubModeDivider.Visibility = hasSubModeHost && (showSizePresets || showTextStyle || showSpotlightDim || showLoupeZoom || showColors) ? Visibility.Visible : Visibility.Collapsed;
 
         if (showColors)
         {
@@ -188,9 +201,9 @@ public sealed partial class OverlayWindow
             LineSubModeHost.Visibility = Visibility.Collapsed;
             SubModeDivider.Visibility = Visibility.Collapsed;
 
-            SizePresetHost.Visibility = Visibility.Visible;
-            AnnotationSizePreset draftSizePreset = AnnotationStyleMetrics.InferFontSizePreset(textDraft.FontSize, styleDpiScale);
-            SyncSizePresetButtons(draftSizePreset, "小号字号", "中号字号", "大号字号", normalStyle, activeStyle);
+            SizePresetHost.Visibility = Visibility.Collapsed;
+            TextStyleHost.Visibility = Visibility.Visible;
+            SyncTextStyleControls(annotations, styleDpiScale);
 
             ColorPaletteHost.Visibility = Visibility.Visible;
             ColorPaletteDivider.Visibility = Visibility.Visible;
@@ -199,6 +212,12 @@ public sealed partial class OverlayWindow
             AnnotationHintText.Margin = new Thickness(8, 0, 2, 0);
             AnnotationHintText.Text = "Enter 提交 · Esc 取消";
             return;
+        }
+
+        if (annotations.ActiveAnnotation is not TextAnnotation)
+        {
+            CloseTextStylePopups();
+            TextStyleHost.Visibility = Visibility.Collapsed;
         }
 
         switch (annotations.ActiveAnnotation)
@@ -253,9 +272,9 @@ public sealed partial class OverlayWindow
                 LineSubModeHost.Visibility = Visibility.Collapsed;
                 SubModeDivider.Visibility = Visibility.Collapsed;
 
-                SizePresetHost.Visibility = Visibility.Visible;
-                AnnotationSizePreset fontPreset = AnnotationStyleMetrics.InferFontSizePreset(text.FontSize, styleDpiScale);
-                SyncSizePresetButtons(fontPreset, "小号字号", "中号字号", "大号字号", normalStyle, activeStyle);
+                SizePresetHost.Visibility = Visibility.Collapsed;
+                TextStyleHost.Visibility = Visibility.Visible;
+                SyncTextStyleControls(annotations, styleDpiScale);
 
                 ColorPaletteHost.Visibility = Visibility.Visible;
                 ColorPaletteDivider.Visibility = Visibility.Visible;
@@ -524,6 +543,8 @@ public sealed partial class OverlayWindow
                 annotations.HighlighterDrawMode == AnnotationRegionDrawMode.Brush,
             AnnotationTool.Eraser =>
                 annotations.EraserMode == AnnotationEraserMode.Brush,
+            AnnotationTool.Text =>
+                false,
             AnnotationTool.Spotlight =>
                 false,
             AnnotationTool.Loupe =>

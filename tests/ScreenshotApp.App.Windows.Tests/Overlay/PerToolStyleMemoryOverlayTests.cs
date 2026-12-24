@@ -92,16 +92,18 @@ public sealed class PerToolStyleMemoryOverlayTests
             Assert.True(overlay.IsSizePresetHostVisible);
             AssertSelectedSize(overlay, activeStyle, expectedIndex: 2);
 
-            // 5. 切文字起草并改色/改字号 -> UI 同步且内联文字框保持焦点不丢
+            // 5. 切文字起草并改色/改字号 -> 隐藏 3 圆点、显示自由字号/字体栏，且内联文字框保持焦点不丢
             coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Text);
             AssertSelectedSwatch(overlay, expectedIndex: 0);
-            AssertSelectedSize(overlay, activeStyle, expectedIndex: 1);
+            Assert.False(overlay.IsSizePresetHostVisible);
+            Assert.True(overlay.IsTextStyleHostVisible);
+            Assert.Equal("20", overlay.TextFontSizeDisplayText);
             coordinator.HandleLeftButtonDown(180, 180);
             Assert.True(overlay.IsInlineTextEditorVisible);
             coordinator.HandleSetAnnotationColor(AnnotationColor.Green);
             coordinator.HandleSetAnnotationSizePreset(AnnotationSizePreset.Large);
             AssertSelectedSwatch(overlay, expectedIndex: 2);
-            AssertSelectedSize(overlay, activeStyle, expectedIndex: 2);
+            Assert.Equal("32", overlay.TextFontSizeDisplayText);
             Assert.True(overlay.IsInlineTextEditorFocused);
             Assert.Equal(AnnotationColor.Green, coordinator.ActiveAnnotations.ActiveTextDraft!.Color);
 
@@ -241,7 +243,9 @@ public sealed class PerToolStyleMemoryOverlayTests
 
                 second.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Text);
                 AssertSelectedSwatch(secondOverlay, expectedIndex: 5); // Black
-                AssertSelectedSize(secondOverlay, activeStyle, expectedIndex: 0); // Small
+                Assert.False(secondOverlay.IsSizePresetHostVisible);
+                Assert.True(secondOverlay.IsTextStyleHostVisible);
+                Assert.Equal("16", secondOverlay.TextFontSizeDisplayText);
 
                 second.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Eraser);
                 AssertSelectedSize(secondOverlay, activeStyle, expectedIndex: 0); // Small

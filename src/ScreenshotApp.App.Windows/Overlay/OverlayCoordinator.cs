@@ -155,6 +155,8 @@ public sealed partial class OverlayCoordinator : IDisposable
         EraserMode = _activeAnnotations.EraserMode,
         SpotlightShape = _activeAnnotations.SpotlightShape,
         LoupeZoomFactor = _activeAnnotations.LoupeZoomFactor,
+        TextFontSize = _activeAnnotations.CurrentTextLogicalFontSize,
+        TextFontFamily = _activeAnnotations.CurrentTextFontFamily,
         ToolStyles = AnnotationToolStylesPreferences.FromToolStyleSet(_activeAnnotations.GetToolStylesSnapshot())
     };
 
@@ -168,6 +170,9 @@ public sealed partial class OverlayCoordinator : IDisposable
             toolStyles.ToToolStyleSet(),
             fallbackColor: normalized.GetColor(),
             fallbackSizePreset: normalized.SizePreset);
+        _activeAnnotations.ApplyTextStylePreferences(
+            normalized.GetEffectiveTextFontSize(),
+            normalized.GetEffectiveTextFontFamily());
         _ = _activeAnnotations.SetShapeKind(normalized.ShapeKind);
         _ = _activeAnnotations.SetShapeFillMode(normalized.ShapeFillMode);
         _ = _activeAnnotations.SetLineKind(normalized.LineKind);
@@ -683,6 +688,11 @@ public sealed partial class OverlayCoordinator : IDisposable
     internal void HandleEscape()
     {
         if (_activeSession is null)
+        {
+            return;
+        }
+
+        if (TryCloseOpenTextStylePopupsOnOverlays())
         {
             return;
         }

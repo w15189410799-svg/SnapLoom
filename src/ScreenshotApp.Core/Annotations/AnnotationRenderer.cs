@@ -317,9 +317,19 @@ public static partial class AnnotationRenderer
         }
     }
 
+    private const string MissingFontSentinelFamily = "__SnapLoom_Missing_Font_Sentinel_7E4B__";
+    private static readonly Lazy<string?> MissingFontFallbackFamilyName = new(ResolveMissingFontFallbackFamilyName);
+
+    private static string? ResolveMissingFontFallbackFamilyName()
+    {
+        using SKTypeface? sentinel = SKFontManager.Default.MatchFamily(MissingFontSentinelFamily, SKFontStyle.Normal);
+        return string.IsNullOrWhiteSpace(sentinel?.FamilyName) ? null : sentinel.FamilyName;
+    }
+
     internal static SKTypeface? TryCreateTextTypeface(string? requestedFamily, SKFontStyle? fontStyle = null)
     {
         SKFontStyle resolvedStyle = fontStyle ?? SKFontStyle.Normal;
+        string? sentinelFallback = MissingFontFallbackFamilyName.Value;
         string[] candidates =
         [
             requestedFamily ?? string.Empty,
@@ -336,16 +346,42 @@ public static partial class AnnotationRenderer
                 continue;
             }
 
-            SKTypeface? typeface = SKTypeface.FromFamilyName(family, resolvedStyle);
-            if (typeface is not null && string.Equals(typeface.FamilyName, family, StringComparison.OrdinalIgnoreCase))
+            SKTypeface? typeface = SKFontManager.Default.MatchFamily(family, resolvedStyle);
+            if (IsAcceptableTypefaceMatch(typeface, family, sentinelFallback))
             {
                 return typeface;
             }
 
-            typeface?.Dispose();
+            if (typeface is not null && !ReferenceEquals(typeface, SKTypeface.Default))
+            {
+                typeface.Dispose();
+            }
         }
 
         return SKTypeface.FromFamilyName(null, resolvedStyle);
+    }
+
+    private static bool IsAcceptableTypefaceMatch(
+        SKTypeface? typeface,
+        string requestedFamily,
+        string? sentinelFallbackFamily)
+    {
+        if (typeface is null || string.IsNullOrWhiteSpace(typeface.FamilyName))
+        {
+            return false;
+        }
+
+        if (string.Equals(typeface.FamilyName, requestedFamily, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (sentinelFallbackFamily is null)
+        {
+            return true;
+        }
+
+        return !string.Equals(typeface.FamilyName, sentinelFallbackFamily, StringComparison.OrdinalIgnoreCase);
     }
 
     private static SKColor ToSkColor(AnnotationColor color)

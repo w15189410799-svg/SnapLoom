@@ -4,6 +4,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using ScreenshotApp.Core.Annotations;
+using ScreenshotApp.Core.Configuration;
 using ScreenshotApp.Core.Geometry;
 using ScreenshotApp.Core.Imaging;
 using ScreenshotApp.Core.Pinning;
@@ -111,6 +112,18 @@ public sealed partial class PinWindow
         CancelInFlightOcrForImageChange();
 
         AnnotationSessionState session = new();
+        if (_callbacks?.GetAnnotationPreferences?.Invoke() is { } savedPrefs)
+        {
+            AnnotationPreferences normalizedPrefs = savedPrefs.Normalize();
+            session.ApplyToolStyles(
+                normalizedPrefs.GetEffectiveToolStyles().ToToolStyleSet(),
+                fallbackColor: normalizedPrefs.GetColor(),
+                fallbackSizePreset: normalizedPrefs.SizePreset);
+            session.ApplyTextStylePreferences(
+                normalizedPrefs.GetEffectiveTextFontSize(),
+                normalizedPrefs.GetEffectiveTextFontFamily());
+        }
+
         session.LoadInitialItems(_committedAnnotations);
         _editSession = session;
         ResetPinAnnotationInteractionState();

@@ -300,15 +300,15 @@ public sealed class SelectToolOverlayTests
             coordinator.HandleUndoAnnotation();
             Assert.Same(activeStyle, overlay.LineSubModeButtons[1].Style);
 
-            // 4. 选中 [3] 大号白色文字并双击重编：验证字号回显、无重影隐藏索引与操作级撤销
+            // 4. 选中 [3] 大号白色文字并双击重编：验证自由字号栏回显、无重影隐藏索引与操作级撤销
             coordinator.HandleLeftButtonDown(300, 232);
             coordinator.HandleLeftButtonUp(300, 232);
             Assert.Equal(3, coordinator.ActiveAnnotations.ActiveAnnotationIndex);
             Assert.False(overlay.IsShapeSubModeHostVisible);
             Assert.False(overlay.IsLineSubModeHostVisible);
-            Assert.True(overlay.IsSizePresetHostVisible);
-            Assert.Equal("大号字号", overlay.SizePresetButtons[2].ToolTip);
-            Assert.Same(activeStyle, overlay.SizePresetButtons[2].Style);
+            Assert.False(overlay.IsSizePresetHostVisible);
+            Assert.True(overlay.IsTextStyleHostVisible);
+            Assert.Equal("32", overlay.TextFontSizeDisplayText);
             Assert.Equal(2.0, overlay.ColorSwatchButtons[4].BorderThickness.Left); // White
 
             Assert.True(coordinator.TryHandleAnnotationDoubleClick(300, 232));

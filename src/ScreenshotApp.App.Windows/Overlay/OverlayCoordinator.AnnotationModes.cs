@@ -1,4 +1,5 @@
 using ScreenshotApp.Core.Annotations;
+using ScreenshotApp.Core.Configuration;
 using ScreenshotApp.Core.Selection;
 
 namespace ScreenshotApp.App.Windows.Overlay;
@@ -170,5 +171,82 @@ public sealed partial class OverlayCoordinator
         {
             RefreshAllOverlays();
         }
+    }
+
+    internal bool CanAdjustTextFontSizeByWheel()
+    {
+        return _activeSession is { Phase: SelectionPhase.Selected } &&
+               (_activeAnnotations.IsEditingText ||
+                _activeAnnotations.ActiveTool == AnnotationTool.Text ||
+                _activeAnnotations.ActiveAnnotation is TextAnnotation);
+    }
+
+    internal void HandleSetTextFontSize(float logicalFontSize)
+    {
+        if (_activeSession is null)
+        {
+            return;
+        }
+
+        double dpiScale = ResolveActiveStyleDpiScale();
+        AnnotationPreferences previousPreferences = CurrentAnnotationPreferences;
+        _activeAnnotations.SetTextFontSize(logicalFontSize, dpiScale, _activeSession.Selection);
+        RefreshAllOverlays();
+        RestoreFocusToActiveTextEditor();
+        AnnotationPreferences updatedPreferences = CurrentAnnotationPreferences;
+        if (updatedPreferences != previousPreferences)
+        {
+            PreferencesChanged?.Invoke(updatedPreferences);
+        }
+    }
+
+    internal void HandleStepTextFontSize(int deltaSteps, float stepPixels = AnnotationStyleMetrics.DefaultFontSizeStep)
+    {
+        if (_activeSession is null || deltaSteps == 0)
+        {
+            return;
+        }
+
+        double dpiScale = ResolveActiveStyleDpiScale();
+        float current = _activeAnnotations.GetDisplayTextLogicalFontSize(dpiScale);
+        float next = AnnotationStyleMetrics.StepLogicalFontSize(current, deltaSteps, stepPixels);
+        HandleSetTextFontSize(next);
+    }
+
+    internal void HandleSetTextFontFamily(string fontFamily)
+    {
+        if (_activeSession is null)
+        {
+            return;
+        }
+
+        AnnotationPreferences previousPreferences = CurrentAnnotationPreferences;
+        _activeAnnotations.SetTextFontFamily(fontFamily, _activeSession.Selection);
+        RefreshAllOverlays();
+        RestoreFocusToActiveTextEditor();
+        AnnotationPreferences updatedPreferences = CurrentAnnotationPreferences;
+        if (updatedPreferences != previousPreferences)
+        {
+            PreferencesChanged?.Invoke(updatedPreferences);
+        }
+    }
+
+    private bool TryCloseOpenTextStylePopupsOnOverlays()
+    {
+        bool closedAny = false;
+        for (int i = 0; i < _overlayWindows.Count; i++)
+        {
+            if (_overlayWindows[i].TryCloseOpenTextStylePopups())
+            {
+                closedAny = true;
+            }
+        }
+
+        if (closedAny)
+        {
+            RestoreFocusToActiveTextEditor();
+        }
+
+        return closedAny;
     }
 }

@@ -45,6 +45,8 @@ public sealed partial class PinAnnotationToolbarWindow
 
         if (!session.IsAnnotationModeActive)
         {
+            CloseTextStylePopups();
+            TextStyleHost.Visibility = Visibility.Collapsed;
             AnnotationStyleBar.Visibility = Visibility.Collapsed;
             return;
         }
@@ -58,14 +60,25 @@ public sealed partial class PinAnnotationToolbarWindow
 
         bool hasSubMode = SyncDrawingSubModeHost(session, normalStyle, activeStyle);
         bool showSize = ShouldShowSizePresets(session);
+        bool showTextStyle = session.ActiveTool == AnnotationTool.Text;
         bool showSpotlightDim = session.ActiveTool == AnnotationTool.Spotlight;
         bool showLoupeZoom = session.ActiveTool == AnnotationTool.Loupe;
         SizePresetHost.Visibility = showSize ? Visibility.Visible : Visibility.Collapsed;
+        TextStyleHost.Visibility = showTextStyle ? Visibility.Visible : Visibility.Collapsed;
         SpotlightDimHost.Visibility = showSpotlightDim ? Visibility.Visible : Visibility.Collapsed;
         LoupeZoomHost.Visibility = showLoupeZoom ? Visibility.Visible : Visibility.Collapsed;
+        if (!showTextStyle)
+        {
+            CloseTextStylePopups();
+        }
+
         if (showSize)
         {
             SyncSizeButtons(session.SizePreset, session.ActiveTool, normalStyle, activeStyle);
+        }
+        else if (showTextStyle)
+        {
+            SyncTextStyleControls(session, styleDpiScale);
         }
         else if (showSpotlightDim)
         {
@@ -78,8 +91,8 @@ public sealed partial class PinAnnotationToolbarWindow
 
         bool showColors = AnnotationToolStyle.SupportsColor(activeGroup);
         ColorPaletteHost.Visibility = showColors ? Visibility.Visible : Visibility.Collapsed;
-        ColorPaletteDivider.Visibility = (showSize || showSpotlightDim || showLoupeZoom) && showColors ? Visibility.Visible : Visibility.Collapsed;
-        SubModeDivider.Visibility = hasSubMode && (showSize || showSpotlightDim || showLoupeZoom || showColors) ? Visibility.Visible : Visibility.Collapsed;
+        ColorPaletteDivider.Visibility = (showSize || showTextStyle || showSpotlightDim || showLoupeZoom) && showColors ? Visibility.Visible : Visibility.Collapsed;
+        SubModeDivider.Visibility = hasSubMode && (showSize || showTextStyle || showSpotlightDim || showLoupeZoom || showColors) ? Visibility.Visible : Visibility.Collapsed;
         if (showColors)
         {
             SyncColorSwatches(session.Color);
@@ -105,13 +118,20 @@ public sealed partial class PinAnnotationToolbarWindow
             ShapeSubModeHost.Visibility = Visibility.Collapsed;
             LineSubModeHost.Visibility = Visibility.Collapsed;
             SubModeDivider.Visibility = Visibility.Collapsed;
-            SizePresetHost.Visibility = Visibility.Visible;
-            SyncSizeButtons(AnnotationStyleMetrics.InferFontSizePreset(draft.FontSize, styleDpiScale), AnnotationTool.Text, normalStyle, activeStyle);
+            SizePresetHost.Visibility = Visibility.Collapsed;
+            TextStyleHost.Visibility = Visibility.Visible;
+            SyncTextStyleControls(session, styleDpiScale);
             ColorPaletteHost.Visibility = Visibility.Visible;
             ColorPaletteDivider.Visibility = Visibility.Visible;
             SyncColorSwatches(draft.Color);
             AnnotationHintText.Text = "Enter 提交 · Esc 取消";
             return;
+        }
+
+        if (session.ActiveAnnotation is not TextAnnotation)
+        {
+            CloseTextStylePopups();
+            TextStyleHost.Visibility = Visibility.Collapsed;
         }
 
         switch (session.ActiveAnnotation)
@@ -152,8 +172,9 @@ public sealed partial class PinAnnotationToolbarWindow
                 ShapeSubModeHost.Visibility = Visibility.Collapsed;
                 LineSubModeHost.Visibility = Visibility.Collapsed;
                 SubModeDivider.Visibility = Visibility.Collapsed;
-                SizePresetHost.Visibility = Visibility.Visible;
-                SyncSizeButtons(AnnotationStyleMetrics.InferFontSizePreset(text.FontSize, styleDpiScale), AnnotationTool.Text, normalStyle, activeStyle);
+                SizePresetHost.Visibility = Visibility.Collapsed;
+                TextStyleHost.Visibility = Visibility.Visible;
+                SyncTextStyleControls(session, styleDpiScale);
                 ColorPaletteHost.Visibility = Visibility.Visible;
                 ColorPaletteDivider.Visibility = Visibility.Visible;
                 SyncColorSwatches(text.Color);
@@ -385,6 +406,7 @@ public sealed partial class PinAnnotationToolbarWindow
         AnnotationTool.Rectangle or AnnotationTool.RoundedRectangle or AnnotationTool.Ellipse => session.ShapeFillMode == AnnotationShapeFillMode.Stroke,
         AnnotationTool.Highlighter => session.HighlighterDrawMode == AnnotationRegionDrawMode.Brush,
         AnnotationTool.Eraser => session.EraserMode == AnnotationEraserMode.Brush,
+        AnnotationTool.Text => false,
         AnnotationTool.Spotlight => false,
         AnnotationTool.Loupe => false,
         _ => true

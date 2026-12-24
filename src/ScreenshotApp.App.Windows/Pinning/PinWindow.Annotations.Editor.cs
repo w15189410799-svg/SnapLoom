@@ -1,5 +1,6 @@
 using System.Windows;
 using ScreenshotApp.Core.Annotations;
+using ScreenshotApp.Core.Configuration;
 using ScreenshotApp.Core.Geometry;
 using ScreenshotApp.Core.Pinning;
 using ScreenshotApp.Platform.Abstractions.Models;
@@ -255,6 +256,83 @@ public sealed partial class PinWindow
 
         _editSession.SetColor(color);
         RefreshAnnotationEditUi(repositionToolbar: false);
+    }
+
+    internal bool CanAdjustPinTextFontSizeByWheel()
+    {
+        return _isAnnotationEditMode &&
+               _editSession is not null &&
+               (_editSession.IsEditingText ||
+                _editSession.ActiveTool == AnnotationTool.Text ||
+                _editSession.ActiveAnnotation is TextAnnotation);
+    }
+
+    internal void HandleToolbarSetTextFontSize(float logicalFontSize)
+    {
+        if (!_isAnnotationEditMode || _editSession is null)
+        {
+            return;
+        }
+
+        float prevDefaultSize = _editSession.CurrentTextLogicalFontSize;
+        string prevDefaultFamily = _editSession.CurrentTextFontFamily;
+        _editSession.SetTextFontSize(logicalFontSize, _dpiScaleX, ImageLocalBounds);
+        RefreshAnnotationEditUi(repositionToolbar: false);
+        PersistPinTextStylePreferenceIfChanged(prevDefaultSize, prevDefaultFamily);
+    }
+
+    internal void HandleToolbarStepTextFontSize(int deltaSteps, float stepPixels = AnnotationStyleMetrics.DefaultFontSizeStep)
+    {
+        if (!_isAnnotationEditMode || _editSession is null || deltaSteps == 0)
+        {
+            return;
+        }
+
+        float current = _editSession.GetDisplayTextLogicalFontSize(_dpiScaleX);
+        float next = AnnotationStyleMetrics.StepLogicalFontSize(current, deltaSteps, stepPixels);
+        HandleToolbarSetTextFontSize(next);
+    }
+
+    internal void HandleToolbarSetTextFontFamily(string fontFamily)
+    {
+        if (!_isAnnotationEditMode || _editSession is null)
+        {
+            return;
+        }
+
+        float prevDefaultSize = _editSession.CurrentTextLogicalFontSize;
+        string prevDefaultFamily = _editSession.CurrentTextFontFamily;
+        _editSession.SetTextFontFamily(fontFamily, ImageLocalBounds);
+        RefreshAnnotationEditUi(repositionToolbar: false);
+        PersistPinTextStylePreferenceIfChanged(prevDefaultSize, prevDefaultFamily);
+    }
+
+    private void PersistPinTextStylePreferenceIfChanged(float previousLogicalSize, string previousFontFamily)
+    {
+        if (_editSession is null || _callbacks?.UpdateAnnotationPreferences is null)
+        {
+            return;
+        }
+
+        float currentSize = _editSession.CurrentTextLogicalFontSize;
+        string currentFamily = _editSession.CurrentTextFontFamily;
+        if (MathF.Abs(currentSize - previousLogicalSize) < 0.01f &&
+            string.Equals(currentFamily, previousFontFamily, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        AnnotationPreferences baseline = (_callbacks.GetAnnotationPreferences?.Invoke() ?? new AnnotationPreferences()).Normalize();
+        AnnotationPreferences updated = (baseline with
+        {
+            TextFontSize = currentSize,
+            TextFontFamily = currentFamily
+        }).Normalize();
+
+        if (updated != baseline)
+        {
+            _callbacks.UpdateAnnotationPreferences(updated);
+        }
     }
 
     internal void HandleToolbarUndo()

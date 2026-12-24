@@ -405,6 +405,13 @@ public sealed partial class AnnotationSessionState
             _fallbackSizePreset = preset;
         }
 
+        if (group == AnnotationToolGroup.Text)
+        {
+            _textLogicalFontSize = AnnotationStyleMetrics.GetLogicalFontSize(
+                AnnotationStyleMetrics.GetFontSize(preset, 1.0),
+                1.0);
+        }
+
         if (ActiveTextDraft is { } draft)
         {
             float updatedFontSize = AnnotationStyleMetrics.GetFontSize(preset, activeDpiScale);

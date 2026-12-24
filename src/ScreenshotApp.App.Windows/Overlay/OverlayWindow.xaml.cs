@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using ScreenshotApp.App.Windows.Text;
 using ScreenshotApp.Core.Annotations;
 using ScreenshotApp.Core.Geometry;
 using ScreenshotApp.Core.Selection;
@@ -350,6 +351,7 @@ public sealed partial class OverlayWindow : Window
         InlineTextEditorBorder.Visibility = Visibility.Collapsed;
 
         OverlayCanvas.ClearState();
+        CloseTextStylePopups();
         CloseCustomActionsPopupMenu();
         HideTransientFeedback();
         AnnotationStyleBar.Visibility = Visibility.Collapsed;
@@ -428,6 +430,7 @@ public sealed partial class OverlayWindow : Window
     {
         if (!showActionToolbar || session.Phase != SelectionPhase.Selected || session.Selection.IsEmpty)
         {
+            CloseTextStylePopups();
             ActionToolbar.Visibility = Visibility.Collapsed;
             AnnotationStyleBar.Visibility = Visibility.Collapsed;
             ActionToolbarPlacement = LogicalRect.Empty;
@@ -473,6 +476,7 @@ public sealed partial class OverlayWindow : Window
             int maxPhysicalRight = Math.Min(Monitor.PhysicalBounds.Right, session.Selection.Right);
             double maxLogicalWidth = Math.Max(48.0, (maxPhysicalRight - draft.Anchor.X - 6) / Monitor.ScaleX);
 
+            InlineTextBox.FontFamily = SystemFontCatalog.ResolveWpfFontFamily(draft.FontFamily);
             InlineTextBox.FontSize = Math.Max(10.0, draft.FontSize) / Monitor.ScaleY;
             TextBlock.SetLineHeight(InlineTextBox, AnnotationStyleMetrics.GetLineHeight(draft.FontSize) / Monitor.ScaleY);
             InlineTextBox.Foreground = new SolidColorBrush(Color.FromArgb(draft.Color.A, draft.Color.R, draft.Color.G, draft.Color.B));
@@ -645,6 +649,11 @@ public sealed partial class OverlayWindow : Window
         if (e.Key == Key.Escape)
         {
             e.Handled = true;
+            if (TryCloseOpenTextStylePopups())
+            {
+                return;
+            }
+
             _coordinator.HandleCancelTextEdit();
             _ = Focus();
             return;
@@ -852,13 +861,29 @@ public sealed partial class OverlayWindow : Window
 
     private void OnOverlayPreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
-        if (!_coordinator.IsHoverDetectPhase || e.Delta == 0)
+        if (e.Delta == 0)
         {
             return;
         }
 
-        _coordinator.HandleStepSnapHierarchy(e.Delta > 0 ? 1 : -1);
-        e.Handled = true;
+        if (_coordinator.IsHoverDetectPhase)
+        {
+            _coordinator.HandleStepSnapHierarchy(e.Delta > 0 ? 1 : -1);
+            e.Handled = true;
+            return;
+        }
+
+        if ((CurrentModifiers & ModifierKeys.Control) != 0 && _coordinator.CanAdjustTextFontSizeByWheel())
+        {
+            int steps = e.Delta / Mouse.MouseWheelDeltaForOneLine;
+            if (steps == 0)
+            {
+                steps = Math.Sign(e.Delta);
+            }
+
+            _coordinator.HandleStepTextFontSize(steps, stepPixels: 1f);
+            e.Handled = true;
+        }
     }
 
     private void OnOverlayPreviewKeyDown(object sender, KeyEventArgs e)
@@ -873,6 +898,25 @@ public sealed partial class OverlayWindow : Window
         if (key == Key.F4 && altPressed)
         {
             ExecuteUiActionSafely(_coordinator.CancelSession);
+            e.Handled = true;
+            return;
+        }
+
+        if (IsTextStylePopupInputFocused())
+        {
+            if (key == Key.Escape)
+            {
+                _ = TryCloseOpenTextStylePopups();
+                _coordinator.RestoreFocusToActiveTextEditor();
+                e.Handled = true;
+            }
+
+            return;
+        }
+
+        if (key == Key.Escape && TryCloseOpenTextStylePopups())
+        {
+            _coordinator.RestoreFocusToActiveTextEditor();
             e.Handled = true;
             return;
         }

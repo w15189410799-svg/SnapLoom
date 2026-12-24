@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using ScreenshotApp.App.Windows.Annotations;
+using ScreenshotApp.App.Windows.Text;
 using ScreenshotApp.Core.Annotations;
 using ScreenshotApp.Core.Geometry;
 using ScreenshotApp.Core.Selection;
@@ -33,7 +34,6 @@ public sealed partial class OverlayCanvasElement : FrameworkElement
     private static readonly SolidColorBrush CrosshairBrush = CreateFrozenBrush(Color.FromArgb(230, 0, 212, 255));
     private static readonly SolidColorBrush AnnotationShadowBrush = CreateFrozenBrush(Color.FromArgb(110, 0, 0, 0));
     private static readonly Typeface UiTypeface = new(new FontFamily("Segoe UI, Microsoft YaHei UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
-    private static readonly Typeface AnnotationTextTypeface = new(new FontFamily("Microsoft YaHei UI, Segoe UI"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
     private static readonly Typeface MonoTypeface = new(new FontFamily("Consolas, Cascadia Mono, Courier New"), FontStyles.Normal, FontWeights.Medium, FontStretches.Normal);
 
     private readonly WriteableBitmap _magnifierBitmap = new(MagnifierSampleGrid, MagnifierSampleGrid, 96, 96, PixelFormats.Bgra32, null);
@@ -792,6 +792,7 @@ public sealed partial class OverlayCanvasElement : FrameworkElement
         double shadowOffsetY = 1.0 / scaleY;
 
         SolidColorBrush brush = CreateFrozenBrush(ToWpfColor(textAnnotation.Color));
+        Typeface textTypeface = SystemFontCatalog.ResolveAnnotationTypeface(textAnnotation.FontFamily);
         string[] lines = textAnnotation.Text.Split('\n');
 
         for (int i = 0; i < lines.Length; i++)
@@ -807,7 +808,7 @@ public sealed partial class OverlayCanvasElement : FrameworkElement
                 line,
                 CultureInfo.CurrentUICulture,
                 FlowDirection.LeftToRight,
-                AnnotationTextTypeface,
+                textTypeface,
                 logicalFontSize,
                 AnnotationShadowBrush,
                 scaleX);
@@ -817,7 +818,7 @@ public sealed partial class OverlayCanvasElement : FrameworkElement
                 line,
                 CultureInfo.CurrentUICulture,
                 FlowDirection.LeftToRight,
-                AnnotationTextTypeface,
+                textTypeface,
                 logicalFontSize,
                 brush,
                 scaleX);

@@ -44,7 +44,9 @@ public sealed partial class PinWindowManager : IDisposable
         Action<string, string, HistoryPinBinding?, CapturedImage, HistoryDeliveryKind, int>? beautifyDeliveredHandler = null,
         Func<CapturedImage, Window?, bool>? saveImageWithResultAction = null,
         Func<CapturedImage, PinQueueEnqueueContext?, bool>? pushToQueueWithContextAction = null,
-        Func<CapturedImage, Window?, bool>? quickSaveImageAction = null)
+        Func<CapturedImage, Window?, bool>? quickSaveImageAction = null,
+        Func<AnnotationPreferences>? annotationPreferencesProvider = null,
+        Action<AnnotationPreferences>? annotationPreferencesChangedHandler = null)
     {
         ArgumentNullException.ThrowIfNull(monitorService);
         _monitorService = monitorService;
@@ -73,6 +75,8 @@ public sealed partial class PinWindowManager : IDisposable
             RequestBeautify = HandleBeautifyPinRequested,
             GetBeautifyPreferences = beautifyPreferencesProvider,
             UpdateBeautifyPreferences = beautifyPreferencesChangedHandler,
+            GetAnnotationPreferences = annotationPreferencesProvider,
+            UpdateAnnotationPreferences = annotationPreferencesChangedHandler,
             GetSingleCustomActions = getSingleCustomActions,
             RequestRunCustomAction = requestRunCustomAction,
             PinDelivered = pinDeliveredHandler,

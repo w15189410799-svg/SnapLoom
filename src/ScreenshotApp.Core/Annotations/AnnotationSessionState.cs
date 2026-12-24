@@ -597,8 +597,8 @@ public sealed partial class AnnotationSessionState
             clamped,
             string.Empty,
             Color,
-            AnnotationStyleMetrics.GetFontSize(SizePreset, dpiScale),
-            AnnotationStyleMetrics.DefaultTextFontFamily);
+            AnnotationStyleMetrics.GetPhysicalFontSize(_textLogicalFontSize, dpiScale),
+            _textFontFamily);
         return true;
     }
 

@@ -120,6 +120,15 @@ public partial class App
         });
     }
 
+    private void OnPinAnnotationPreferencesChanged(AnnotationPreferences preferences)
+    {
+        PersistConfigMutation(config => config with
+        {
+            Annotation = preferences
+        });
+        _overlayCoordinator?.ApplyAnnotationPreferences(preferences);
+    }
+
     private void OnScrollingPreferencesChanged(ScrollingPreferences preferences)
     {
         PersistConfigMutation(config => config with

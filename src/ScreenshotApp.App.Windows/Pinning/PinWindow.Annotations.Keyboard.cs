@@ -23,6 +23,12 @@ public sealed partial class PinWindow
             Key editKey = e.Key == Key.System ? e.SystemKey : e.Key;
             if (editKey == Key.Escape)
             {
+                if (_annotationToolbar?.TryCloseOpenTextStylePopups() == true)
+                {
+                    e.Handled = true;
+                    return true;
+                }
+
                 _ = _editSession.CancelTextEdit();
                 RefreshAnnotationEditUi(repositionToolbar: true);
                 e.Handled = true;
@@ -214,6 +220,11 @@ public sealed partial class PinWindow
 
     private void HandleEditModeEscapeKey()
     {
+        if (_annotationToolbar?.TryCloseOpenTextStylePopups() == true)
+        {
+            return;
+        }
+
         if (_editSession is null)
         {
             ExitAnnotationEditMode(commitPending: true);

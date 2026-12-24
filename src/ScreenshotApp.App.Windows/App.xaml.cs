@@ -102,7 +102,9 @@ public partial class App : Application, IDisposable
             beautifyDeliveredHandler: OnBeautifyDeliveredForHistory,
             saveImageWithResultAction: SaveImageFromWindowWithResult,
             pushToQueueWithContextAction: TryEnqueuePinImageWithContext,
-            quickSaveImageAction: QuickSaveImageFromWindow);
+            quickSaveImageAction: QuickSaveImageFromWindow,
+            annotationPreferencesProvider: () => _appConfig.Annotation,
+            annotationPreferencesChangedHandler: OnPinAnnotationPreferencesChanged);
 
         QueueDeliveryService deliveryService = new(stagingQueue, queueStore, _clipboardService);
         _queueDockManager = new QueueDockManager(

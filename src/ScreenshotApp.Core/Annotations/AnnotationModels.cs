@@ -199,6 +199,21 @@ public static class AnnotationStyleMetrics
 {
     public const string DefaultTextFontFamily = "Microsoft YaHei UI";
 
+    public const float MinLogicalFontSize = 10f;
+
+    public const float MaxLogicalFontSize = 144f;
+
+    public const float DefaultLogicalFontSize = 20f;
+
+    public const float DefaultFontSizeStep = 2f;
+
+    public const int MaxFontFamilyNameLength = 128;
+
+    public static IReadOnlyList<int> CommonLogicalFontSizes { get; } =
+    [
+        12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 64, 72
+    ];
+
     /// <summary>
     /// 记号笔统一半透明 Alpha（约 40% 不透明度）：亮/暗主题均清晰可读且 WPF 预览与 SkiaSharp 烘焙 1:1 一致。
     /// </summary>
@@ -291,6 +306,94 @@ public static class AnnotationStyleMetrics
         };
 
         return (float)Math.Max(12.0, Math.Round(baseFont * scale, 1));
+    }
+
+    public static float GetLogicalFontSizeFromLegacyPreset(AnnotationSizePreset preset)
+    {
+        return preset switch
+        {
+            AnnotationSizePreset.Small => 14f,
+            AnnotationSizePreset.Medium => DefaultLogicalFontSize,
+            AnnotationSizePreset.Large => 30f,
+            _ => DefaultLogicalFontSize
+        };
+    }
+
+    public static float ClampLogicalFontSize(float logicalSize)
+    {
+        if (!float.IsFinite(logicalSize))
+        {
+            return DefaultLogicalFontSize;
+        }
+
+        float rounded = (float)Math.Round(logicalSize, MidpointRounding.AwayFromZero);
+        return Math.Clamp(rounded, MinLogicalFontSize, MaxLogicalFontSize);
+    }
+
+    public static float GetPhysicalFontSize(float logicalFontSize, double dpiScale = 1.0)
+    {
+        double scale = NormalizeScale(dpiScale);
+        float clampedLogical = ClampLogicalFontSize(logicalFontSize);
+        return (float)Math.Round(clampedLogical * scale, 1);
+    }
+
+    public static float GetLogicalFontSize(float physicalFontSize, double dpiScale = 1.0)
+    {
+        if (!float.IsFinite(physicalFontSize) || physicalFontSize <= 0f)
+        {
+            return DefaultLogicalFontSize;
+        }
+
+        double scale = NormalizeScale(dpiScale);
+        return ClampLogicalFontSize((float)(physicalFontSize / scale));
+    }
+
+    public static float StepLogicalFontSize(float currentLogicalSize, int deltaSteps)
+    {
+        return StepLogicalFontSize(currentLogicalSize, deltaSteps, DefaultFontSizeStep);
+    }
+
+    public static float StepLogicalFontSize(float currentLogicalSize, int deltaSteps, float stepPixels)
+    {
+        float baseSize = ClampLogicalFontSize(currentLogicalSize);
+        if (deltaSteps == 0)
+        {
+            return baseSize;
+        }
+
+        float safeStep = float.IsFinite(stepPixels) && stepPixels > 0f
+            ? stepPixels
+            : DefaultFontSizeStep;
+        return ClampLogicalFontSize(baseSize + (deltaSteps * safeStep));
+    }
+
+    public static string NormalizeFontFamily(string? fontFamily)
+    {
+        if (string.IsNullOrWhiteSpace(fontFamily))
+        {
+            return DefaultTextFontFamily;
+        }
+
+        Span<char> buffer = stackalloc char[MaxFontFamilyNameLength];
+        int written = 0;
+        for (int i = 0; i < fontFamily.Length && written < MaxFontFamilyNameLength; i++)
+        {
+            char ch = fontFamily[i];
+            if (char.IsControl(ch))
+            {
+                continue;
+            }
+
+            if (written == 0 && char.IsWhiteSpace(ch))
+            {
+                continue;
+            }
+
+            buffer[written++] = ch;
+        }
+
+        ReadOnlySpan<char> trimmed = buffer[..written].TrimEnd();
+        return trimmed.IsEmpty ? DefaultTextFontFamily : trimmed.ToString();
     }
 
     public static float GetLineHeight(float physicalFontSize)

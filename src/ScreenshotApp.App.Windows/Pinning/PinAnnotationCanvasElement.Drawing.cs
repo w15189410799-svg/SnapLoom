@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
+using ScreenshotApp.App.Windows.Text;
 using ScreenshotApp.Core.Annotations;
 using ScreenshotApp.Platform.Abstractions.Primitives;
 
@@ -199,6 +200,7 @@ public sealed partial class PinAnnotationCanvasElement
         double shadowOffsetY = Math.Max(0.5, _displayScaleY);
 
         SolidColorBrush brush = CreateFrozenBrush(ToWpfColor(textAnnotation.Color));
+        Typeface textTypeface = SystemFontCatalog.ResolveAnnotationTypeface(textAnnotation.FontFamily);
         string[] lines = textAnnotation.Text.Split('\n');
 
         for (int i = 0; i < lines.Length; i++)
@@ -214,7 +216,7 @@ public sealed partial class PinAnnotationCanvasElement
                 line,
                 CultureInfo.CurrentUICulture,
                 FlowDirection.LeftToRight,
-                AnnotationTextTypeface,
+                textTypeface,
                 logicalFontSize,
                 AnnotationShadowBrush,
                 _monitorDpiScaleX);
@@ -224,7 +226,7 @@ public sealed partial class PinAnnotationCanvasElement
                 line,
                 CultureInfo.CurrentUICulture,
                 FlowDirection.LeftToRight,
-                AnnotationTextTypeface,
+                textTypeface,
                 logicalFontSize,
                 brush,
                 _monitorDpiScaleX);

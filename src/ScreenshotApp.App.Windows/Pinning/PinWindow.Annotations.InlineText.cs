@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using ScreenshotApp.App.Windows.Text;
 using ScreenshotApp.Core.Annotations;
 using ScreenshotApp.Core.Imaging;
 using ScreenshotApp.Core.Pinning;
@@ -97,6 +98,7 @@ public sealed partial class PinWindow
             double localY = draft.Anchor.Y * scaleY;
             double maxLogicalWidth = Math.Max(36.0, contentW - localX - 4.0);
 
+            _inlineTextBox.FontFamily = SystemFontCatalog.ResolveWpfFontFamily(draft.FontFamily);
             _inlineTextBox.FontSize = Math.Max(6.0, Math.Max(10.0, draft.FontSize) * scaleY);
             TextBlock.SetLineHeight(_inlineTextBox, Math.Max(8.0, AnnotationStyleMetrics.GetLineHeight(draft.FontSize) * scaleY));
             _inlineTextBox.Foreground = CreateFrozenBrush(Color.FromArgb(draft.Color.A, draft.Color.R, draft.Color.G, draft.Color.B));
@@ -175,6 +177,11 @@ public sealed partial class PinWindow
         if (e.Key == Key.Escape)
         {
             e.Handled = true;
+            if (_annotationToolbar?.TryCloseOpenTextStylePopups() == true)
+            {
+                return;
+            }
+
             _ = _editSession.CancelTextEdit();
             RefreshAnnotationEditUi(repositionToolbar: true);
             _ = Focus();

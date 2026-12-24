@@ -202,7 +202,27 @@ public sealed record AnnotationPreferences
 
     public float LoupeZoomFactor { get; init; } = LoupeAnnotation.DefaultZoomFactor;
 
+    public float? TextFontSize { get; init; }
+
+    public string? TextFontFamily { get; init; }
+
     public AnnotationToolStylesPreferences? ToolStyles { get; init; }
+
+    public float GetEffectiveTextFontSize()
+    {
+        if (TextFontSize is { } explicitSize && float.IsFinite(explicitSize) && explicitSize > 0f)
+        {
+            return AnnotationStyleMetrics.ClampLogicalFontSize(explicitSize);
+        }
+
+        AnnotationSizePreset legacyTextPreset = GetEffectiveToolStyles().GetSizePreset(AnnotationToolGroup.Text);
+        return AnnotationStyleMetrics.GetLogicalFontSizeFromLegacyPreset(legacyTextPreset);
+    }
+
+    public string GetEffectiveTextFontFamily()
+    {
+        return AnnotationStyleMetrics.NormalizeFontFamily(TextFontFamily);
+    }
 
     public AnnotationEraserMode GetEffectiveEraserMode()
     {
@@ -261,6 +281,11 @@ public sealed record AnnotationPreferences
             safeEraserDrawMode = AnnotationRegionDrawMode.Rectangle;
         }
 
+        float resolvedTextFontSize = TextFontSize is { } explicitFontSize && float.IsFinite(explicitFontSize) && explicitFontSize > 0f
+            ? AnnotationStyleMetrics.ClampLogicalFontSize(explicitFontSize)
+            : AnnotationStyleMetrics.GetLogicalFontSizeFromLegacyPreset(normalizedToolStyles.GetSizePreset(AnnotationToolGroup.Text));
+        string resolvedTextFontFamily = AnnotationStyleMetrics.NormalizeFontFamily(TextFontFamily);
+
         return new AnnotationPreferences
         {
             ColorHex = FormatColorHex(color),
@@ -275,6 +300,8 @@ public sealed record AnnotationPreferences
             EraserMode = resolvedEraserMode,
             SpotlightShape = Enum.IsDefined(SpotlightShape) ? SpotlightShape : AnnotationSpotlightShape.RoundedRectangle,
             LoupeZoomFactor = AnnotationLoupeMath.NormalizeZoomPreset(LoupeZoomFactor),
+            TextFontSize = resolvedTextFontSize,
+            TextFontFamily = resolvedTextFontFamily,
             ToolStyles = normalizedToolStyles
         };
     }
