@@ -347,6 +347,49 @@ public sealed class PinWorkspaceSnapshotStoreTests : IDisposable
         Assert.Equal(2, store.ManifestReadCountForTesting);
     }
 
+    [Fact]
+    public void GetSnapshotItemCount_WhenManifestTemporarilyLocked_DoesNotPoisonCacheAndRecoversAfterUnlock()
+    {
+        PinWorkspaceSnapshotStore store = new(_tempDir);
+        PinWorkspaceSnapshotSaveResult saved = store.Save(new PinWorkspaceSnapshot
+        {
+            Items =
+            [
+                new PinWorkspaceSnapshotItem
+                {
+                    Id = "p1",
+                    PhysicalBounds = new PixelRect(0, 0, 20, 20),
+                    Image = CreateTestImage(16, 16, 1)
+                },
+                new PinWorkspaceSnapshotItem
+                {
+                    Id = "p2",
+                    PhysicalBounds = new PixelRect(30, 0, 20, 20),
+                    Image = CreateTestImage(16, 16, 2)
+                }
+            ]
+        });
+        Assert.True(saved.Succeeded);
+
+        // 模拟杀毒软件或外部句柄瞬时独占锁定 workspace.json：触发 IOException 时返回 0 但不得污染缓存
+        using (FileStream exclusiveLock = new(
+            store.ManifestFilePath,
+            FileMode.Open,
+            FileAccess.ReadWrite,
+            FileShare.None))
+        {
+            Assert.Equal(0, store.GetSnapshotItemCount());
+            Assert.Equal(1, store.ManifestReadCountForTesting);
+        }
+
+        // 解锁后文件时间戳与大小均未变：必须重新读盘恢复真实项数 2，且后续命中缓存不再重读盘
+        Assert.Equal(2, store.GetSnapshotItemCount());
+        Assert.Equal(2, store.ManifestReadCountForTesting);
+
+        Assert.Equal(2, store.GetSnapshotItemCount());
+        Assert.Equal(2, store.ManifestReadCountForTesting);
+    }
+
     private static CapturedImage CreateTestImage(int width, int height, byte seed)
     {
         byte[] pixels = new byte[width * height * 4];

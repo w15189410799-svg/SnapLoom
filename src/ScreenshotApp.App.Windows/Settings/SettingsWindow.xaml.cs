@@ -50,11 +50,6 @@ public partial class SettingsWindow : Window
             _hasPreparedOcrSection = true;
             _bridge.PrepareOcrSection?.Invoke();
         }
-        else if (initialSection == SettingsNavigationSection.Privacy)
-        {
-            _hasPreparedHistorySection = true;
-            _bridge.PrepareHistorySection?.Invoke();
-        }
 
         _currentSnapshot = _bridge.GetSnapshot();
         UpdateHeaderVersion(_currentSnapshot);

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using ScreenshotApp.Platform.Windows.Diagnostics;
 
@@ -22,12 +23,22 @@ public static unsafe class MediaFoundationProbe
 {
     private const string MfPlatDll = "mfplat.dll";
     private const string MfReadWriteDll = "mfreadwrite.dll";
+    private static readonly object ProbeLock = new();
 
     public static MediaFoundationProbeResult Probe()
+    {
+        lock (ProbeLock)
+        {
+            return ProbeLocked();
+        }
+    }
+
+    private static MediaFoundationProbeResult ProbeLocked()
     {
         nint mfPlatHandle = nint.Zero;
         nint mfReadWriteHandle = nint.Zero;
         bool mfStarted = false;
+        int mfNetBalance = 0;
 
         try
         {
@@ -61,13 +72,16 @@ public static unsafe class MediaFoundationProbe
 
             mfStarted = true;
             MediaResourceTracker.OnMfObjectAcquired();
+            mfNetBalance++;
 
             int hardwareCount = CountH264Encoders(
-                MediaFoundationInterop.MftEnumFlagHardware | MediaFoundationInterop.MftEnumFlagSortAndFilter);
+                MediaFoundationInterop.MftEnumFlagHardware | MediaFoundationInterop.MftEnumFlagSortAndFilter,
+                ref mfNetBalance);
             int softwareCount = CountH264Encoders(
                 MediaFoundationInterop.MftEnumFlagSyncMft
                 | MediaFoundationInterop.MftEnumFlagAsyncMft
-                | MediaFoundationInterop.MftEnumFlagSortAndFilter);
+                | MediaFoundationInterop.MftEnumFlagSortAndFilter,
+                ref mfNetBalance);
 
             bool hasHardware = hardwareCount > 0;
             bool hasSoftware = softwareCount > 0;
@@ -107,6 +121,7 @@ public static unsafe class MediaFoundationProbe
             {
                 _ = MediaFoundationInterop.MFShutdown();
                 MediaResourceTracker.OnMfObjectReleased();
+                mfNetBalance--;
             }
 
             if (mfReadWriteHandle != nint.Zero)
@@ -118,10 +133,14 @@ public static unsafe class MediaFoundationProbe
             {
                 NativeLibrary.Free(mfPlatHandle);
             }
+
+            Debug.Assert(
+                mfNetBalance == 0,
+                $"Expected MediaFoundationProbe.Probe() net MF object delta == 0, actual={mfNetBalance}.");
         }
     }
 
-    private static int CountH264Encoders(uint enumFlags)
+    private static int CountH264Encoders(uint enumFlags, ref int mfNetBalance)
     {
         MediaFoundationInterop.MftRegisterTypeInfo outputType = new()
         {
@@ -150,8 +169,16 @@ public static unsafe class MediaFoundationProbe
                     if (item != nint.Zero)
                     {
                         MediaResourceTracker.OnMfObjectAcquired();
-                        ComInteropHelper.ReleaseMf(ref item);
-                        activates[i] = nint.Zero;
+                        mfNetBalance++;
+                        try
+                        {
+                            ComInteropHelper.ReleaseMf(ref item);
+                            mfNetBalance--;
+                        }
+                        finally
+                        {
+                            activates[i] = nint.Zero;
+                        }
                     }
                 }
             }

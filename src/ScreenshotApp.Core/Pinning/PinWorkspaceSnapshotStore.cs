@@ -232,7 +232,7 @@ public sealed class PinWorkspaceSnapshotStore
     {
         lock (_syncRoot)
         {
-            if (!TryReadManifestLocked(out PinWorkspaceSnapshot? parsed, out string? manifestWarning))
+            if (!TryReadManifestLocked(out PinWorkspaceSnapshot? parsed, out string? manifestWarning, out _))
             {
                 return PinWorkspaceSnapshotLoadResult.Empty(manifestWarning);
             }
@@ -252,7 +252,7 @@ public sealed class PinWorkspaceSnapshotStore
 
                 PinWorkspaceSnapshotItem? item = rawItems[i];
                 if (item is null ||
-                    !TryResolveExistingImagePath(item.ImageFileName, out string fullPath, out long fileLength) ||
+                    !TryResolveExistingImagePath(item.ImageFileName, out string fullPath, out long fileLength, out _) ||
                     fileLength <= 0 ||
                     bytesReadTotal + fileLength > _maxTotalBytes)
                 {
@@ -297,7 +297,11 @@ public sealed class PinWorkspaceSnapshotStore
     {
         lock (_syncRoot)
         {
-            TryReadManifestSignature(out bool exists, out long lastWriteUtcTicks, out long length);
+            if (!TryReadManifestSignature(out bool exists, out long lastWriteUtcTicks, out long length))
+            {
+                return 0;
+            }
+
             if (_hasCachedItemCount &&
                 _cachedManifestExists == exists &&
                 _cachedManifestLastWriteUtcTicks == lastWriteUtcTicks &&
@@ -313,22 +317,45 @@ public sealed class PinWorkspaceSnapshotStore
             }
 
             int validCount = 0;
-            if (TryReadManifestLocked(out PinWorkspaceSnapshot? parsed, out _))
+            bool transientIoError = false;
+            if (TryReadManifestLocked(out PinWorkspaceSnapshot? parsed, out _, out bool manifestTransientIoError))
             {
                 IReadOnlyList<PinWorkspaceSnapshotItem> items = parsed!.Items ?? [];
                 for (int i = 0; i < items.Count && validCount < _maxPinCount; i++)
                 {
                     PinWorkspaceSnapshotItem? item = items[i];
-                    if (item is not null &&
-                        TryResolveExistingImagePath(item.ImageFileName, out _, out long fileLength) &&
-                        fileLength > 0)
+                    if (item is null)
+                    {
+                        continue;
+                    }
+
+                    bool resolved = TryResolveExistingImagePath(
+                        item.ImageFileName,
+                        out _,
+                        out long fileLength,
+                        out bool imageTransientIoError);
+                    if (imageTransientIoError)
+                    {
+                        transientIoError = true;
+                        continue;
+                    }
+
+                    if (resolved && fileLength > 0)
                     {
                         validCount++;
                     }
                 }
             }
+            else
+            {
+                transientIoError = manifestTransientIoError;
+            }
 
-            UpdateItemCountCacheLocked(exists: true, lastWriteUtcTicks, length, validCount);
+            if (!transientIoError)
+            {
+                UpdateItemCountCacheLocked(exists: true, lastWriteUtcTicks, length, validCount);
+            }
+
             return validCount;
         }
     }
@@ -371,7 +398,7 @@ public sealed class PinWorkspaceSnapshotStore
         _cachedItemCount = itemCount;
     }
 
-    private void TryReadManifestSignature(out bool exists, out long lastWriteUtcTicks, out long length)
+    private bool TryReadManifestSignature(out bool exists, out long lastWriteUtcTicks, out long length)
     {
         exists = false;
         lastWriteUtcTicks = 0;
@@ -382,15 +409,17 @@ public sealed class PinWorkspaceSnapshotStore
             FileInfo info = new(_manifestFilePath);
             if (!info.Exists)
             {
-                return;
+                return true;
             }
 
             exists = true;
             lastWriteUtcTicks = info.LastWriteTimeUtc.Ticks;
             length = info.Length;
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            return false;
         }
     }
 
@@ -428,13 +457,18 @@ public sealed class PinWorkspaceSnapshotStore
         return [];
     }
 
-    private bool TryReadManifestLocked(out PinWorkspaceSnapshot? snapshot, out string? warning)
+    private bool TryReadManifestLocked(
+        out PinWorkspaceSnapshot? snapshot,
+        out string? warning,
+        out bool transientIoError)
     {
         snapshot = null;
         warning = null;
+        transientIoError = false;
 
         if (!Directory.Exists(_snapshotDirectory) || !File.Exists(_manifestFilePath))
         {
+            transientIoError = true;
             return false;
         }
 
@@ -458,17 +492,28 @@ public sealed class PinWorkspaceSnapshotStore
             snapshot = parsed;
             return true;
         }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        catch (JsonException ex)
         {
             warning = $"读取贴图工作台快照失败：{ex.Message}";
             return false;
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            warning = $"读取贴图工作台快照失败：{ex.Message}";
+            transientIoError = true;
+            return false;
+        }
     }
 
-    private bool TryResolveExistingImagePath(string? fileName, out string fullPath, out long fileLength)
+    private bool TryResolveExistingImagePath(
+        string? fileName,
+        out string fullPath,
+        out long fileLength,
+        out bool transientIoError)
     {
         fullPath = string.Empty;
         fileLength = 0;
+        transientIoError = false;
 
         if (!IsSafeImageFileName(fileName))
         {
@@ -490,6 +535,7 @@ public sealed class PinWorkspaceSnapshotStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            transientIoError = true;
             return false;
         }
     }

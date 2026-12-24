@@ -29,4 +29,36 @@ public sealed class MediaFoundationProbeTests
         Assert.Equal(first.HasSoftwareH264Encoder, second.HasSoftwareH264Encoder);
         Assert.False(MediaResourceTracker.HasAnyLiveResources);
     }
+
+    [Fact]
+    public async Task Probe_ConcurrentCalls_AreSerializedConsistentAndLeaveZeroLiveResources()
+    {
+        Assert.False(MediaResourceTracker.HasAnyLiveResources);
+
+        const int workerCount = 6;
+        using ManualResetEventSlim startGate = new(false);
+        Task<MediaFoundationProbeResult>[] tasks = new Task<MediaFoundationProbeResult>[workerCount];
+        for (int i = 0; i < workerCount; i++)
+        {
+            tasks[i] = Task.Run(() =>
+            {
+                startGate.Wait(TimeSpan.FromSeconds(5));
+                return MediaFoundationProbe.Probe();
+            });
+        }
+
+        startGate.Set();
+        MediaFoundationProbeResult[] results = await Task.WhenAll(tasks).WaitAsync(TimeSpan.FromSeconds(20));
+
+        MediaFoundationProbeResult baseline = results[0];
+        Assert.All(results, item =>
+        {
+            Assert.NotNull(item);
+            Assert.Equal(baseline.IsMp4Available, item.IsMp4Available);
+            Assert.Equal(baseline.HasHardwareH264Encoder, item.HasHardwareH264Encoder);
+            Assert.Equal(baseline.HasSoftwareH264Encoder, item.HasSoftwareH264Encoder);
+            Assert.Equal(baseline.MissingMediaFeaturePack, item.MissingMediaFeaturePack);
+        });
+        Assert.False(MediaResourceTracker.HasAnyLiveResources);
+    }
 }

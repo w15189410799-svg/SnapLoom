@@ -190,7 +190,7 @@ internal sealed partial class OcrTrayController
                         : OcrPackLocator.DefaultPackId;
                     _ = _router.SetActivePack(importedPackId);
                     _persistActivePackId?.Invoke(importedPackId);
-                    string displayName = ResolvePackDisplayName(importedPackId);
+                    string displayName = ResolvePackDisplayName(importedPackId, forceRefresh: true);
                     NotifyBalloon(
                         "高精度离线包导入完成",
                         $"全部文件已通过 SHA-256 校验并安装，已启用 {displayName}。",
@@ -414,9 +414,9 @@ internal sealed partial class OcrTrayController
         return begun;
     }
 
-    private string ResolvePackDisplayName(string packId)
+    private string ResolvePackDisplayName(string packId, bool forceRefresh = false)
     {
-        OcrDiscoveredPack? matched = FindPackById(GetDiscoveredPacksList(forceRefresh: false), packId);
+        OcrDiscoveredPack? matched = FindPackById(GetDiscoveredPacksList(forceRefresh), packId);
         return matched?.Descriptor.DisplayName ?? packId;
     }
 

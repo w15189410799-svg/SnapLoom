@@ -21,10 +21,9 @@ namespace ScreenshotApp.App.Windows;
 /// </summary>
 public partial class App
 {
-    private readonly object _recordingEnvCacheLock = new();
+    private readonly RecordingEnvironmentProbeCache _recordingEnvProbeCache = new(ExecuteRecordingEnvironmentProbe);
     private SettingsWindow? _settingsWindow;
     private SettingsWindowBridge? _settingsBridge;
-    private RecordingEnvironmentSnapshot? _cachedRecordingEnvironment;
     private bool _settingsOcrSectionPrepared;
     private bool _isRecordingCaptureHotkey;
 
@@ -621,61 +620,27 @@ public partial class App
         });
     }
 
-    private bool TryGetCachedRecordingEnvironment(out RecordingEnvironmentSnapshot snapshot)
-    {
-        lock (_recordingEnvCacheLock)
-        {
-            if (_cachedRecordingEnvironment is { IsProbed: true } cached)
-            {
-                snapshot = cached;
-                return true;
-            }
-        }
-
-        snapshot = default!;
-        return false;
-    }
+    private bool TryGetCachedRecordingEnvironment(out RecordingEnvironmentSnapshot snapshot) =>
+        _recordingEnvProbeCache.TryGetCached(out snapshot);
 
     private Task<RecordingEnvironmentSnapshot> ProbeRecordingEnvironmentAsyncFromSettings(
         bool forceRefresh,
-        CancellationToken cancellationToken)
-    {
-        if (!forceRefresh && TryGetCachedRecordingEnvironment(out RecordingEnvironmentSnapshot cached))
-        {
-            return Task.FromResult(cached);
-        }
+        CancellationToken cancellationToken) =>
+        _recordingEnvProbeCache.ProbeAsync(forceRefresh, cancellationToken);
 
-        return Task.Run(() =>
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return ProbeAndCacheRecordingEnvironment();
-        }, cancellationToken);
-    }
+    private RecordingEnvironmentSnapshot ProbeRecordingEnvironmentFromSettings() =>
+        _recordingEnvProbeCache.ProbeSync();
 
-    private RecordingEnvironmentSnapshot ProbeRecordingEnvironmentFromSettings()
-    {
-        return ProbeAndCacheRecordingEnvironment();
-    }
-
-    private RecordingEnvironmentSnapshot ProbeAndCacheRecordingEnvironment()
+    private static RecordingEnvironmentSnapshot ExecuteRecordingEnvironmentProbe()
     {
         MediaFoundationProbeResult result = MediaFoundationProbe.Probe();
-        Debug.Assert(
-            !MediaResourceTracker.HasAnyLiveResources,
-            "Expected MediaResourceTracker live resources == 0 after MediaFoundationProbe.Probe().");
-        RecordingEnvironmentSnapshot snapshot = new(
+        return new RecordingEnvironmentSnapshot(
             IsProbed: true,
             IsMp4Available: result.IsMp4Available,
             HasHardwareH264Encoder: result.HasHardwareH264Encoder,
             HasSoftwareH264Encoder: result.HasSoftwareH264Encoder,
             MissingMediaFeaturePack: result.MissingMediaFeaturePack,
             DiagnosticSummary: result.DiagnosticSummary);
-        lock (_recordingEnvCacheLock)
-        {
-            _cachedRecordingEnvironment = snapshot;
-        }
-
-        return snapshot;
     }
 
     private static string ResolveAppVersion()
