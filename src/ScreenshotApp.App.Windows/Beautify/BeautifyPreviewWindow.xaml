@@ -19,8 +19,8 @@
   <Window.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
-        <ResourceDictionary Source="/ScreenshotApp.App.Windows;component/Settings/SettingsStyles.xaml" />
-        <ResourceDictionary Source="/ScreenshotApp.App.Windows;component/Resources/VectorIcons.xaml" />
+        <chrome:SharedResourceDictionary SharedSource="/ScreenshotApp.App.Windows;component/Settings/SettingsStyles.xaml" />
+        <chrome:SharedResourceDictionary SharedSource="/ScreenshotApp.App.Windows;component/Resources/VectorIcons.xaml" />
       </ResourceDictionary.MergedDictionaries>
 
       <DrawingBrush x:Key="PreviewCheckerboardBrush" TileMode="Tile" Viewport="0,0,16,16" ViewportUnits="Absolute">

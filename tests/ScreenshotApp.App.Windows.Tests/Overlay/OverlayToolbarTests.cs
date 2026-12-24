@@ -119,14 +119,31 @@ public sealed class OverlayToolbarTests
             Assert.NotNull(FindIconPath(enqueueButton.Content));
             Assert.Contains("3", enqueueButton.ToolTip as string, StringComparison.Ordinal);
 
-            // 复制按钮必须使用清晰的剪贴板图标（不再使用勾号），并与入队按钮路径明确区分
+            // 复制按钮必须使用双重叠线框矩形图标，且复制与连拍按钮均去色保持透明暗底（无彩色硬填充）
             Button copyButton = primaryButtons.Single(static b => b.Name == "CopyButton");
             Path copyIconPath = Assert.IsType<Path>(FindIconPath(copyButton.Content));
-            Geometry expectedClipboardBoard = Assert.IsAssignableFrom<Geometry>(overlay.FindResource("IconCopyClipboardBoardGeometry"));
+            Geometry expectedOverlapRects = Assert.IsAssignableFrom<Geometry>(overlay.FindResource("IconCopyOverlapRectsGeometry"));
+            Geometry legacyClipboardBoard = Assert.IsAssignableFrom<Geometry>(overlay.FindResource("IconCopyClipboardBoardGeometry"));
             Geometry enqueueGeometry = Assert.IsAssignableFrom<Geometry>(overlay.FindResource("IconEnqueueGeometry"));
-            Assert.Same(expectedClipboardBoard, copyIconPath.Data);
+            Assert.Same(expectedOverlapRects, copyIconPath.Data);
+            Assert.NotSame(legacyClipboardBoard, copyIconPath.Data);
             Assert.NotSame(enqueueGeometry, copyIconPath.Data);
             Assert.Equal(1.6, copyIconPath.StrokeThickness);
+
+            Assert.Equal(Colors.Transparent, Assert.IsType<SolidColorBrush>(copyButton.Background).Color);
+            Assert.Equal(Colors.Transparent, Assert.IsType<SolidColorBrush>(enqueueButton.Background).Color);
+            Assert.Equal(
+                Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF),
+                Assert.IsType<SolidColorBrush>(overlay.EnqueueCountBadgeControl.Background).Color);
+            Assert.Equal(
+                Color.FromArgb(0xF2, 0x11, 0x11, 0x14),
+                Assert.IsType<SolidColorBrush>(overlay.ActionToolbarControl.Background).Color);
+            Assert.Equal(
+                Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF),
+                Assert.IsType<SolidColorBrush>(overlay.ActionToolbarControl.BorderBrush).Color);
+            Assert.Equal(
+                Color.FromArgb(0xF2, 0x11, 0x11, 0x14),
+                Assert.IsType<SolidColorBrush>(overlay.TransientFeedbackBadgeControl.Background).Color);
 
             // 紧凑图标工具条宽度（24 按钮含角标）保持紧凑不超宽（不超过 780 DIP）
             Assert.True(

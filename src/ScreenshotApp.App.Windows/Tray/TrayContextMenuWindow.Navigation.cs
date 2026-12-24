@@ -215,13 +215,16 @@ public sealed partial class TrayContextMenuWindow
         }
 
         Action? action = entry.Item.OnClick;
+        bool requiresDwmFlush = entry.Item.RequiresDwmFlushBeforeInvoke;
         TrayContextMenuWindow root = GetRootMenu();
-        Action flushDwm = root.FlushDwmCompositionOverrideForTesting ?? Win32WindowHelper.FlushDwmComposition;
+        Action? flushDwm = requiresDwmFlush
+            ? (root.FlushDwmCompositionOverrideForTesting ?? Win32WindowHelper.FlushDwmComposition)
+            : null;
         root.CloseEntireMenuTree();
 
         if (action is not null)
         {
-            flushDwm();
+            flushDwm?.Invoke();
             try
             {
                 action();

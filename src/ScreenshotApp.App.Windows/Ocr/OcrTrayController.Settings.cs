@@ -45,12 +45,33 @@ internal sealed partial class OcrTrayController
 
     public void RefreshPacks()
     {
+        InvalidateDiscoveredPacksCache();
         NotifyStateChanged();
     }
 
-    public OcrSettingsSnapshot BuildSettingsSnapshot(int workerIdleTimeoutSeconds)
+    public OcrSettingsSnapshot BuildSettingsSnapshot(
+        int workerIdleTimeoutSeconds,
+        bool allowDiskScanIfUncached = true)
     {
-        IReadOnlyList<OcrDiscoveredPack> allPacks = _packLocator.DiscoverAllPacks();
+        IReadOnlyList<CachedDiscoveredPack> cachedPacks;
+        if (allowDiskScanIfUncached)
+        {
+            cachedPacks = GetCachedDiscoveredPacks(forceRefresh: false);
+        }
+        else
+        {
+            lock (_stateLock)
+            {
+                cachedPacks = _cachedDiscoveredPacks ?? [];
+            }
+        }
+
+        OcrDiscoveredPack[] allPacks = new OcrDiscoveredPack[cachedPacks.Count];
+        for (int i = 0; i < cachedPacks.Count; i++)
+        {
+            allPacks[i] = cachedPacks[i].Pack;
+        }
+
         string activePackId = _router.ActivePackId;
         OcrDiscoveredPack? activePack = FindReadyActivePack(allPacks, activePackId);
         bool anyReady = HasAnyReadyPack(allPacks);
@@ -77,11 +98,10 @@ internal sealed partial class OcrTrayController
             activeBadge,
             activityPackName);
 
-        List<OcrPackSettingsItem> packItems = new(allPacks.Count);
-        for (int i = 0; i < allPacks.Count; i++)
+        List<OcrPackSettingsItem> packItems = new(cachedPacks.Count);
+        for (int i = 0; i < cachedPacks.Count; i++)
         {
-            OcrDiscoveredPack discovered = allPacks[i];
-            packItems.Add(BuildPackSettingsItem(discovered, activePackId));
+            packItems.Add(BuildPackSettingsItem(cachedPacks[i], activePackId));
         }
 
         (string activityLabel, double? progressPercent, string progressDetail) =
@@ -147,14 +167,14 @@ internal sealed partial class OcrTrayController
         StateChanged?.Invoke();
     }
 
-    private static OcrPackSettingsItem BuildPackSettingsItem(OcrDiscoveredPack discovered, string activePackId)
+    private static OcrPackSettingsItem BuildPackSettingsItem(CachedDiscoveredPack cached, string activePackId)
     {
+        OcrDiscoveredPack discovered = cached.Pack;
         OcrPackDescriptor descriptor = discovered.Descriptor;
         OcrPackStatus status = discovered.Status;
         bool isOfficial = !descriptor.IsCustomPack;
         bool isReady = status.IsReady;
-        bool hasExistingPackDir = Directory.Exists(discovered.ConfiguredPackDirectory) ||
-            (!string.IsNullOrWhiteSpace(status.PackDirectory) && Directory.Exists(status.PackDirectory));
+        bool hasExistingPackDir = cached.HasExistingPackDirectory;
         bool isMissingFiles = !isReady && (!isOfficial || hasExistingPackDir);
         bool isActive = isReady && string.Equals(descriptor.PackId, activePackId, StringComparison.OrdinalIgnoreCase);
 

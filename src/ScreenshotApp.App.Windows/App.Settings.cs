@@ -21,8 +21,11 @@ namespace ScreenshotApp.App.Windows;
 /// </summary>
 public partial class App
 {
+    private readonly object _recordingEnvCacheLock = new();
     private SettingsWindow? _settingsWindow;
     private SettingsWindowBridge? _settingsBridge;
+    private RecordingEnvironmentSnapshot? _cachedRecordingEnvironment;
+    private bool _settingsOcrSectionPrepared;
     private bool _isRecordingCaptureHotkey;
 
     private void OpenSettingsWindow(SettingsNavigationSection initialSection = SettingsNavigationSection.General)
@@ -39,6 +42,7 @@ public partial class App
             return;
         }
 
+        _settingsOcrSectionPrepared = false;
         _settingsBridge = CreateSettingsWindowBridge();
         AttachSettingsLiveSubscriptions();
 
@@ -59,6 +63,7 @@ public partial class App
         SettingsWindow window = _settingsWindow;
         window.Closed -= OnSettingsWindowClosed;
         DetachSettingsLiveSubscriptions();
+        _settingsOcrSectionPrepared = false;
         _settingsWindow = null;
         _settingsBridge = null;
 
@@ -81,6 +86,7 @@ public partial class App
 
         DetachSettingsLiveSubscriptions();
         _isRecordingCaptureHotkey = false;
+        _settingsOcrSectionPrepared = false;
         _settingsWindow = null;
         _settingsBridge = null;
     }
@@ -187,6 +193,8 @@ public partial class App
         CancelOcrPackActivity = () => _ocrTrayController?.CancelActiveTransfer(),
         OpenOcrPacksDirectory = () => _ocrTrayController?.OpenPacksDirectory(),
         RefreshOcrPacks = () => _ocrTrayController?.RefreshPacks(),
+        PrepareOcrSection = PrepareOcrSectionFromSettings,
+        PrepareHistorySection = PrepareHistorySectionFromSettings,
         OpenExternalUrl = OpenExternalHttpsUrlFromSettings,
         UpdatePipelinePreferences = ApplyPipelinePreferencesFromSettings,
         TestRunCustomAction = TestRunCustomActionFromSettingsAsync,
@@ -209,7 +217,8 @@ public partial class App
         UpdateRecordingPreferences = ApplyRecordingPreferencesFromSettings,
         BrowseRecordingOutputDirectory = BrowseRecordingOutputDirectoryFromSettings,
         OpenRecordingOutputDirectory = OpenRecordingOutputDirectoryFromSettings,
-        ProbeRecordingEnvironment = ProbeRecordingEnvironmentFromSettings
+        ProbeRecordingEnvironment = ProbeRecordingEnvironmentFromSettings,
+        ProbeRecordingEnvironmentAsync = ProbeRecordingEnvironmentAsyncFromSettings
     };
 
     private AppSettingsSnapshot BuildSettingsSnapshot()
@@ -225,8 +234,7 @@ public partial class App
             : 0;
         McpBridgeRuntimeStatus mcpStatus = _mcpBridgeCoordinator?.GetRuntimeStatus(_appConfig.Mcp)
             ?? (_appConfig.Mcp.Enabled ? McpBridgeRuntimeStatus.Faulted : McpBridgeRuntimeStatus.Disabled);
-        HistoryStats historyStats = _historyStore is not null &&
-            (_appConfig.History.Enabled || Directory.Exists(_historyStore.HistoryDirectory))
+        HistoryStats historyStats = _historyStore is { IsLoaded: true }
             ? _historyStore.GetStats()
             : new HistoryStats(0, 0, 0L);
         string historyDir = _historyStore?.HistoryDirectory ?? DiskHistoryStore.GetDefaultHistoryDirectory();
@@ -265,7 +273,9 @@ public partial class App
             RecordingPreferences = _appConfig.Recording,
             DefaultRecordingOutputDirectoryPath = (_appConfig.Recording with { OutputDirectory = null })
                 .ResolveEffectiveOutputDirectory(_appConfig.Export),
-            RecordingEnvironment = new RecordingEnvironmentSnapshot(),
+            RecordingEnvironment = TryGetCachedRecordingEnvironment(out RecordingEnvironmentSnapshot cachedRecEnv)
+                ? cachedRecEnv
+                : new RecordingEnvironmentSnapshot(),
             IsRecordingSessionActive = IsRecordingSessionActive,
             PinPreferences = _appConfig.Pin,
             ActivePinCount = _pinWindowManager?.ActiveCount ?? 0,
@@ -279,7 +289,9 @@ public partial class App
             HistoryRemainingPauseDuration = _historyCoordinator?.GetRemainingPauseDuration() ?? TimeSpan.Zero,
             IsHistoryHotkeyRegistered = isHistoryHotkeyRegistered,
             IsHistoryHotkeyConflict = isHistoryHotkeyConflict,
-            Ocr = _ocrTrayController?.BuildSettingsSnapshot(_appConfig.Ocr.WorkerIdleTimeoutSeconds)
+            Ocr = _ocrTrayController?.BuildSettingsSnapshot(
+                    _appConfig.Ocr.WorkerIdleTimeoutSeconds,
+                    allowDiskScanIfUncached: _settingsOcrSectionPrepared)
                 ?? new OcrSettingsSnapshot
                 {
                     EngineMode = _appConfig.Ocr.EngineMode,
@@ -571,19 +583,99 @@ public partial class App
         }
     }
 
-    private static RecordingEnvironmentSnapshot ProbeRecordingEnvironmentFromSettings()
+    private void PrepareOcrSectionFromSettings()
+    {
+        _settingsOcrSectionPrepared = true;
+        _ocrTrayController?.InvalidateDiscoveredPacksCache();
+    }
+
+    private void PrepareHistorySectionFromSettings()
+    {
+        DiskHistoryStore? store = _historyStore;
+        if (store is null || store.IsLoaded)
+        {
+            return;
+        }
+
+        bool historyEnabled = _appConfig.History.Enabled;
+        SettingsWindowBridge? targetBridge = _settingsBridge;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                if (!historyEnabled && !Directory.Exists(store.HistoryDirectory))
+                {
+                    return;
+                }
+
+                _ = store.GetStats();
+                if (ReferenceEquals(_settingsBridge, targetBridge))
+                {
+                    targetBridge?.NotifyStateChanged();
+                }
+            }
+            catch (Exception ex)
+            {
+                HandleBackgroundCallbackError(ex);
+            }
+        });
+    }
+
+    private bool TryGetCachedRecordingEnvironment(out RecordingEnvironmentSnapshot snapshot)
+    {
+        lock (_recordingEnvCacheLock)
+        {
+            if (_cachedRecordingEnvironment is { IsProbed: true } cached)
+            {
+                snapshot = cached;
+                return true;
+            }
+        }
+
+        snapshot = default!;
+        return false;
+    }
+
+    private Task<RecordingEnvironmentSnapshot> ProbeRecordingEnvironmentAsyncFromSettings(
+        bool forceRefresh,
+        CancellationToken cancellationToken)
+    {
+        if (!forceRefresh && TryGetCachedRecordingEnvironment(out RecordingEnvironmentSnapshot cached))
+        {
+            return Task.FromResult(cached);
+        }
+
+        return Task.Run(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return ProbeAndCacheRecordingEnvironment();
+        }, cancellationToken);
+    }
+
+    private RecordingEnvironmentSnapshot ProbeRecordingEnvironmentFromSettings()
+    {
+        return ProbeAndCacheRecordingEnvironment();
+    }
+
+    private RecordingEnvironmentSnapshot ProbeAndCacheRecordingEnvironment()
     {
         MediaFoundationProbeResult result = MediaFoundationProbe.Probe();
         Debug.Assert(
             !MediaResourceTracker.HasAnyLiveResources,
             "Expected MediaResourceTracker live resources == 0 after MediaFoundationProbe.Probe().");
-        return new RecordingEnvironmentSnapshot(
+        RecordingEnvironmentSnapshot snapshot = new(
             IsProbed: true,
             IsMp4Available: result.IsMp4Available,
             HasHardwareH264Encoder: result.HasHardwareH264Encoder,
             HasSoftwareH264Encoder: result.HasSoftwareH264Encoder,
             MissingMediaFeaturePack: result.MissingMediaFeaturePack,
             DiagnosticSummary: result.DiagnosticSummary);
+        lock (_recordingEnvCacheLock)
+        {
+            _cachedRecordingEnvironment = snapshot;
+        }
+
+        return snapshot;
     }
 
     private static string ResolveAppVersion()

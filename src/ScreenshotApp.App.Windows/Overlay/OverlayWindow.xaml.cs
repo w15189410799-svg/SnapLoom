@@ -94,6 +94,12 @@ public sealed partial class OverlayWindow : Window
 
     internal Button QuickSaveButtonControl => QuickSaveButton;
 
+    internal Border ActionToolbarControl => ActionToolbar;
+
+    internal Border TransientFeedbackBadgeControl => TransientFeedbackBadge;
+
+    internal Border EnqueueCountBadgeControl => EnqueueCountBadge;
+
     internal Func<ModifierKeys>? ModifiersResolverForTesting { get; set; }
 
     private ModifierKeys CurrentModifiers => ModifiersResolverForTesting?.Invoke() ?? Keyboard.Modifiers;

@@ -245,7 +245,7 @@ internal sealed partial class OcrTrayController
 
     private void HandleUninstallSucceeded(string uninstalledPackId, string uninstalledDisplayName, bool wasActivePack)
     {
-        IReadOnlyList<OcrDiscoveredPack> allPacks = _packLocator.DiscoverAllPacks();
+        IReadOnlyList<OcrDiscoveredPack> allPacks = GetDiscoveredPacksList(forceRefresh: true);
         List<OcrDiscoveredPack> remainingReady = GetReadyPacks(allPacks);
 
         if (remainingReady.Count > 0)
@@ -416,7 +416,7 @@ internal sealed partial class OcrTrayController
 
     private string ResolvePackDisplayName(string packId)
     {
-        OcrDiscoveredPack? matched = FindPackById(_packLocator.DiscoverAllPacks(), packId);
+        OcrDiscoveredPack? matched = FindPackById(GetDiscoveredPacksList(forceRefresh: false), packId);
         return matched?.Descriptor.DisplayName ?? packId;
     }
 
@@ -448,6 +448,8 @@ internal sealed partial class OcrTrayController
                     _activityPackDisplayName = null;
                     _latestProgress = null;
                 }
+
+                _cachedDiscoveredPacks = null;
             }
 
             cts.Dispose();

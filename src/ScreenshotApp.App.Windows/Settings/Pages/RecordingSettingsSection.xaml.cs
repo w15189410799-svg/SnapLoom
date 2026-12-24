@@ -19,6 +19,11 @@ public partial class RecordingSettingsSection : UserControl
     private AppSettingsSnapshot? _lastSnapshot;
     private RecordingPreferences _currentPreferences = new();
     private RecordingEnvironmentSnapshot? _cachedEnvironment;
+    private CancellationTokenSource? _probeCts;
+    private Task _activeProbeTask = Task.CompletedTask;
+    private long _probeRequestGeneration;
+    private bool _isProbingEnvironment;
+    private bool _isCleanedUp;
     private bool _isBinding;
 
     public RecordingSettingsSection(SettingsWindowBridge bridge)
@@ -32,19 +37,33 @@ public partial class RecordingSettingsSection : UserControl
 
     internal RecordingEnvironmentSnapshot? CachedEnvironment => _cachedEnvironment;
 
+    internal bool IsProbingEnvironment => _isProbingEnvironment;
+
+    internal Task ActiveEnvironmentProbeTaskForTesting => _activeProbeTask;
+
+    private bool CanProbeEnvironment =>
+        _bridge.ProbeRecordingEnvironmentAsync is not null ||
+        _bridge.ProbeRecordingEnvironment is not null;
+
     public void ApplySnapshot(AppSettingsSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
+        if (_isCleanedUp)
+        {
+            return;
+        }
+
         _lastSnapshot = snapshot;
         _currentPreferences = (snapshot.RecordingPreferences ?? new RecordingPreferences()).Normalize();
 
-        if (snapshot.RecordingEnvironment.IsProbed)
+        bool shouldStartInitialProbe = false;
+        if (!_isProbingEnvironment && snapshot.RecordingEnvironment.IsProbed)
         {
             _cachedEnvironment = snapshot.RecordingEnvironment;
         }
-        else if (_cachedEnvironment is null && _bridge.ProbeRecordingEnvironment is not null)
+        else if (_cachedEnvironment is null && !_isProbingEnvironment && CanProbeEnvironment)
         {
-            _cachedEnvironment = RunEnvironmentProbeSafe();
+            shouldStartInitialProbe = true;
         }
 
         bool canEdit = _bridge.UpdateRecordingPreferences is not null;
@@ -114,39 +133,164 @@ public partial class RecordingSettingsSection : UserControl
         {
             _isBinding = false;
         }
+
+        if (shouldStartInitialProbe)
+        {
+            StartEnvironmentProbeAsync(forceRefresh: false);
+        }
     }
 
     public void Cleanup()
     {
+        _isCleanedUp = true;
+        _isProbingEnvironment = false;
+        _ = Interlocked.Increment(ref _probeRequestGeneration);
+        CancelAndDetachProbeCts();
         SamplePreviewTimestampOverrideForTesting = null;
         _cachedEnvironment = null;
         _lastSnapshot = null;
     }
 
-    private RecordingEnvironmentSnapshot RunEnvironmentProbeSafe()
+    private void StartEnvironmentProbeAsync(bool forceRefresh)
     {
+        if (_isCleanedUp || !CanProbeEnvironment)
+        {
+            return;
+        }
+
+        CancelAndDetachProbeCts();
+        long generation = Interlocked.Increment(ref _probeRequestGeneration);
+        CancellationTokenSource cts = new();
+        _probeCts = cts;
+        _isProbingEnvironment = true;
+        ApplyEnvironmentPresentation(_cachedEnvironment);
+
+        _activeProbeTask = RunEnvironmentProbeCoreAsync(generation, forceRefresh, cts);
+    }
+
+    private async Task RunEnvironmentProbeCoreAsync(long generation, bool forceRefresh, CancellationTokenSource ownedCts)
+    {
+        CancellationToken token = ownedCts.Token;
+        RecordingEnvironmentSnapshot? result = null;
+        bool wasCancelled = false;
         try
         {
-            RecordingEnvironmentSnapshot? probed = _bridge.ProbeRecordingEnvironment?.Invoke();
-            return probed is null
-                ? new RecordingEnvironmentSnapshot(IsProbed: true, DiagnosticSummary: "未能获取本机编码环境检测结果。")
-                : probed with { IsProbed = true };
+            if (_bridge.ProbeRecordingEnvironmentAsync is { } asyncProbe)
+            {
+                RecordingEnvironmentSnapshot? probed = await asyncProbe(forceRefresh, token).ConfigureAwait(false);
+                result = NormalizeProbeResult(probed);
+            }
+            else if (_bridge.ProbeRecordingEnvironment is { } syncProbe)
+            {
+                result = await Task.Run(() => RunSyncProbeSafe(syncProbe), token).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            wasCancelled = true;
+            return;
         }
         catch (Exception ex)
         {
-            return new RecordingEnvironmentSnapshot(
-                IsProbed: true,
-                IsMp4Available: false,
-                HasHardwareH264Encoder: false,
-                HasSoftwareH264Encoder: false,
-                MissingMediaFeaturePack: false,
-                DiagnosticSummary: $"本机 H.264 编码环境检测异常：{ex.Message}");
+            result = BuildProbeExceptionSnapshot(ex);
         }
+        finally
+        {
+            wasCancelled |= token.IsCancellationRequested;
+            _ = Interlocked.CompareExchange(ref _probeCts, null, ownedCts);
+            ownedCts.Dispose();
+        }
+
+        if (result is null ||
+            wasCancelled ||
+            _isCleanedUp ||
+            Volatile.Read(ref _probeRequestGeneration) != generation ||
+            Dispatcher.HasShutdownStarted ||
+            Dispatcher.HasShutdownFinished)
+        {
+            return;
+        }
+
+        try
+        {
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (_isCleanedUp ||
+                    Volatile.Read(ref _probeRequestGeneration) != generation)
+                {
+                    return;
+                }
+
+                _isProbingEnvironment = false;
+                _cachedEnvironment = result;
+                ApplyEnvironmentPresentation(_cachedEnvironment);
+            });
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or TaskCanceledException)
+        {
+        }
+    }
+
+    private void CancelAndDetachProbeCts()
+    {
+        CancellationTokenSource? cts = Interlocked.Exchange(ref _probeCts, null);
+        if (cts is null)
+        {
+            return;
+        }
+
+        try
+        {
+            cts.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    private static RecordingEnvironmentSnapshot RunSyncProbeSafe(Func<RecordingEnvironmentSnapshot> syncProbe)
+    {
+        try
+        {
+            return NormalizeProbeResult(syncProbe());
+        }
+        catch (Exception ex)
+        {
+            return BuildProbeExceptionSnapshot(ex);
+        }
+    }
+
+    private static RecordingEnvironmentSnapshot NormalizeProbeResult(RecordingEnvironmentSnapshot? probed)
+    {
+        return probed is null
+            ? new RecordingEnvironmentSnapshot(IsProbed: true, DiagnosticSummary: "未能获取本机编码环境检测结果。")
+            : probed with { IsProbed = true };
+    }
+
+    private static RecordingEnvironmentSnapshot BuildProbeExceptionSnapshot(Exception ex)
+    {
+        return new RecordingEnvironmentSnapshot(
+            IsProbed: true,
+            IsMp4Available: false,
+            HasHardwareH264Encoder: false,
+            HasSoftwareH264Encoder: false,
+            MissingMediaFeaturePack: false,
+            DiagnosticSummary: $"本机 H.264 编码环境检测异常：{ex.Message}");
     }
 
     private void ApplyEnvironmentPresentation(RecordingEnvironmentSnapshot? env)
     {
-        ReprobeEnvironmentButton.IsEnabled = _bridge.ProbeRecordingEnvironment is not null;
+        ReprobeEnvironmentButton.IsEnabled = CanProbeEnvironment && !_isProbingEnvironment;
+
+        if (_isProbingEnvironment)
+        {
+            EnvironmentStatusBadge.Background = (Brush)FindResource("SettingsCardBgBrush");
+            EnvironmentStatusBadge.BorderBrush = (Brush)FindResource("SettingsCardBorderBrush");
+            EnvironmentStatusBadgeText.Foreground = (Brush)FindResource("SettingsTextSecondaryBrush");
+            EnvironmentStatusBadgeText.Text = "检测中…";
+            EnvironmentSummaryText.Text = "正在后台检测本机 Media Foundation H.264 编码器，不会阻塞设置界面操作…";
+            return;
+        }
 
         if (env is null || !env.IsProbed)
         {

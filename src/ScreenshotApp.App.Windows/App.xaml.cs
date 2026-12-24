@@ -671,7 +671,8 @@ public partial class App : Application, IDisposable
             captureTitle,
             onTriggerCapture,
             iconKey: "IconCaptureCropGeometry",
-            shortcutText: captureShortcut));
+            shortcutText: captureShortcut,
+            requiresDwmFlushBeforeInvoke: true));
         menu.Add(TrayMenuItem.Command(
             pinTitle,
             onPinFromClipboard,

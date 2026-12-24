@@ -10,6 +10,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="ScreenshotApp.Core.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\ScreenshotApp.Platform.Abstractions\ScreenshotApp.Platform.Abstractions.csproj" />
   </ItemGroup>
 </Project>

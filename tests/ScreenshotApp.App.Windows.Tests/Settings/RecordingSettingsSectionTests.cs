@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using ScreenshotApp.App.Windows.Settings;
 using ScreenshotApp.App.Windows.Settings.Pages;
 using ScreenshotApp.Core.Configuration;
@@ -68,13 +69,14 @@ public sealed partial class RecordingSettingsSectionTests
                 Assert.Equal(0, probeCalls);
                 Assert.Null(window.CurrentCaptureView);
 
-                // 2. 切到第 2 页签「采拍与导出」触发一次按需懒探测 -> 绿徽章：硬件加速就绪
+                // 2. 切到第 2 页签「采拍与导出」触发一次按需异步探测 -> 完成后展示绿徽章：硬件加速就绪
                 window.NavigateTo(SettingsNavigationSection.Capture);
-                Assert.Equal(1, probeCalls);
                 Assert.Contains("区域录屏", window.PageSubtitleText.Text, StringComparison.Ordinal);
 
                 CaptureSettingsView capture = Assert.IsType<CaptureSettingsView>(window.CurrentCaptureView);
                 RecordingSettingsSection recording = Assert.IsType<RecordingSettingsSection>(capture.RecordingSection);
+                PumpUntilTaskCompletes(recording.ActiveEnvironmentProbeTaskForTesting);
+                Assert.Equal(1, probeCalls);
                 Assert.Equal("H.264 硬件加速就绪", recording.EnvironmentStatusBadgeText.Text);
                 Assert.Contains("硬件编码器: 1", recording.EnvironmentSummaryText.Text, StringComparison.Ordinal);
 
@@ -84,14 +86,16 @@ public sealed partial class RecordingSettingsSectionTests
                 window.NavigateTo(SettingsNavigationSection.Capture);
                 Assert.Equal(1, probeCalls);
 
-                // 4. 点击「重新检测」-> 切到软件编码态
+                // 4. 点击「重新检测」-> 异步重探并切到软件编码态
                 Click(recording.ReprobeEnvironmentButton);
+                PumpUntilTaskCompletes(recording.ActiveEnvironmentProbeTaskForTesting);
                 Assert.Equal(2, probeCalls);
                 Assert.Equal("H.264 软件编码可用", recording.EnvironmentStatusBadgeText.Text);
                 Assert.Contains("硬件编码器: 0", recording.EnvironmentSummaryText.Text, StringComparison.Ordinal);
 
                 // 5. 再次点击「重新检测」-> 缺少 Media Feature Pack 警告态
                 Click(recording.ReprobeEnvironmentButton);
+                PumpUntilTaskCompletes(recording.ActiveEnvironmentProbeTaskForTesting);
                 Assert.Equal(3, probeCalls);
                 Assert.Equal("MP4 不可用（可录 GIF）", recording.EnvironmentStatusBadgeText.Text);
                 Assert.Contains("Media Feature Pack", recording.EnvironmentSummaryText.Text, StringComparison.Ordinal);
@@ -110,6 +114,159 @@ public sealed partial class RecordingSettingsSectionTests
         });
     }
 
+    [Fact]
+    public void RecordingSettingsSection_AsyncProbe_IsNonBlockingUsesCacheSupportsForceRefreshAndDiscardsCallbackAfterClose()
+    {
+        RunOnStaThread(() =>
+        {
+            int liveDibsBefore = GdiResourceTracker.LiveDIBs;
+            List<bool> forceRefreshCalls = [];
+            TaskCompletionSource<RecordingEnvironmentSnapshot> firstProbeTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            TaskCompletionSource<RecordingEnvironmentSnapshot> reprobeTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            TaskCompletionSource<RecordingEnvironmentSnapshot> closeRaceTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            int asyncCallIndex = 0;
+            RecordingTestHost host = new(
+                new AppSettingsSnapshot
+                {
+                    DefaultRecordingOutputDirectoryPath = @"C:\Users\Demo\Videos\SnapLoom"
+                },
+                asyncProbeHandler: (forceRefresh, _) =>
+                {
+                    forceRefreshCalls.Add(forceRefresh);
+                    int idx = Interlocked.Increment(ref asyncCallIndex);
+                    return idx switch
+                    {
+                        1 => firstProbeTcs.Task,
+                        2 => reprobeTcs.Task,
+                        _ => closeRaceTcs.Task
+                    };
+                });
+
+            SettingsWindow window = new(host.Bridge, SettingsNavigationSection.General);
+            try
+            {
+                window.Show();
+                Assert.Empty(forceRefreshCalls);
+
+                // 1. 首次切入 Capture 页：立即非阻塞返回，徽章立显「检测中…」，按钮防重入禁用
+                window.NavigateTo(SettingsNavigationSection.Capture);
+                CaptureSettingsView capture = Assert.IsType<CaptureSettingsView>(window.CurrentCaptureView);
+                RecordingSettingsSection recording = Assert.IsType<RecordingSettingsSection>(capture.RecordingSection);
+
+                Assert.Equal([false], forceRefreshCalls);
+                Assert.True(recording.IsProbingEnvironment);
+                Assert.Equal("检测中…", recording.EnvironmentStatusBadgeText.Text);
+                Assert.False(recording.ReprobeEnvironmentButton.IsEnabled);
+
+                // 2. 探测返回后自动刷新 UI 并恢复「重新检测」按钮
+                firstProbeTcs.SetResult(new RecordingEnvironmentSnapshot(
+                    IsProbed: true,
+                    IsMp4Available: true,
+                    HasHardwareH264Encoder: true,
+                    HasSoftwareH264Encoder: true,
+                    DiagnosticSummary: "硬件编码器可用"));
+                PumpUntilTaskCompletes(recording.ActiveEnvironmentProbeTaskForTesting);
+
+                Assert.False(recording.IsProbingEnvironment);
+                Assert.True(recording.ReprobeEnvironmentButton.IsEnabled);
+                Assert.Equal("H.264 硬件加速就绪", recording.EnvironmentStatusBadgeText.Text);
+
+                // 3. 点击「重新检测」必须传 forceRefresh=true，并立即进入「检测中…」
+                Click(recording.ReprobeEnvironmentButton);
+                Assert.Equal([false, true], forceRefreshCalls);
+                Assert.True(recording.IsProbingEnvironment);
+                Assert.Equal("检测中…", recording.EnvironmentStatusBadgeText.Text);
+                Assert.False(recording.ReprobeEnvironmentButton.IsEnabled);
+
+                reprobeTcs.SetResult(new RecordingEnvironmentSnapshot(
+                    IsProbed: true,
+                    IsMp4Available: true,
+                    HasHardwareH264Encoder: false,
+                    HasSoftwareH264Encoder: true,
+                    DiagnosticSummary: "软件编码器可用"));
+                PumpUntilTaskCompletes(recording.ActiveEnvironmentProbeTaskForTesting);
+
+                Assert.False(recording.IsProbingEnvironment);
+                Assert.Equal("H.264 软件编码可用", recording.EnvironmentStatusBadgeText.Text);
+
+                // 4. 探测进行中直接关闭设置窗 -> 随后回调完成必须安全丢弃、零异常、不覆盖已清理状态
+                Click(recording.ReprobeEnvironmentButton);
+                Assert.Equal([false, true, true], forceRefreshCalls);
+                Task inFlightProbe = recording.ActiveEnvironmentProbeTaskForTesting;
+                window.Close();
+
+                closeRaceTcs.SetResult(new RecordingEnvironmentSnapshot(
+                    IsProbed: true,
+                    IsMp4Available: false,
+                    HasHardwareH264Encoder: false,
+                    HasSoftwareH264Encoder: false,
+                    DiagnosticSummary: "迟到结果必须被丢弃"));
+                PumpUntilTaskCompletes(inFlightProbe);
+                Assert.Null(recording.CachedEnvironment);
+            }
+            finally
+            {
+                if (window.IsLoaded)
+                {
+                    window.Close();
+                }
+            }
+
+            // 5. 若快照已携带进程级缓存（IsProbed == true），重开设置窗直奔 Capture 页应零探测秒显
+            int cachedHostProbeCalls = 0;
+            RecordingTestHost cachedHost = new(
+                new AppSettingsSnapshot
+                {
+                    RecordingEnvironment = new RecordingEnvironmentSnapshot(
+                        IsProbed: true,
+                        IsMp4Available: true,
+                        HasHardwareH264Encoder: true,
+                        HasSoftwareH264Encoder: true,
+                        DiagnosticSummary: "进程级缓存命中")
+                },
+                asyncProbeHandler: (_, _) =>
+                {
+                    Interlocked.Increment(ref cachedHostProbeCalls);
+                    return Task.FromResult(new RecordingEnvironmentSnapshot(IsProbed: true));
+                });
+
+            SettingsWindow cachedWindow = new(cachedHost.Bridge, SettingsNavigationSection.Capture);
+            try
+            {
+                cachedWindow.Show();
+                RecordingSettingsSection cachedSection = Assert.IsType<RecordingSettingsSection>(
+                    Assert.IsType<CaptureSettingsView>(cachedWindow.CurrentCaptureView).RecordingSection);
+                Assert.Equal(0, cachedHostProbeCalls);
+                Assert.False(cachedSection.IsProbingEnvironment);
+                Assert.Equal("H.264 硬件加速就绪", cachedSection.EnvironmentStatusBadgeText.Text);
+                Assert.Equal("进程级缓存命中", cachedSection.EnvironmentSummaryText.Text);
+            }
+            finally
+            {
+                cachedWindow.Close();
+            }
+
+            Assert.Equal(liveDibsBefore, GdiResourceTracker.LiveDIBs);
+            Assert.False(MediaResourceTracker.HasAnyLiveResources);
+        });
+    }
+
+    internal static void PumpUntilTaskCompletes(Task task, int timeoutMs = 5000)
+    {
+        Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
+        long deadline = Environment.TickCount64 + timeoutMs;
+        while (!task.IsCompleted && Environment.TickCount64 < deadline)
+        {
+            dispatcher.Invoke(static () => { }, DispatcherPriority.Background);
+            Thread.Sleep(5);
+        }
+
+        Assert.True(task.IsCompleted, "Timed out waiting for async recording environment probe task.");
+        task.GetAwaiter().GetResult();
+        dispatcher.Invoke(static () => { }, DispatcherPriority.Background);
+    }
+
     internal sealed class RecordingTestHost
     {
         public AppSettingsSnapshot Snapshot { get; set; }
@@ -121,7 +278,8 @@ public sealed partial class RecordingSettingsSectionTests
 
         public RecordingTestHost(
             AppSettingsSnapshot initialSnapshot,
-            Func<RecordingEnvironmentSnapshot>? probeHandler = null)
+            Func<RecordingEnvironmentSnapshot>? probeHandler = null,
+            Func<bool, CancellationToken, Task<RecordingEnvironmentSnapshot>>? asyncProbeHandler = null)
         {
             Snapshot = initialSnapshot;
             Bridge = new SettingsWindowBridge
@@ -157,7 +315,8 @@ public sealed partial class RecordingSettingsSectionTests
                     return NextBrowsedDirectory;
                 },
                 OpenRecordingOutputDirectory = () => OpenDirCalls++,
-                ProbeRecordingEnvironment = probeHandler
+                ProbeRecordingEnvironment = probeHandler,
+                ProbeRecordingEnvironmentAsync = asyncProbeHandler
             };
         }
     }

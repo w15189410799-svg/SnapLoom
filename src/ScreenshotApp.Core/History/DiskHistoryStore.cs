@@ -59,6 +59,17 @@ public sealed partial class DiskHistoryStore
 
     public bool RecoveredFromBackup { get; private set; }
 
+    public bool IsLoaded
+    {
+        get
+        {
+            lock (_syncRoot)
+            {
+                return _isLoaded;
+            }
+        }
+    }
+
     public static string GetDefaultHistoryDirectory()
     {
         string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);

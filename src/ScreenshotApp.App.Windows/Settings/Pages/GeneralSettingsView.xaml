@@ -1,13 +1,14 @@
 <UserControl x:Class="ScreenshotApp.App.Windows.Settings.Pages.GeneralSettingsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:chrome="clr-namespace:ScreenshotApp.App.Windows.Chrome"
              Foreground="#FFF4F4F6"
              FontFamily="Segoe UI, Microsoft YaHei UI"
              PreviewMouseDown="OnViewPreviewMouseDown">
   <UserControl.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
-        <ResourceDictionary Source="/ScreenshotApp.App.Windows;component/Settings/SettingsStyles.xaml" />
+        <chrome:SharedResourceDictionary SharedSource="/ScreenshotApp.App.Windows;component/Settings/SettingsStyles.xaml" />
       </ResourceDictionary.MergedDictionaries>
     </ResourceDictionary>
   </UserControl.Resources>

@@ -83,6 +83,10 @@ public sealed class SettingsWindowBridge
 
     public Action? RefreshOcrPacks { get; init; }
 
+    public Action? PrepareOcrSection { get; init; }
+
+    public Action? PrepareHistorySection { get; init; }
+
     // 关于页安全外部链接回调（仅放行 https://）
     public Action<string>? OpenExternalUrl { get; init; }
 
@@ -133,6 +137,8 @@ public sealed class SettingsWindowBridge
     public Action? OpenRecordingOutputDirectory { get; init; }
 
     public Func<RecordingEnvironmentSnapshot>? ProbeRecordingEnvironment { get; init; }
+
+    public Func<bool, CancellationToken, Task<RecordingEnvironmentSnapshot>>? ProbeRecordingEnvironmentAsync { get; init; }
 
     internal bool HasStateChangedSubscribers => StateChanged is not null;
 

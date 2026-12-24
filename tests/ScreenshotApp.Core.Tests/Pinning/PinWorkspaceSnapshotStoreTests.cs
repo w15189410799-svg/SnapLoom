@@ -293,6 +293,60 @@ public sealed class PinWorkspaceSnapshotStoreTests : IDisposable
         Assert.True(reloaded.Config.Pin.AutoSaveWorkspaceOnExit);
     }
 
+    [Fact]
+    public void GetSnapshotItemCount_CachesManifestSignatureAndInvalidatesOnFileChangeSaveOrClear()
+    {
+        PinWorkspaceSnapshotStore store = new(_tempDir);
+
+        // 1. 不存在 workspace.json 时：连续查询直接命中「不存在」轻缓存，0 次读盘
+        Assert.Equal(0, store.GetSnapshotItemCount());
+        Assert.Equal(0, store.GetSnapshotItemCount());
+        Assert.Equal(0, store.ManifestReadCountForTesting);
+
+        // 2. Save 写入 2 张贴图 -> 首次查询读盘 1 次，连续查询命中轻缓存不再重读反序列化 JSON
+        PinWorkspaceSnapshotSaveResult saved = store.Save(new PinWorkspaceSnapshot
+        {
+            Items =
+            [
+                new PinWorkspaceSnapshotItem
+                {
+                    Id = "p1",
+                    PhysicalBounds = new PixelRect(0, 0, 20, 20),
+                    Image = CreateTestImage(16, 16, 1)
+                },
+                new PinWorkspaceSnapshotItem
+                {
+                    Id = "p2",
+                    PhysicalBounds = new PixelRect(30, 0, 20, 20),
+                    Image = CreateTestImage(16, 16, 2)
+                }
+            ]
+        });
+        Assert.True(saved.Succeeded);
+        Assert.Equal(2, store.GetSnapshotItemCount());
+        Assert.Equal(1, store.ManifestReadCountForTesting);
+
+        Assert.Equal(2, store.GetSnapshotItemCount());
+        Assert.Equal(2, store.GetSnapshotItemCount());
+        Assert.Equal(1, store.ManifestReadCountForTesting);
+
+        // 3. 外部修改 workspace.json 内容或时间戳 -> 轻缓存签名自动失效并重新解析
+        string updatedJson = File.ReadAllText(store.ManifestFilePath) + "  ";
+        DateTime futureUtc = File.GetLastWriteTimeUtc(store.ManifestFilePath).AddSeconds(5);
+        File.WriteAllText(store.ManifestFilePath, updatedJson);
+        File.SetLastWriteTimeUtc(store.ManifestFilePath, futureUtc);
+
+        Assert.Equal(2, store.GetSnapshotItemCount());
+        Assert.Equal(2, store.ManifestReadCountForTesting);
+        Assert.Equal(2, store.GetSnapshotItemCount());
+        Assert.Equal(2, store.ManifestReadCountForTesting);
+
+        // 4. ClearSnapshot 后立即失效并返回 0，且不再重读盘
+        store.ClearSnapshot();
+        Assert.Equal(0, store.GetSnapshotItemCount());
+        Assert.Equal(2, store.ManifestReadCountForTesting);
+    }
+
     private static CapturedImage CreateTestImage(int width, int height, byte seed)
     {
         byte[] pixels = new byte[width * height * 4];

@@ -64,12 +64,7 @@ public sealed partial class RecordingSessionCoordinator
         try
         {
             PixelRect target;
-            if (_hasUserDraggedBar)
-            {
-                target = ScrollOverlayPlacementMath.ClampPanelToMonitors(actualBounds, monitors);
-                _userDraggedBarBounds = target;
-            }
-            else
+            if (!_hasInitialBarPlacement && !_hasUserDraggedBar)
             {
                 ScrollPanelPlacementResult placement = ScrollOverlayPlacementMath.ComputeControlPanelPlacement(
                     _alignedSelectionRect,
@@ -78,6 +73,16 @@ public sealed partial class RecordingSessionCoordinator
                     monitors,
                     ScrollOverlayPlacementMath.DefaultFrameBorderPhysicalPixels);
                 target = placement.PanelPhysicalBounds;
+                _hasInitialBarPlacement = true;
+            }
+            else
+            {
+                // 首次定位完成后，任何状态切换或提示条显隐均原地锚定当前物理左上角 (X, Y)，仅防出屏夹紧。
+                target = ScrollOverlayPlacementMath.ClampPanelToMonitors(actualBounds, monitors, edgeMarginPhysical: 0);
+                if (_hasUserDraggedBar)
+                {
+                    _userDraggedBarBounds = target;
+                }
             }
 
             if (target.X != actualBounds.X || target.Y != actualBounds.Y)
@@ -133,6 +138,7 @@ public sealed partial class RecordingSessionCoordinator
         _sourceProcessName = string.Empty;
         _activeOutputFilePath = null;
         _activeTempDirectory = null;
+        _hasInitialBarPlacement = false;
         _hasUserDraggedBar = false;
         _userDraggedBarBounds = PixelRect.Empty;
         _isAligningBar = false;

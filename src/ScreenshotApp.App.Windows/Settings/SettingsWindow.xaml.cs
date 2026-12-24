@@ -16,8 +16,12 @@ public partial class SettingsWindow : Window
     private static readonly Geometry RestoreGeometry = CreateFrozenGeometry("M 0.8,2.8 H 7.2 V 9.2 H 0.8 Z M 2.8,2.8 V 0.8 H 9.2 V 7.2 H 7.2");
 
     private readonly SettingsWindowBridge _bridge;
+    private readonly HashSet<SettingsNavigationSection> _dirtySections = [];
+    private readonly Dictionary<SettingsNavigationSection, int> _sectionApplyCounts = [];
     private SettingsNavigationSection _activeSection;
     private AppSettingsSnapshot _currentSnapshot;
+    private bool _hasPreparedOcrSection;
+    private bool _hasPreparedHistorySection;
     private bool _isSynchronizingNav;
     private bool _isClosed;
 
@@ -40,6 +44,17 @@ public partial class SettingsWindow : Window
         DarkWindowChromeHelper.Apply(this, WindowChromeRoot, FullHeightSidebarCaptionHeight);
         SidebarBrandLogoImage.Source = DarkWindowChromeHelper.BrandLogoImage;
         UpdateMaximizeGlyph(WindowState);
+
+        if (initialSection == SettingsNavigationSection.Ocr)
+        {
+            _hasPreparedOcrSection = true;
+            _bridge.PrepareOcrSection?.Invoke();
+        }
+        else if (initialSection == SettingsNavigationSection.Privacy)
+        {
+            _hasPreparedHistorySection = true;
+            _bridge.PrepareHistorySection?.Invoke();
+        }
 
         _currentSnapshot = _bridge.GetSnapshot();
         UpdateHeaderVersion(_currentSnapshot);
@@ -65,6 +80,12 @@ public partial class SettingsWindow : Window
 
     internal AboutSettingsView? CurrentAboutView => _aboutView;
 
+    internal int GetSectionApplyCountForTesting(SettingsNavigationSection section) =>
+        _sectionApplyCounts.TryGetValue(section, out int count) ? count : 0;
+
+    internal bool IsSectionDirtyForTesting(SettingsNavigationSection section) =>
+        _dirtySections.Contains(section);
+
     public void NavigateTo(SettingsNavigationSection section)
     {
         if (_isClosed)
@@ -75,6 +96,24 @@ public partial class SettingsWindow : Window
         _generalView?.CancelHotkeyRecording();
         _privacyView?.CancelHotkeyRecording();
         _activeSection = section;
+
+        if (section == SettingsNavigationSection.Ocr && !_hasPreparedOcrSection)
+        {
+            _hasPreparedOcrSection = true;
+            if (_bridge.PrepareOcrSection is not null)
+            {
+                _bridge.PrepareOcrSection();
+                _currentSnapshot = _bridge.GetSnapshot();
+                UpdateHeaderVersion(_currentSnapshot);
+                MarkOtherCreatedSectionsDirty(section);
+                _ = _dirtySections.Add(SettingsNavigationSection.Ocr);
+            }
+        }
+        else if (section == SettingsNavigationSection.Privacy && !_hasPreparedHistorySection)
+        {
+            _hasPreparedHistorySection = true;
+            _bridge.PrepareHistorySection?.Invoke();
+        }
 
         _isSynchronizingNav = true;
         try
@@ -92,61 +131,118 @@ public partial class SettingsWindow : Window
             _isSynchronizingNav = false;
         }
 
+        bool isDirty = _dirtySections.Remove(section);
         switch (section)
         {
             case SettingsNavigationSection.Capture:
                 PageTitleText.Text = "采拍与导出";
                 PageSubtitleText.Text = "管理多图连拍拼图、滚动长截图速度、多格式导出与快速保存，以及区域录屏 MP4/GIF。";
-                _captureView ??= new CaptureSettingsView(_bridge);
-                _captureView.ApplySnapshot(_currentSnapshot);
+                if (_captureView is null)
+                {
+                    _captureView = new CaptureSettingsView(_bridge);
+                    ApplySnapshotToSection(section, _currentSnapshot);
+                }
+                else if (isDirty)
+                {
+                    ApplySnapshotToSection(section, _currentSnapshot);
+                }
+
                 PageContentHost.Content = _captureView;
                 break;
 
             case SettingsNavigationSection.Pinboard:
                 PageTitleText.Text = "活贴图工作台";
                 PageSubtitleText.Text = "查看桌面贴图状态、批量贴边控制与工作台本地快照管理。";
-                _pinboardView ??= new PinboardSettingsView(_bridge);
-                _pinboardView.ApplySnapshot(_currentSnapshot);
+                if (_pinboardView is null)
+                {
+                    _pinboardView = new PinboardSettingsView(_bridge);
+                    ApplySnapshotToSection(section, _currentSnapshot);
+                }
+                else if (isDirty)
+                {
+                    ApplySnapshotToSection(section, _currentSnapshot);
+                }
+
                 PageContentHost.Content = _pinboardView;
                 break;
 
             case SettingsNavigationSection.Privacy:
                 PageTitleText.Text = "隐私与历史";
                 PageSubtitleText.Text = "配置本机离线智能脱敏规则、轻量截屏历史库、敏感排除进程与可选历史热键。";
-                _privacyView ??= new PrivacySettingsView(_bridge);
-                _privacyView.ApplySnapshot(_currentSnapshot);
+                if (_privacyView is null)
+                {
+                    _privacyView = new PrivacySettingsView(_bridge);
+                    ApplySnapshotToSection(section, _currentSnapshot);
+                }
+                else if (isDirty)
+                {
+                    ApplySnapshotToSection(section, _currentSnapshot);
+                }
+
                 PageContentHost.Content = _privacyView;
                 break;
 
             case SettingsNavigationSection.Ocr:
                 PageTitleText.Text = "离线 OCR 引擎";
                 PageSubtitleText.Text = "切换双轨离线 OCR 模式、管理官方及社区多语模型包与本地导入目录。";
-                _ocrView ??= new OcrSettingsView(_bridge);
-                _ocrView.ApplySnapshot(_currentSnapshot);
+                if (_ocrView is null)
+                {
+                    _ocrView = new OcrSettingsView(_bridge);
+                    ApplySnapshotToSection(section, _currentSnapshot);
+                }
+                else if (isDirty)
+                {
+                    ApplySnapshotToSection(section, _currentSnapshot);
+                }
+
                 PageContentHost.Content = _ocrView;
                 break;
 
             case SettingsNavigationSection.Pipeline:
                 PageTitleText.Text = "管道与 MCP";
                 PageSubtitleText.Text = "配置自定义本地 CLI 后处理管道与轻量本地 MCP 桥接，默认零入口噪音与零后台增量。";
-                _pipelineView ??= new PipelineSettingsView(_bridge);
-                _pipelineView.ApplySnapshot(_currentSnapshot);
+                if (_pipelineView is null)
+                {
+                    _pipelineView = new PipelineSettingsView(_bridge);
+                    ApplySnapshotToSection(section, _currentSnapshot);
+                }
+                else if (isDirty)
+                {
+                    ApplySnapshotToSection(section, _currentSnapshot);
+                }
+
                 PageContentHost.Content = _pipelineView;
                 break;
 
             case SettingsNavigationSection.About:
                 PageTitleText.Text = "关于与开源";
                 PageSubtitleText.Text = "查看 SnapLoom 版本信息、隐私轻量承诺、开源许可与第三方致谢。";
-                _aboutView ??= new AboutSettingsView(_bridge);
-                _aboutView.ApplySnapshot(_currentSnapshot);
+                if (_aboutView is null)
+                {
+                    _aboutView = new AboutSettingsView(_bridge);
+                    ApplySnapshotToSection(section, _currentSnapshot);
+                }
+                else if (isDirty)
+                {
+                    ApplySnapshotToSection(section, _currentSnapshot);
+                }
+
                 PageContentHost.Content = _aboutView;
                 break;
 
             default:
                 PageTitleText.Text = "常规与热键";
                 PageSubtitleText.Text = "配置全局截屏热键、开机自启权限与低内存覆盖层回收策略。";
-                _generalView ??= new GeneralSettingsView(_bridge);
-                _generalView.ApplySnapshot(_currentSnapshot);
+                if (_generalView is null)
+                {
+                    _generalView = new GeneralSettingsView(_bridge);
+                    ApplySnapshotToSection(SettingsNavigationSection.General, _currentSnapshot);
+                }
+                else if (isDirty)
+                {
+                    ApplySnapshotToSection(SettingsNavigationSection.General, _currentSnapshot);
+                }
+
                 PageContentHost.Content = _generalView;
                 break;
         }
@@ -164,13 +260,122 @@ public partial class SettingsWindow : Window
         _currentSnapshot = _bridge.GetSnapshot();
         UpdateHeaderVersion(_currentSnapshot);
 
-        _generalView?.ApplySnapshot(_currentSnapshot);
-        _captureView?.ApplySnapshot(_currentSnapshot);
-        _pinboardView?.ApplySnapshot(_currentSnapshot);
-        _privacyView?.ApplySnapshot(_currentSnapshot);
-        _ocrView?.ApplySnapshot(_currentSnapshot);
-        _pipelineView?.ApplySnapshot(_currentSnapshot);
-        _aboutView?.ApplySnapshot(_currentSnapshot);
+        MarkOtherCreatedSectionsDirty(_activeSection);
+        _ = _dirtySections.Remove(_activeSection);
+        ApplySnapshotToSection(_activeSection, _currentSnapshot);
+    }
+
+    private void MarkOtherCreatedSectionsDirty(SettingsNavigationSection exceptSection)
+    {
+        if (_generalView is not null && exceptSection != SettingsNavigationSection.General)
+        {
+            _ = _dirtySections.Add(SettingsNavigationSection.General);
+        }
+
+        if (_captureView is not null && exceptSection != SettingsNavigationSection.Capture)
+        {
+            _ = _dirtySections.Add(SettingsNavigationSection.Capture);
+        }
+
+        if (_pinboardView is not null && exceptSection != SettingsNavigationSection.Pinboard)
+        {
+            _ = _dirtySections.Add(SettingsNavigationSection.Pinboard);
+        }
+
+        if (_privacyView is not null && exceptSection != SettingsNavigationSection.Privacy)
+        {
+            _ = _dirtySections.Add(SettingsNavigationSection.Privacy);
+        }
+
+        if (_ocrView is not null && exceptSection != SettingsNavigationSection.Ocr)
+        {
+            _ = _dirtySections.Add(SettingsNavigationSection.Ocr);
+        }
+
+        if (_pipelineView is not null && exceptSection != SettingsNavigationSection.Pipeline)
+        {
+            _ = _dirtySections.Add(SettingsNavigationSection.Pipeline);
+        }
+
+        if (_aboutView is not null && exceptSection != SettingsNavigationSection.About)
+        {
+            _ = _dirtySections.Add(SettingsNavigationSection.About);
+        }
+    }
+
+    private void ApplySnapshotToSection(SettingsNavigationSection section, AppSettingsSnapshot snapshot)
+    {
+        bool applied = false;
+        switch (section)
+        {
+            case SettingsNavigationSection.Capture:
+                if (_captureView is not null)
+                {
+                    _captureView.ApplySnapshot(snapshot);
+                    applied = true;
+                }
+
+                break;
+
+            case SettingsNavigationSection.Pinboard:
+                if (_pinboardView is not null)
+                {
+                    _pinboardView.ApplySnapshot(snapshot);
+                    applied = true;
+                }
+
+                break;
+
+            case SettingsNavigationSection.Privacy:
+                if (_privacyView is not null)
+                {
+                    _privacyView.ApplySnapshot(snapshot);
+                    applied = true;
+                }
+
+                break;
+
+            case SettingsNavigationSection.Ocr:
+                if (_ocrView is not null)
+                {
+                    _ocrView.ApplySnapshot(snapshot);
+                    applied = true;
+                }
+
+                break;
+
+            case SettingsNavigationSection.Pipeline:
+                if (_pipelineView is not null)
+                {
+                    _pipelineView.ApplySnapshot(snapshot);
+                    applied = true;
+                }
+
+                break;
+
+            case SettingsNavigationSection.About:
+                if (_aboutView is not null)
+                {
+                    _aboutView.ApplySnapshot(snapshot);
+                    applied = true;
+                }
+
+                break;
+
+            default:
+                if (_generalView is not null)
+                {
+                    _generalView.ApplySnapshot(snapshot);
+                    applied = true;
+                }
+
+                break;
+        }
+
+        if (applied)
+        {
+            _sectionApplyCounts[section] = _sectionApplyCounts.TryGetValue(section, out int count) ? count + 1 : 1;
+        }
     }
 
     protected override void OnStateChanged(EventArgs e)
@@ -198,6 +403,7 @@ public partial class SettingsWindow : Window
         _bridge.RecordedGlobalHotkeyIntercepted -= OnBridgeRecordedGlobalHotkeyIntercepted;
 
         PageContentHost.Content = null;
+        _dirtySections.Clear();
         _generalView = null;
         _captureView = null;
         _pinboardView = null;

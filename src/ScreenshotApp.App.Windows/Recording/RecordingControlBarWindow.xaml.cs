@@ -87,6 +87,12 @@ public sealed partial class RecordingControlBarWindow : Window
 
     internal Button SwitchToGifNoticeButtonControl => SwitchToGifNoticeButton;
 
+    internal Border ControlBarRootBorderControl => ControlBarRootBorder;
+
+    internal StackPanel ReadyControlsPanelControl => ReadyControlsPanel;
+
+    internal StackPanel RecordingControlsPanelControl => RecordingControlsPanel;
+
     public (double LogicalWidth, double LogicalHeight) MeasureDesiredLogicalSize()
     {
         ControlBarRootBorder.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));

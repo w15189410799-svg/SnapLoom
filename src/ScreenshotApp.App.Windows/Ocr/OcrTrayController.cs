@@ -1,3 +1,4 @@
+using System.IO;
 using ScreenshotApp.Core.Ocr;
 using ScreenshotApp.Platform.Abstractions.Services;
 using ScreenshotApp.Platform.Windows.Ocr;
@@ -41,6 +42,8 @@ internal sealed partial class OcrTrayController : IDisposable
     private string? _activityPackDisplayName;
     private OcrPackTransferProgress? _latestProgress;
     private CancellationTokenSource? _activeCts;
+    private CachedDiscoveredPack[]? _cachedDiscoveredPacks;
+    private int _discoverAllPacksCallCount;
     private int _chineseOnlyGuidanceShown;
     private int _disposed;
 
@@ -86,6 +89,63 @@ internal sealed partial class OcrTrayController : IDisposable
         }
     }
 
+    internal int DiscoverAllPacksCallCountForTesting => Volatile.Read(ref _discoverAllPacksCallCount);
+
+    public void InvalidateDiscoveredPacksCache()
+    {
+        lock (_stateLock)
+        {
+            _cachedDiscoveredPacks = null;
+        }
+    }
+
+    private CachedDiscoveredPack[] GetCachedDiscoveredPacks(bool forceRefresh)
+    {
+        if (!forceRefresh)
+        {
+            lock (_stateLock)
+            {
+                if (_cachedDiscoveredPacks is { } cached)
+                {
+                    return cached;
+                }
+            }
+        }
+
+        IReadOnlyList<OcrDiscoveredPack> rawPacks = _packLocator.DiscoverAllPacks();
+        _ = Interlocked.Increment(ref _discoverAllPacksCallCount);
+
+        CachedDiscoveredPack[] snapshot = new CachedDiscoveredPack[rawPacks.Count];
+        for (int i = 0; i < rawPacks.Count; i++)
+        {
+            OcrDiscoveredPack discovered = rawPacks[i];
+            bool hasExistingDir = Directory.Exists(discovered.ConfiguredPackDirectory) ||
+                (!string.IsNullOrWhiteSpace(discovered.Status.PackDirectory) && Directory.Exists(discovered.Status.PackDirectory));
+            snapshot[i] = new CachedDiscoveredPack(discovered, hasExistingDir);
+        }
+
+        lock (_stateLock)
+        {
+            _cachedDiscoveredPacks = snapshot;
+        }
+
+        return snapshot;
+    }
+
+    private OcrDiscoveredPack[] GetDiscoveredPacksList(bool forceRefresh)
+    {
+        CachedDiscoveredPack[] cached = GetCachedDiscoveredPacks(forceRefresh);
+        OcrDiscoveredPack[] list = new OcrDiscoveredPack[cached.Length];
+        for (int i = 0; i < cached.Length; i++)
+        {
+            list[i] = cached[i].Pack;
+        }
+
+        return list;
+    }
+
+    private readonly record struct CachedDiscoveredPack(OcrDiscoveredPack Pack, bool HasExistingPackDirectory);
+
     public void SelectEngineMode(OcrEngineMode targetMode)
     {
         if (Volatile.Read(ref _disposed) != 0)
@@ -101,7 +161,7 @@ internal sealed partial class OcrTrayController : IDisposable
             ObserveFireAndForget(_router.StopActiveWorkerAsync());
         }
 
-        OcrDiscoveredPack? activePack = FindReadyActivePack(_packLocator.DiscoverAllPacks(), _router.ActivePackId);
+        OcrDiscoveredPack? activePack = FindReadyActivePack(GetDiscoveredPacksList(forceRefresh: false), _router.ActivePackId);
         bool packReady = activePack is not null;
         string activeLabel = activePack is not null
             ? FormatPackStatusBadge(activePack.Descriptor)
@@ -145,7 +205,7 @@ internal sealed partial class OcrTrayController : IDisposable
         _ = _router.SetActivePack(normalized);
         _persistActivePackId?.Invoke(normalized);
 
-        IReadOnlyList<OcrDiscoveredPack> allPacks = _packLocator.DiscoverAllPacks();
+        IReadOnlyList<OcrDiscoveredPack> allPacks = GetDiscoveredPacksList(forceRefresh: false);
         OcrDiscoveredPack? selected = FindPackById(allPacks, normalized);
         string badge = selected is not null
             ? FormatPackStatusBadge(selected.Descriptor)
@@ -167,7 +227,7 @@ internal sealed partial class OcrTrayController : IDisposable
             return false;
         }
 
-        if (_router.Mode == OcrEngineMode.HighAccuracyOnnx || HasAnyReadyPack(_packLocator.DiscoverAllPacks()))
+        if (_router.Mode == OcrEngineMode.HighAccuracyOnnx || HasAnyReadyPack(GetDiscoveredPacksList(forceRefresh: false)))
         {
             return false;
         }

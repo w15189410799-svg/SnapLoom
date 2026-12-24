@@ -324,10 +324,12 @@ public sealed class SettingsWindowCallbacksAndTrayTests
         TrayMenuItem captureItem = Assert.Single(items, i => i.Text == "截屏");
         Assert.Equal("F1", captureItem.ShortcutText);
         Assert.Equal("IconCaptureCropGeometry", captureItem.IconKey);
+        Assert.True(captureItem.RequiresDwmFlushBeforeInvoke);
 
         TrayMenuItem pinItem = Assert.Single(items, i => i.Text.StartsWith("贴图剪贴板", StringComparison.Ordinal));
         Assert.Equal("F3", pinItem.ShortcutText);
         Assert.Equal("IconPinGeometry", pinItem.IconKey);
+        Assert.False(pinItem.RequiresDwmFlushBeforeInvoke);
 
         TrayMenuItem rebindItem = Assert.Single(items, i => i.Text == "重新注册贴图热键");
         Assert.Equal("F3", rebindItem.ShortcutText);
@@ -350,6 +352,7 @@ public sealed class SettingsWindowCallbacksAndTrayTests
         Assert.DoesNotContain("打开配置目录", texts);
 
         TrayMenuItem settingsItem = Assert.Single(items, i => i.Text == "设置...");
+        Assert.False(settingsItem.RequiresDwmFlushBeforeInvoke);
         settingsItem.OnClick!.Invoke();
         Assert.True(settingsOpened);
     }

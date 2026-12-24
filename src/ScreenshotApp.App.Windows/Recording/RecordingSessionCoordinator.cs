@@ -66,6 +66,7 @@ public sealed partial class RecordingSessionCoordinator : IRecordingControlBarCa
 
     private RecordingRegionFrameWindow? _frameWindow;
     private RecordingControlBarWindow? _controlBarWindow;
+    private bool _hasInitialBarPlacement;
     private bool _hasUserDraggedBar;
     private PixelRect _userDraggedBarBounds = PixelRect.Empty;
     private bool _isAligningBar;
@@ -195,6 +196,7 @@ public sealed partial class RecordingSessionCoordinator : IRecordingControlBarCa
         _sourceProcessName = sourceProcessName ?? string.Empty;
         _activeOutputFilePath = null;
         _activeTempDirectory = null;
+        _hasInitialBarPlacement = false;
         _hasUserDraggedBar = false;
         _userDraggedBarBounds = PixelRect.Empty;
         _isAligningBar = false;

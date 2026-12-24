@@ -33,6 +33,11 @@ public sealed class PinWorkspaceSnapshotStore
     private readonly int _maxPinCount;
     private readonly long _maxTotalBytes;
     private readonly object _syncRoot = new();
+    private bool _hasCachedItemCount;
+    private bool _cachedManifestExists;
+    private long _cachedManifestLastWriteUtcTicks;
+    private long _cachedManifestLength;
+    private int _cachedItemCount;
 
     public PinWorkspaceSnapshotStore(
         string? snapshotDirectory = null,
@@ -67,6 +72,8 @@ public sealed class PinWorkspaceSnapshotStore
     public string SnapshotDirectory => _snapshotDirectory;
 
     public string ManifestFilePath => _manifestFilePath;
+
+    internal int ManifestReadCountForTesting { get; private set; }
 
     public static string GetDefaultSnapshotDirectory()
     {
@@ -191,6 +198,7 @@ public sealed class PinWorkspaceSnapshotStore
 
                 WriteBytesAtomically(tempManifestPath, manifestBytes);
                 File.Move(tempManifestPath, _manifestFilePath, overwrite: true);
+                InvalidateItemCountCacheLocked();
 
                 HashSet<string> keepNames = new(PathComparer);
                 for (int i = 0; i < writtenFiles.Count; i++)
@@ -289,24 +297,38 @@ public sealed class PinWorkspaceSnapshotStore
     {
         lock (_syncRoot)
         {
-            if (!TryReadManifestLocked(out PinWorkspaceSnapshot? parsed, out _))
+            TryReadManifestSignature(out bool exists, out long lastWriteUtcTicks, out long length);
+            if (_hasCachedItemCount &&
+                _cachedManifestExists == exists &&
+                _cachedManifestLastWriteUtcTicks == lastWriteUtcTicks &&
+                _cachedManifestLength == length)
             {
+                return _cachedItemCount;
+            }
+
+            if (!exists)
+            {
+                UpdateItemCountCacheLocked(exists: false, lastWriteUtcTicks: 0, length: 0, itemCount: 0);
                 return 0;
             }
 
-            IReadOnlyList<PinWorkspaceSnapshotItem> items = parsed!.Items ?? [];
             int validCount = 0;
-            for (int i = 0; i < items.Count && validCount < _maxPinCount; i++)
+            if (TryReadManifestLocked(out PinWorkspaceSnapshot? parsed, out _))
             {
-                PinWorkspaceSnapshotItem? item = items[i];
-                if (item is not null &&
-                    TryResolveExistingImagePath(item.ImageFileName, out _, out long length) &&
-                    length > 0)
+                IReadOnlyList<PinWorkspaceSnapshotItem> items = parsed!.Items ?? [];
+                for (int i = 0; i < items.Count && validCount < _maxPinCount; i++)
                 {
-                    validCount++;
+                    PinWorkspaceSnapshotItem? item = items[i];
+                    if (item is not null &&
+                        TryResolveExistingImagePath(item.ImageFileName, out _, out long fileLength) &&
+                        fileLength > 0)
+                    {
+                        validCount++;
+                    }
                 }
             }
 
+            UpdateItemCountCacheLocked(exists: true, lastWriteUtcTicks, length, validCount);
             return validCount;
         }
     }
@@ -321,6 +343,7 @@ public sealed class PinWorkspaceSnapshotStore
 
     private void ClearSnapshotLocked()
     {
+        InvalidateItemCountCacheLocked();
         if (!Directory.Exists(_snapshotDirectory))
         {
             return;
@@ -328,6 +351,47 @@ public sealed class PinWorkspaceSnapshotStore
 
         TryDeleteQuietly(_manifestFilePath);
         CleanupObsoleteFilesLocked(keepPngFileNames: null);
+    }
+
+    private void InvalidateItemCountCacheLocked()
+    {
+        _hasCachedItemCount = false;
+        _cachedManifestExists = false;
+        _cachedManifestLastWriteUtcTicks = 0;
+        _cachedManifestLength = 0;
+        _cachedItemCount = 0;
+    }
+
+    private void UpdateItemCountCacheLocked(bool exists, long lastWriteUtcTicks, long length, int itemCount)
+    {
+        _hasCachedItemCount = true;
+        _cachedManifestExists = exists;
+        _cachedManifestLastWriteUtcTicks = lastWriteUtcTicks;
+        _cachedManifestLength = length;
+        _cachedItemCount = itemCount;
+    }
+
+    private void TryReadManifestSignature(out bool exists, out long lastWriteUtcTicks, out long length)
+    {
+        exists = false;
+        lastWriteUtcTicks = 0;
+        length = 0;
+
+        try
+        {
+            FileInfo info = new(_manifestFilePath);
+            if (!info.Exists)
+            {
+                return;
+            }
+
+            exists = true;
+            lastWriteUtcTicks = info.LastWriteTimeUtc.Ticks;
+            length = info.Length;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     private byte[] SerializeManifestWithCapacityTrim(
@@ -376,6 +440,7 @@ public sealed class PinWorkspaceSnapshotStore
 
         try
         {
+            ManifestReadCountForTesting++;
             string json = File.ReadAllText(_manifestFilePath, Encoding.UTF8);
             if (string.IsNullOrWhiteSpace(json))
             {

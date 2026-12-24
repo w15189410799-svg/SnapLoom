@@ -314,15 +314,24 @@ public sealed class TrayContextMenuWindowTests
             int liveDibsBefore = GdiResourceTracker.LiveDIBs;
             List<string> events = [];
 
-            // 1. 菜单内点击命令：必须先关闭菜单树 -> 刷新 DWM 合成帧 -> 再执行业务动作（防截屏底图截入托盘菜单残影）
+            // 1. 需定格屏幕的菜单项（如「截屏」）：必须先关闭菜单树 -> 刷新 DWM 合成帧 -> 再执行业务动作（防底图截入托盘菜单残影）
             TrayContextMenuWindow? menuRef = null;
             TrayMenuItem[] items =
             [
-                TrayMenuItem.Command("截屏", () =>
-                {
-                    Assert.True(menuRef!.IsClosed);
-                    events.Add("Action");
-                })
+                TrayMenuItem.Command(
+                    "截屏",
+                    () =>
+                    {
+                        Assert.True(menuRef!.IsClosed);
+                        events.Add("CaptureAction");
+                    },
+                    requiresDwmFlushBeforeInvoke: true),
+                TrayMenuItem.Command(
+                    "设置...",
+                    () =>
+                    {
+                        events.Add("SettingsAction");
+                    })
             ];
 
             StubMonitorService monitorService = new();
@@ -336,7 +345,41 @@ public sealed class TrayContextMenuWindowTests
             };
             menuRef.ShowAtPhysicalPoint(1880, 1020, monitorService);
             Assert.True(menuRef.InvokeRowForTesting(0));
-            Assert.Equal(["FlushDwm", "Action"], events);
+            Assert.Equal(["FlushDwm", "CaptureAction"], events);
+
+            // 1b. 非截屏菜单项（如「设置...」「历史记录...」）：关闭菜单后直接执行，严禁触发额外 DwmFlush 卡 VSync
+            events.Clear();
+            TrayContextMenuWindow? nonCaptureMenu = null;
+            TrayMenuItem[] nonCaptureItems =
+            [
+                TrayMenuItem.Command("设置...", () =>
+                {
+                    Assert.True(nonCaptureMenu!.IsClosed);
+                    events.Add("SettingsAction");
+                }),
+                TrayMenuItem.Command("历史记录...", () =>
+                {
+                    Assert.True(nonCaptureMenu!.IsClosed);
+                    events.Add("HistoryAction");
+                })
+            ];
+
+            nonCaptureMenu = new TrayContextMenuWindow(nonCaptureItems)
+            {
+                FlushDwmCompositionOverrideForTesting = () => events.Add("UnexpectedFlushDwm")
+            };
+            nonCaptureMenu.ShowAtPhysicalPoint(1880, 1020, monitorService);
+            Assert.True(nonCaptureMenu.InvokeRowForTesting(0));
+            Assert.Equal(["SettingsAction"], events);
+
+            events.Clear();
+            nonCaptureMenu = new TrayContextMenuWindow(nonCaptureItems)
+            {
+                FlushDwmCompositionOverrideForTesting = () => events.Add("UnexpectedFlushDwm")
+            };
+            nonCaptureMenu.ShowAtPhysicalPoint(1880, 1020, monitorService);
+            Assert.True(nonCaptureMenu.InvokeRowForTesting(1));
+            Assert.Equal(["HistoryAction"], events);
 
             // 2. 全局热键 / MCP 抓屏前置清理辅助：打开态关闭并刷新 DWM，空态直接跳过零开销
             TrayContextMenuWindow? activeMenu = new([TrayMenuItem.Command("设置...", static () => { })]);

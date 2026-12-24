@@ -26,13 +26,12 @@ public partial class RecordingSettingsSection
 
     private void OnReprobeEnvironmentClick(object sender, RoutedEventArgs e)
     {
-        if (_bridge.ProbeRecordingEnvironment is null)
+        if (!CanProbeEnvironment || _isProbingEnvironment)
         {
             return;
         }
 
-        _cachedEnvironment = RunEnvironmentProbeSafe();
-        ApplyEnvironmentPresentation(_cachedEnvironment);
+        StartEnvironmentProbeAsync(forceRefresh: true);
     }
 
     private void OnFormatChanged(object sender, RoutedEventArgs e)

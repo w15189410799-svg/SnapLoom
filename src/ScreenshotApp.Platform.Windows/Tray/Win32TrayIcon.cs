@@ -27,7 +27,8 @@ public sealed class TrayMenuItem
         IReadOnlyList<TrayMenuItem>? children,
         string? iconKey = null,
         string? shortcutText = null,
-        bool isDanger = false)
+        bool isDanger = false,
+        bool requiresDwmFlushBeforeInvoke = false)
     {
         Text = text;
         OnClick = onClick;
@@ -38,6 +39,7 @@ public sealed class TrayMenuItem
         IconKey = string.IsNullOrWhiteSpace(iconKey) ? null : iconKey.Trim();
         ShortcutText = string.IsNullOrWhiteSpace(shortcutText) ? null : shortcutText.Trim();
         IsDanger = isDanger;
+        RequiresDwmFlushBeforeInvoke = requiresDwmFlushBeforeInvoke;
     }
 
     public string Text { get; }
@@ -58,6 +60,8 @@ public sealed class TrayMenuItem
 
     public bool IsDanger { get; }
 
+    public bool RequiresDwmFlushBeforeInvoke { get; }
+
     public static TrayMenuItem Separator() => new(string.Empty, null, isSeparator: true, isChecked: false, isEnabled: true, null);
 
     public static TrayMenuItem Command(
@@ -67,11 +71,22 @@ public sealed class TrayMenuItem
         bool isEnabled = true,
         string? iconKey = null,
         string? shortcutText = null,
-        bool isDanger = false)
+        bool isDanger = false,
+        bool requiresDwmFlushBeforeInvoke = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         ArgumentNullException.ThrowIfNull(onClick);
-        return new TrayMenuItem(text, onClick, isSeparator: false, isChecked, isEnabled, null, iconKey, shortcutText, isDanger);
+        return new TrayMenuItem(
+            text,
+            onClick,
+            isSeparator: false,
+            isChecked,
+            isEnabled,
+            null,
+            iconKey,
+            shortcutText,
+            isDanger,
+            requiresDwmFlushBeforeInvoke);
     }
 
     public static TrayMenuItem SubMenu(

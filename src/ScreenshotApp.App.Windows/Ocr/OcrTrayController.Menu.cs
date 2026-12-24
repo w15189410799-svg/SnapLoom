@@ -11,7 +11,7 @@ internal sealed partial class OcrTrayController
 
     public TrayMenuItem BuildTrayMenuItem()
     {
-        IReadOnlyList<OcrDiscoveredPack> allPacks = _packLocator.DiscoverAllPacks();
+        IReadOnlyList<OcrDiscoveredPack> allPacks = GetDiscoveredPacksList(forceRefresh: true);
         string activePackId = _router.ActivePackId;
         OcrDiscoveredPack? activePack = FindReadyActivePack(allPacks, activePackId);
         bool anyReady = HasAnyReadyPack(allPacks);
