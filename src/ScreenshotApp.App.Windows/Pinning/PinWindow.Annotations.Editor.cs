@@ -258,6 +258,10 @@ public sealed partial class PinWindow
         RefreshAnnotationEditUi(repositionToolbar: false);
     }
 
+    private bool _hasPendingPinTextFontSizePreview;
+    private float _pinTextFontSizePreviewBaselineSize;
+    private string _pinTextFontSizePreviewBaselineFamily = AnnotationStyleMetrics.DefaultTextFontFamily;
+
     internal bool CanAdjustPinTextFontSizeByWheel()
     {
         return _isAnnotationEditMode &&
@@ -274,11 +278,63 @@ public sealed partial class PinWindow
             return;
         }
 
+        if (_hasPendingPinTextFontSizePreview || _editSession.IsPreviewingTextFontSize)
+        {
+            HandleToolbarCommitTextFontSizePreview();
+        }
+
         float prevDefaultSize = _editSession.CurrentTextLogicalFontSize;
         string prevDefaultFamily = _editSession.CurrentTextFontFamily;
         _editSession.SetTextFontSize(logicalFontSize, _dpiScaleX, ImageLocalBounds);
         RefreshAnnotationEditUi(repositionToolbar: false);
         PersistPinTextStylePreferenceIfChanged(prevDefaultSize, prevDefaultFamily);
+    }
+
+    internal void HandleToolbarPreviewTextFontSize(float logicalFontSize)
+    {
+        if (!_isAnnotationEditMode || _editSession is null)
+        {
+            return;
+        }
+
+        if (!_hasPendingPinTextFontSizePreview)
+        {
+            _hasPendingPinTextFontSizePreview = true;
+            _pinTextFontSizePreviewBaselineSize = _editSession.CurrentTextLogicalFontSize;
+            _pinTextFontSizePreviewBaselineFamily = _editSession.CurrentTextFontFamily;
+        }
+
+        _editSession.PreviewTextFontSize(logicalFontSize, _dpiScaleX, ImageLocalBounds);
+        RefreshAnnotationEditUi(repositionToolbar: false);
+    }
+
+    internal void HandleToolbarCommitTextFontSizePreview()
+    {
+        if (!_hasPendingPinTextFontSizePreview && (_editSession is null || !_editSession.IsPreviewingTextFontSize))
+        {
+            return;
+        }
+
+        bool hadPending = _hasPendingPinTextFontSizePreview;
+        float baselineSize = _pinTextFontSizePreviewBaselineSize;
+        string baselineFamily = _pinTextFontSizePreviewBaselineFamily;
+        _hasPendingPinTextFontSizePreview = false;
+
+        if (_editSession is null)
+        {
+            return;
+        }
+
+        bool committedActiveEdit = _editSession.CommitPreviewTextFontSize();
+        if (committedActiveEdit && _isAnnotationEditMode)
+        {
+            RefreshAnnotationEditUi(repositionToolbar: false);
+        }
+
+        if (hadPending)
+        {
+            PersistPinTextStylePreferenceIfChanged(baselineSize, baselineFamily);
+        }
     }
 
     internal void HandleToolbarStepTextFontSize(int deltaSteps, float stepPixels = AnnotationStyleMetrics.DefaultFontSizeStep)
@@ -298,6 +354,11 @@ public sealed partial class PinWindow
         if (!_isAnnotationEditMode || _editSession is null)
         {
             return;
+        }
+
+        if (_hasPendingPinTextFontSizePreview || _editSession.IsPreviewingTextFontSize)
+        {
+            HandleToolbarCommitTextFontSizePreview();
         }
 
         float prevDefaultSize = _editSession.CurrentTextLogicalFontSize;

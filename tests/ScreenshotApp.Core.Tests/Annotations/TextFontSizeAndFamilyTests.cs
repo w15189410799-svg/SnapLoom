@@ -257,4 +257,61 @@ public sealed class TextFontSizeAndFamilyTests
 
         Assert.True(nonZeroPixels > 50, $"Expected visible rendered text pixels, got {nonZeroPixels}.");
     }
+
+    [Fact]
+    public void SessionState_PreviewTextFontSize_ReboundsAnchorAndCoalescesSliderDragIntoSingleUndoEntry()
+    {
+        AnnotationSessionState state = new();
+        PixelRect selection = new(0, 0, 220, 120);
+
+        state.SelectTool(AnnotationTool.Text);
+        Assert.True(state.BeginTextEdit(120, 80, selection, dpiScale: 1.0));
+        state.UpdateTextDraft("EdgeText");
+        Assert.True(state.CommitTextEdit());
+
+        TextAnnotation original = Assert.IsType<TextAnnotation>(state.CommittedItems[0]);
+        PixelPoint originalAnchor = original.Anchor;
+
+        // 切到 Select 选中历史文字
+        state.SelectToolGroup(AnnotationToolGroup.Select);
+        Assert.True(state.TrySelectAnnotationByIndex(0));
+        Assert.True(state.IsHistoricalSelectionActive);
+
+        // 连续滑块预览 20 -> 48 -> 72 -> 24 -> 20：放大触发 ClampTextAnchor 偏移，缩小与回拖至 20 时锚点逐步回弹
+        state.PreviewTextFontSize(48f, activeDpiScale: 1.0, selectionBounds: selection);
+        state.PreviewTextFontSize(72f, activeDpiScale: 1.0, selectionBounds: selection);
+        TextAnnotation enlarged = Assert.IsType<TextAnnotation>(state.CommittedItems[0]);
+        Assert.Equal(72f, enlarged.FontSize);
+        Assert.True(enlarged.Anchor.X < originalAnchor.X || enlarged.Anchor.Y < originalAnchor.Y);
+
+        state.PreviewTextFontSize(22f, activeDpiScale: 1.0, selectionBounds: selection);
+        TextAnnotation shrunkBack = Assert.IsType<TextAnnotation>(state.CommittedItems[0]);
+        Assert.True(shrunkBack.Anchor.X > enlarged.Anchor.X || shrunkBack.Anchor.Y > enlarged.Anchor.Y);
+
+        state.PreviewTextFontSize(20f, activeDpiScale: 1.0, selectionBounds: selection);
+        TextAnnotation rebounded = Assert.IsType<TextAnnotation>(state.CommittedItems[0]);
+        Assert.Equal(20f, rebounded.FontSize);
+        Assert.Equal(originalAnchor, rebounded.Anchor);
+        Assert.False(state.CommitPreviewTextFontSize()); // 回到起始状态不产生无意义 Undo
+
+        // 再次连续拖动 20 -> 34 -> 52 -> 64，仅提交 1 条 Modify 记录，单次 Undo 完整还原字号与原始锚点
+        state.PreviewTextFontSize(34f, activeDpiScale: 1.0, selectionBounds: selection);
+        state.PreviewTextFontSize(52f, activeDpiScale: 1.0, selectionBounds: selection);
+        state.PreviewTextFontSize(64f, activeDpiScale: 1.0, selectionBounds: selection);
+        Assert.True(state.IsPreviewingTextFontSize);
+        Assert.True(state.CommitPreviewTextFontSize());
+        Assert.False(state.IsPreviewingTextFontSize);
+
+        TextAnnotation committed = Assert.IsType<TextAnnotation>(state.CommittedItems[0]);
+        Assert.Equal(64f, committed.FontSize);
+
+        Assert.True(state.Undo());
+        TextAnnotation undone = Assert.IsType<TextAnnotation>(state.CommittedItems[0]);
+        Assert.Equal(20f, undone.FontSize);
+        Assert.Equal(originalAnchor, undone.Anchor);
+
+        // 验证只有 1 条 Modify：再按一次 Undo 会直接撤销最初的 Add（清空已提交项）
+        Assert.True(state.Undo());
+        Assert.Empty(state.CommittedItems);
+    }
 }

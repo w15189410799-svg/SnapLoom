@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using ScreenshotApp.App.Windows.Text;
 using ScreenshotApp.Core.Annotations;
@@ -12,7 +13,10 @@ namespace ScreenshotApp.App.Windows.Overlay;
 /// </summary>
 public sealed partial class OverlayWindow
 {
+    private readonly PopupToggleReopenGuard _fontFamilyPopupReopenGuard = new();
+    private readonly PopupToggleReopenGuard _fontSizePopupReopenGuard = new();
     private bool _isSyncingTextStyleControls;
+    private bool _isFontSizeSliderDragging;
     private bool _fontCatalogRequested;
     private IReadOnlyList<SystemFontOption> _loadedSystemFonts = [];
     private string _displayedFontFamilyKey = AnnotationStyleMetrics.DefaultTextFontFamily;
@@ -54,17 +58,39 @@ public sealed partial class OverlayWindow
         bool closed = false;
         if (FontFamilyPopup.IsOpen)
         {
-            FontFamilyPopup.IsOpen = false;
+            CloseFontFamilyPopupProgrammatically();
             closed = true;
         }
 
         if (FontSizePopup.IsOpen)
         {
-            FontSizePopup.IsOpen = false;
+            CloseFontSizePopupProgrammatically();
             closed = true;
         }
 
         return closed;
+    }
+
+    private void CloseFontFamilyPopupProgrammatically()
+    {
+        if (!FontFamilyPopup.IsOpen)
+        {
+            return;
+        }
+
+        _fontFamilyPopupReopenGuard.MarkProgrammaticClose();
+        FontFamilyPopup.IsOpen = false;
+    }
+
+    private void CloseFontSizePopupProgrammatically()
+    {
+        if (!FontSizePopup.IsOpen)
+        {
+            return;
+        }
+
+        _fontSizePopupReopenGuard.MarkProgrammaticClose();
+        FontSizePopup.IsOpen = false;
     }
 
     internal void CloseTextStylePopups()
@@ -238,19 +264,46 @@ public sealed partial class OverlayWindow
         }
     }
 
+    private void OnTextFontFamilyButtonPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_fontFamilyPopupReopenGuard.ShouldHandleTriggerPreviewMouseLeftButtonDown())
+        {
+            e.Handled = true;
+        }
+    }
+
     private void OnTextFontFamilyButtonClick(object sender, RoutedEventArgs e)
     {
+        if (_fontFamilyPopupReopenGuard.ConsumeClickSuppression())
+        {
+            return;
+        }
+
         bool openNext = !FontFamilyPopup.IsOpen;
-        FontSizePopup.IsOpen = false;
-        FontFamilyPopup.IsOpen = openNext;
+        CloseFontSizePopupProgrammatically();
+        if (openNext)
+        {
+            FontFamilyPopup.IsOpen = true;
+        }
+        else
+        {
+            CloseFontFamilyPopupProgrammatically();
+        }
     }
 
     private void OnFontFamilyPopupOpened(object? sender, EventArgs e)
     {
+        _fontFamilyPopupReopenGuard.NotifyOpened();
         FontSearchTextBox.Text = string.Empty;
         FontSearchPlaceholder.Visibility = Visibility.Visible;
         EnsureSystemFontsRequestedAsync();
         RefreshFontFamilyListItems();
+    }
+
+    private void OnFontFamilyPopupClosed(object? sender, EventArgs e)
+    {
+        _fontFamilyPopupReopenGuard.NotifyClosed(TextFontFamilyButton);
+        RestoreFocusAfterTextStylePopupsClosed();
     }
 
     private void OnFontSearchTextChanged(object sender, TextChangedEventArgs e)
@@ -268,7 +321,7 @@ public sealed partial class OverlayWindow
     {
         if (e.Key == Key.Escape)
         {
-            FontFamilyPopup.IsOpen = false;
+            CloseFontFamilyPopupProgrammatically();
             _coordinator.RestoreFocusToActiveTextEditor();
             e.Handled = true;
             return;
@@ -285,7 +338,7 @@ public sealed partial class OverlayWindow
     {
         if (e.Key == Key.Escape)
         {
-            FontFamilyPopup.IsOpen = false;
+            CloseFontFamilyPopupProgrammatically();
             _coordinator.RestoreFocusToActiveTextEditor();
             e.Handled = true;
         }
@@ -301,7 +354,7 @@ public sealed partial class OverlayWindow
 
     private void SelectFontFamilyFromPopup(string familyKey)
     {
-        FontFamilyPopup.IsOpen = false;
+        CloseFontFamilyPopupProgrammatically();
         _coordinator.HandleSetTextFontFamily(familyKey);
     }
 
@@ -315,15 +368,37 @@ public sealed partial class OverlayWindow
         _coordinator.HandleStepTextFontSize(1);
     }
 
+    private void OnFontSizeValueButtonPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_fontSizePopupReopenGuard.ShouldHandleTriggerPreviewMouseLeftButtonDown())
+        {
+            e.Handled = true;
+        }
+    }
+
     private void OnFontSizeValueButtonClick(object sender, RoutedEventArgs e)
     {
+        if (_fontSizePopupReopenGuard.ConsumeClickSuppression())
+        {
+            return;
+        }
+
         bool openNext = !FontSizePopup.IsOpen;
-        FontFamilyPopup.IsOpen = false;
-        FontSizePopup.IsOpen = openNext;
+        CloseFontFamilyPopupProgrammatically();
+        if (openNext)
+        {
+            FontSizePopup.IsOpen = true;
+        }
+        else
+        {
+            CloseFontSizePopupProgrammatically();
+        }
     }
 
     private void OnFontSizePopupOpened(object? sender, EventArgs e)
     {
+        _fontSizePopupReopenGuard.NotifyOpened();
+        _isFontSizeSliderDragging = false;
         int rounded = (int)Math.Round(_displayedLogicalFontSize, MidpointRounding.AwayFromZero);
         _isSyncingTextStyleControls = true;
         try
@@ -338,11 +413,19 @@ public sealed partial class OverlayWindow
         }
     }
 
+    private void OnFontSizePopupClosed(object? sender, EventArgs e)
+    {
+        _isFontSizeSliderDragging = false;
+        _fontSizePopupReopenGuard.NotifyClosed(FontSizeValueButton);
+        _coordinator.HandleCommitTextFontSizePreview(restoreTextEditorFocus: false);
+        RestoreFocusAfterTextStylePopupsClosed();
+    }
+
     private void OnFontSizePopupPreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Escape)
         {
-            FontSizePopup.IsOpen = false;
+            CloseFontSizePopupProgrammatically();
             _coordinator.RestoreFocusToActiveTextEditor();
             e.Handled = true;
         }
@@ -353,8 +436,35 @@ public sealed partial class OverlayWindow
         if (sender is Button { Tag: string tag } &&
             int.TryParse(tag, NumberStyles.Integer, CultureInfo.InvariantCulture, out int logicalSize))
         {
-            FontSizePopup.IsOpen = false;
-            _coordinator.HandleSetTextFontSize(logicalSize);
+            CloseFontSizePopupProgrammatically();
+            _coordinator.HandleSetTextFontSize(logicalSize, restoreTextEditorFocus: true);
+        }
+    }
+
+    private void OnFontSizeSliderDragStarted(object sender, DragStartedEventArgs e)
+    {
+        _isFontSizeSliderDragging = true;
+    }
+
+    private void OnFontSizeSliderDragCompleted(object sender, DragCompletedEventArgs e)
+    {
+        _isFontSizeSliderDragging = false;
+        _coordinator.HandleCommitTextFontSizePreview(restoreTextEditorFocus: false);
+    }
+
+    private void OnFontSizeSliderPreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_isFontSizeSliderDragging)
+        {
+            _coordinator.HandleCommitTextFontSizePreview(restoreTextEditorFocus: false);
+        }
+    }
+
+    private void OnFontSizeSliderPreviewKeyUp(object sender, KeyEventArgs e)
+    {
+        if (!_isFontSizeSliderDragging)
+        {
+            _coordinator.HandleCommitTextFontSizePreview(restoreTextEditorFocus: false);
         }
     }
 
@@ -371,14 +481,14 @@ public sealed partial class OverlayWindow
             return;
         }
 
-        _coordinator.HandleSetTextFontSize(logicalSize);
+        _coordinator.HandlePreviewTextFontSize(logicalSize);
     }
 
     private void OnFontSizeInputPreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Escape)
         {
-            FontSizePopup.IsOpen = false;
+            CloseFontSizePopupProgrammatically();
             _coordinator.RestoreFocusToActiveTextEditor();
             e.Handled = true;
             return;
@@ -386,9 +496,9 @@ public sealed partial class OverlayWindow
 
         if (e.Key == Key.Enter)
         {
-            CommitFontSizeInputText();
-            FontSizePopup.IsOpen = false;
-            _coordinator.RestoreFocusToActiveTextEditor();
+            string rawText = FontSizeInputTextBox.Text;
+            CloseFontSizePopupProgrammatically();
+            ApplyFontSizeInputText(rawText, restoreTextEditorFocus: true);
             e.Handled = true;
         }
     }
@@ -397,20 +507,24 @@ public sealed partial class OverlayWindow
     {
         if (FontSizePopup.IsOpen)
         {
-            CommitFontSizeInputText();
+            ApplyFontSizeInputText(FontSizeInputTextBox.Text, restoreTextEditorFocus: false);
         }
     }
 
-    private void CommitFontSizeInputText()
+    private void ApplyFontSizeInputText(string? rawText, bool restoreTextEditorFocus)
     {
-        if (float.TryParse(FontSizeInputTextBox.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out float parsed))
+        if (float.TryParse(rawText?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out float parsed))
         {
-            _coordinator.HandleSetTextFontSize(parsed);
+            _coordinator.HandleSetTextFontSize(parsed, restoreTextEditorFocus);
         }
         else
         {
             FontSizeInputTextBox.Text = ((int)Math.Round(_displayedLogicalFontSize, MidpointRounding.AwayFromZero))
                 .ToString(CultureInfo.InvariantCulture);
+            if (restoreTextEditorFocus && !FontFamilyPopup.IsOpen && !FontSizePopup.IsOpen)
+            {
+                _coordinator.RestoreFocusToActiveTextEditor();
+            }
         }
     }
 
@@ -431,7 +545,7 @@ public sealed partial class OverlayWindow
         e.Handled = true;
     }
 
-    private void OnTextStylePopupClosed(object? sender, EventArgs e)
+    private void RestoreFocusAfterTextStylePopupsClosed()
     {
         if (!FontFamilyPopup.IsOpen && !FontSizePopup.IsOpen)
         {

@@ -616,6 +616,7 @@
                         MaxWidth="124"
                         ToolTip="选择本机字体"
                         Style="{StaticResource TextPickerPillButtonStyle}"
+                        PreviewMouseLeftButtonDown="OnTextFontFamilyButtonPreviewMouseLeftButtonDown"
                         Click="OnTextFontFamilyButtonClick">
                   <Grid>
                     <Grid.ColumnDefinitions>
@@ -642,7 +643,7 @@
                        StaysOpen="False"
                        AllowsTransparency="True"
                        Opened="OnFontFamilyPopupOpened"
-                       Closed="OnTextStylePopupClosed">
+                       Closed="OnFontFamilyPopupClosed">
                   <Border Background="{StaticResource TextPopupBgBrush}"
                           BorderBrush="{StaticResource TextPopupBorderBrush}"
                           BorderThickness="1"
@@ -762,6 +763,7 @@
                           Margin="1,0"
                           ToolTip="自由调节字号 (10–144px · 悬停滚轮 ±1px)"
                           Style="{StaticResource TextPickerPillButtonStyle}"
+                          PreviewMouseLeftButtonDown="OnFontSizeValueButtonPreviewMouseLeftButtonDown"
                           Click="OnFontSizeValueButtonClick">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                       <TextBlock x:Name="FontSizeValueLabel"
@@ -792,7 +794,7 @@
                        StaysOpen="False"
                        AllowsTransparency="True"
                        Opened="OnFontSizePopupOpened"
-                       Closed="OnTextStylePopupClosed">
+                       Closed="OnFontSizePopupClosed">
                   <Border Background="{StaticResource TextPopupBgBrush}"
                           BorderBrush="{StaticResource TextPopupBorderBrush}"
                           BorderThickness="1"
@@ -859,6 +861,10 @@
                                 IsSnapToTickEnabled="True"
                                 IsMoveToPointEnabled="True"
                                 Style="{StaticResource TextPopupDarkSliderStyle}"
+                                Thumb.DragStarted="OnFontSizeSliderDragStarted"
+                                Thumb.DragCompleted="OnFontSizeSliderDragCompleted"
+                                PreviewMouseLeftButtonUp="OnFontSizeSliderPreviewMouseLeftButtonUp"
+                                PreviewKeyUp="OnFontSizeSliderPreviewKeyUp"
                                 ValueChanged="OnFontSizeSliderValueChanged" />
                         <TextBlock Text="144"
                                    Foreground="#FF676773"

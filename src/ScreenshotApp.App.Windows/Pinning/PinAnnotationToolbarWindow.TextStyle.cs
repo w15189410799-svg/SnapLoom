@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using ScreenshotApp.App.Windows.Text;
 using ScreenshotApp.Core.Annotations;
@@ -15,8 +16,11 @@ public sealed partial class PinAnnotationToolbarWindow
 {
     private readonly NoActivatePopupGuard _fontFamilyPopupGuard = new();
     private readonly NoActivatePopupGuard _fontSizePopupGuard = new();
+    private readonly PopupToggleReopenGuard _fontFamilyPopupReopenGuard = new();
+    private readonly PopupToggleReopenGuard _fontSizePopupReopenGuard = new();
 
     private bool _isSyncingTextStyleControls;
+    private bool _isFontSizeSliderDragging;
     private bool _fontCatalogRequested;
     private IReadOnlyList<SystemFontOption> _loadedSystemFonts = [];
     private string _displayedFontFamilyKey = AnnotationStyleMetrics.DefaultTextFontFamily;
@@ -56,19 +60,41 @@ public sealed partial class PinAnnotationToolbarWindow
         bool closed = false;
         if (FontFamilyPopup.IsOpen)
         {
-            FontFamilyPopup.IsOpen = false;
+            CloseFontFamilyPopupProgrammatically();
             closed = true;
         }
 
         if (FontSizePopup.IsOpen)
         {
-            FontSizePopup.IsOpen = false;
+            CloseFontSizePopupProgrammatically();
             closed = true;
         }
 
         _fontFamilyPopupGuard.Detach();
         _fontSizePopupGuard.Detach();
         return closed;
+    }
+
+    private void CloseFontFamilyPopupProgrammatically()
+    {
+        if (!FontFamilyPopup.IsOpen)
+        {
+            return;
+        }
+
+        _fontFamilyPopupReopenGuard.MarkProgrammaticClose();
+        FontFamilyPopup.IsOpen = false;
+    }
+
+    private void CloseFontSizePopupProgrammatically()
+    {
+        if (!FontSizePopup.IsOpen)
+        {
+            return;
+        }
+
+        _fontSizePopupReopenGuard.MarkProgrammaticClose();
+        FontSizePopup.IsOpen = false;
     }
 
     internal void CloseTextStylePopups()
@@ -231,15 +257,36 @@ public sealed partial class PinAnnotationToolbarWindow
         }
     }
 
+    private void OnTextFontFamilyButtonPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_fontFamilyPopupReopenGuard.ShouldHandleTriggerPreviewMouseLeftButtonDown())
+        {
+            e.Handled = true;
+        }
+    }
+
     private void OnTextFontFamilyButtonClick(object sender, RoutedEventArgs e)
     {
+        if (_fontFamilyPopupReopenGuard.ConsumeClickSuppression())
+        {
+            return;
+        }
+
         bool openNext = !FontFamilyPopup.IsOpen;
-        FontSizePopup.IsOpen = false;
-        FontFamilyPopup.IsOpen = openNext;
+        CloseFontSizePopupProgrammatically();
+        if (openNext)
+        {
+            FontFamilyPopup.IsOpen = true;
+        }
+        else
+        {
+            CloseFontFamilyPopupProgrammatically();
+        }
     }
 
     private void OnFontFamilyPopupOpened(object? sender, EventArgs e)
     {
+        _fontFamilyPopupReopenGuard.NotifyOpened();
         _fontFamilyPopupGuard.Attach(FontFamilyPopup);
         EnsureSystemFontsRequestedAsync();
         RefreshFontFamilyListItems();
@@ -248,13 +295,14 @@ public sealed partial class PinAnnotationToolbarWindow
     private void OnFontFamilyPopupClosed(object? sender, EventArgs e)
     {
         _fontFamilyPopupGuard.Detach();
+        _fontFamilyPopupReopenGuard.NotifyClosed(TextFontFamilyButton);
     }
 
     private void OnFontFamilyItemClick(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: string familyKey })
         {
-            FontFamilyPopup.IsOpen = false;
+            CloseFontFamilyPopupProgrammatically();
             _ownerPin.HandleToolbarSetTextFontFamily(familyKey);
         }
     }
@@ -269,15 +317,37 @@ public sealed partial class PinAnnotationToolbarWindow
         _ownerPin.HandleToolbarStepTextFontSize(1);
     }
 
+    private void OnFontSizeValueButtonPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_fontSizePopupReopenGuard.ShouldHandleTriggerPreviewMouseLeftButtonDown())
+        {
+            e.Handled = true;
+        }
+    }
+
     private void OnFontSizeValueButtonClick(object sender, RoutedEventArgs e)
     {
+        if (_fontSizePopupReopenGuard.ConsumeClickSuppression())
+        {
+            return;
+        }
+
         bool openNext = !FontSizePopup.IsOpen;
-        FontFamilyPopup.IsOpen = false;
-        FontSizePopup.IsOpen = openNext;
+        CloseFontFamilyPopupProgrammatically();
+        if (openNext)
+        {
+            FontSizePopup.IsOpen = true;
+        }
+        else
+        {
+            CloseFontSizePopupProgrammatically();
+        }
     }
 
     private void OnFontSizePopupOpened(object? sender, EventArgs e)
     {
+        _fontSizePopupReopenGuard.NotifyOpened();
+        _isFontSizeSliderDragging = false;
         _fontSizePopupGuard.Attach(FontSizePopup);
         int rounded = (int)Math.Round(_displayedLogicalFontSize, MidpointRounding.AwayFromZero);
         _isSyncingTextStyleControls = true;
@@ -295,7 +365,10 @@ public sealed partial class PinAnnotationToolbarWindow
 
     private void OnFontSizePopupClosed(object? sender, EventArgs e)
     {
+        _isFontSizeSliderDragging = false;
         _fontSizePopupGuard.Detach();
+        _fontSizePopupReopenGuard.NotifyClosed(FontSizeValueButton);
+        _ownerPin.HandleToolbarCommitTextFontSizePreview();
     }
 
     private void OnFontSizeChipClick(object sender, RoutedEventArgs e)
@@ -303,8 +376,35 @@ public sealed partial class PinAnnotationToolbarWindow
         if (sender is Button { Tag: string tag } &&
             int.TryParse(tag, NumberStyles.Integer, CultureInfo.InvariantCulture, out int logicalSize))
         {
-            FontSizePopup.IsOpen = false;
+            CloseFontSizePopupProgrammatically();
             _ownerPin.HandleToolbarSetTextFontSize(logicalSize);
+        }
+    }
+
+    private void OnFontSizeSliderDragStarted(object sender, DragStartedEventArgs e)
+    {
+        _isFontSizeSliderDragging = true;
+    }
+
+    private void OnFontSizeSliderDragCompleted(object sender, DragCompletedEventArgs e)
+    {
+        _isFontSizeSliderDragging = false;
+        _ownerPin.HandleToolbarCommitTextFontSizePreview();
+    }
+
+    private void OnFontSizeSliderPreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_isFontSizeSliderDragging)
+        {
+            _ownerPin.HandleToolbarCommitTextFontSizePreview();
+        }
+    }
+
+    private void OnFontSizeSliderPreviewKeyUp(object sender, KeyEventArgs e)
+    {
+        if (!_isFontSizeSliderDragging)
+        {
+            _ownerPin.HandleToolbarCommitTextFontSizePreview();
         }
     }
 
@@ -321,7 +421,7 @@ public sealed partial class PinAnnotationToolbarWindow
             return;
         }
 
-        _ownerPin.HandleToolbarSetTextFontSize(logicalSize);
+        _ownerPin.HandleToolbarPreviewTextFontSize(logicalSize);
     }
 
     private void OnTextFontSizeAreaPreviewMouseWheel(object sender, MouseWheelEventArgs e)

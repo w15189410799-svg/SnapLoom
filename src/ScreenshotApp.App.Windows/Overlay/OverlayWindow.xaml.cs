@@ -649,7 +649,7 @@ public sealed partial class OverlayWindow : Window
         if (e.Key == Key.Escape)
         {
             e.Handled = true;
-            if (TryCloseOpenTextStylePopups())
+            if (_coordinator.TryCloseOpenTextStylePopupsOnOverlays())
             {
                 return;
             }
@@ -906,17 +906,15 @@ public sealed partial class OverlayWindow : Window
         {
             if (key == Key.Escape)
             {
-                _ = TryCloseOpenTextStylePopups();
-                _coordinator.RestoreFocusToActiveTextEditor();
+                _ = _coordinator.TryCloseOpenTextStylePopupsOnOverlays();
                 e.Handled = true;
             }
 
             return;
         }
 
-        if (key == Key.Escape && TryCloseOpenTextStylePopups())
+        if (key == Key.Escape && _coordinator.TryCloseOpenTextStylePopupsOnOverlays())
         {
-            _coordinator.RestoreFocusToActiveTextEditor();
             e.Handled = true;
             return;
         }

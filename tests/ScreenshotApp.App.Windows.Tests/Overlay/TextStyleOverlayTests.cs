@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using ScreenshotApp.App.Windows.Overlay;
 using ScreenshotApp.Core.Annotations;
@@ -23,6 +24,14 @@ public sealed class TextStyleOverlayTests
         144,
         144,
         IsPrimary: true);
+
+    private static readonly MonitorInfo Secondary100 = new(
+        @"\\.\DISPLAY2",
+        new PixelRect(960, 0, 960, 600),
+        new PixelRect(960, 0, 960, 560),
+        96,
+        96,
+        IsPrimary: false);
 
     [Fact]
     public void Overlay_TextToolShowsTextStyleHost_SupportsFreeSizeFontWheelLayeredEscapeAndCleanup()
@@ -138,6 +147,164 @@ public sealed class TextStyleOverlayTests
             Assert.Equal("Consolas", coordinator.CurrentAnnotationPreferences.TextFontFamily);
             Assert.Equal(0, capture.LiveFrames);
             Assert.Equal(liveDibsBefore, GdiResourceTracker.LiveDIBs);
+        });
+    }
+
+    [Fact]
+    public void Overlay_SliderDragCoalescesUndoAndPersistsOnce_InputEnterNoReentryAndCrossScreenEscapeClosesPopup()
+    {
+        RunOnStaThread(dispatcher =>
+        {
+            int liveDibsBefore = GdiResourceTracker.LiveDIBs;
+            FakeMonitorService monitors = new(Primary150);
+            SimpleCaptureService capture = new();
+            List<AnnotationPreferences> emitted = [];
+
+            using OverlayCoordinator coordinator = new(
+                monitors,
+                capture,
+                new EmptyWindowDetector(),
+                new OverlayLifecycleOptions(),
+                dispatcher);
+            coordinator.PreferencesChanged += emitted.Add;
+
+            Assert.True(coordinator.StartCaptureSession());
+            OverlayWindow overlay = Assert.Single(coordinator.OverlayWindows);
+
+            // 建立选区并提交一条历史文字（靠近右下角用于验证锚点回弹/还原）
+            coordinator.HandleLeftButtonDown(90, 90);
+            coordinator.HandlePointerMove(490, 350);
+            coordinator.HandleLeftButtonUp(490, 350);
+
+            coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Text);
+            coordinator.HandleLeftButtonDown(380, 290);
+            coordinator.HandleUpdateTextDraft("HistoryText");
+            coordinator.HandleCommitTextEdit();
+
+            TextAnnotation original = Assert.IsType<TextAnnotation>(Assert.Single(coordinator.ActiveAnnotations.CommittedItems));
+            PixelPoint originalAnchor = original.Anchor;
+            float originalPhysicalSize = original.FontSize;
+
+            // 1. Select 选中历史文字 -> 拖动滑块多次变化：不抢焦关弹层、不触发偏好写盘、单次 Ctrl+Z 完整还原
+            coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Select);
+            Assert.True(coordinator.ActiveAnnotations.TrySelectAnnotationByIndex(0));
+            emitted.Clear();
+
+            ClickButton(overlay.FontSizeValueButtonControl);
+            Assert.True(overlay.IsFontSizePopupOpen);
+
+            RaiseSliderDragStarted(overlay.FontSizeSliderControl);
+            overlay.FontSizeSliderControl.Value = 30;
+            overlay.FontSizeSliderControl.Value = 48;
+            overlay.FontSizeSliderControl.Value = 72;
+            Assert.True(overlay.IsFontSizePopupOpen);
+            Assert.Empty(emitted);
+
+            RaiseSliderDragCompleted(overlay.FontSizeSliderControl);
+            Assert.True(overlay.IsFontSizePopupOpen);
+            Assert.Empty(emitted);
+            Assert.Equal("72", overlay.TextFontSizeDisplayText);
+
+            overlay.CloseTextStylePopups();
+            coordinator.HandleUndoAnnotation();
+
+            TextAnnotation restored = Assert.IsType<TextAnnotation>(Assert.Single(coordinator.ActiveAnnotations.CommittedItems));
+            Assert.Equal(originalPhysicalSize, restored.FontSize);
+            Assert.Equal(originalAnchor, restored.Anchor);
+            Assert.Empty(emitted);
+
+            // 2. 起草文字态连续拖滑块：拖拽期间零写盘且弹层保持打开，DragCompleted 仅触发 1 次偏好回调
+            coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Text);
+            coordinator.HandleLeftButtonDown(140, 140);
+            Assert.True(overlay.IsInlineTextEditorVisible);
+            emitted.Clear();
+
+            ClickButton(overlay.FontSizeValueButtonControl);
+            Assert.True(overlay.IsFontSizePopupOpen);
+
+            RaiseSliderDragStarted(overlay.FontSizeSliderControl);
+            overlay.FontSizeSliderControl.Value = 26;
+            overlay.FontSizeSliderControl.Value = 38;
+            overlay.FontSizeSliderControl.Value = 54;
+            Assert.True(overlay.IsFontSizePopupOpen);
+            Assert.Empty(emitted);
+
+            RaiseSliderDragCompleted(overlay.FontSizeSliderControl);
+            Assert.Single(emitted);
+            Assert.Equal(54f, emitted[0].TextFontSize);
+
+            // 3. 字号输入框按 Enter：仅提交 1 次（无 LostKeyboardFocus 重入），关闭弹层并归还焦点
+            emitted.Clear();
+            overlay.FontSizeInputTextBoxControl.Focus();
+            overlay.FontSizeInputTextBoxControl.Text = "44";
+            RaiseKeyDownOnElement(overlay.FontSizeInputTextBoxControl, Key.Enter);
+            Assert.False(overlay.IsFontSizePopupOpen);
+            Assert.Equal("44", overlay.TextFontSizeDisplayText);
+            Assert.Single(emitted);
+            Assert.Equal(44f, emitted[0].TextFontSize);
+
+            coordinator.CancelSession();
+            Assert.Equal(0, capture.LiveFrames);
+            Assert.Equal(liveDibsBefore, GdiResourceTracker.LiveDIBs);
+        });
+
+        // 4. 多屏跨屏选区：屏 B 打开字号弹层时，在屏 A 的内联文字输入框按 Esc 先关闭屏 B 弹层，不取消文字草稿
+        RunOnStaThread(dispatcher =>
+        {
+            FakeMonitorService dualMonitors = new(Primary150, Secondary100);
+            SimpleCaptureService capture = new();
+            using OverlayCoordinator coordinator = new(
+                dualMonitors,
+                capture,
+                new EmptyWindowDetector(),
+                new OverlayLifecycleOptions(),
+                dispatcher);
+
+            Assert.True(coordinator.StartCaptureSession());
+            Assert.Equal(2, coordinator.OverlayWindows.Count);
+
+            // 跨屏选区 (400, 100) -> (1500, 460)
+            coordinator.HandleLeftButtonDown(400, 100);
+            coordinator.HandlePointerMove(1500, 460);
+            coordinator.HandleLeftButtonUp(1500, 460);
+
+            coordinator.HandleSelectAnnotationToolGroup(AnnotationToolGroup.Text);
+            coordinator.HandleLeftButtonDown(480, 180);
+            coordinator.HandleUpdateTextDraft("CrossScreenDraft");
+            Assert.True(coordinator.ActiveAnnotations.IsEditingText);
+
+            OverlayWindow textOverlay = coordinator.OverlayWindows.First(w => w.IsInlineTextEditorVisible);
+            OverlayWindow otherOverlay = coordinator.OverlayWindows.First(w => !ReferenceEquals(w, textOverlay));
+
+            ClickButton(otherOverlay.FontSizeValueButtonControl);
+            Assert.True(otherOverlay.IsFontSizePopupOpen);
+            Assert.False(textOverlay.IsFontSizePopupOpen);
+
+            RaiseKeyDownOnElement(textOverlay.InlineTextBoxControl, Key.Escape);
+            Assert.False(otherOverlay.IsFontSizePopupOpen);
+            Assert.True(coordinator.ActiveAnnotations.IsEditingText);
+            Assert.Equal("CrossScreenDraft", coordinator.ActiveAnnotations.ActiveTextDraft!.Text);
+
+            coordinator.CancelSession();
+            Assert.Equal(0, capture.LiveFrames);
+        });
+    }
+
+    private static void RaiseSliderDragStarted(Slider slider)
+    {
+        slider.RaiseEvent(new DragStartedEventArgs(0, 0)
+        {
+            RoutedEvent = Thumb.DragStartedEvent,
+            Source = slider
+        });
+    }
+
+    private static void RaiseSliderDragCompleted(Slider slider)
+    {
+        slider.RaiseEvent(new DragCompletedEventArgs(0, 0, canceled: false)
+        {
+            RoutedEvent = Thumb.DragCompletedEvent,
+            Source = slider
         });
     }
 

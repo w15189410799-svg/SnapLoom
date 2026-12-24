@@ -186,6 +186,7 @@ public sealed partial class PinWindow
 
         CancelSmartRedaction(hideBadge: _isSmartRedacting);
         ReleaseAnnotationMouseCaptureSilently();
+        HandleToolbarCommitTextFontSizePreview();
 
         if (_editSession is not null)
         {

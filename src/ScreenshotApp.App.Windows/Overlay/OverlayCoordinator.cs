@@ -1473,6 +1473,7 @@ public sealed partial class OverlayCoordinator : IDisposable
         }
         finally
         {
+            HandleCommitTextFontSizePreview(restoreTextEditorFocus: false);
             InvalidateSubRegionProbeSessionGeneration();
             _activeSession = null;
             _activeAnnotations.ClearAll();

@@ -112,6 +112,11 @@ public sealed partial class AnnotationSessionState
 
     public bool CommitActiveAnnotation()
     {
+        if (IsPreviewingTextFontSize)
+        {
+            _ = CommitPreviewTextFontSize();
+        }
+
         if (IsDraggingActiveHandle)
         {
             EndActiveHandleEdit();
@@ -136,6 +141,7 @@ public sealed partial class AnnotationSessionState
         }
 
         CancelActiveHandleEdit();
+        ClearContinuousTextFontSizePreviewState();
         AnnotationItem removed = _committedItems[index];
         _committedItems.RemoveAt(index);
         _activeAnnotationIndex = -1;
@@ -162,6 +168,11 @@ public sealed partial class AnnotationSessionState
             ActiveAnnotationIndex is not (>= 0 and int activeIndex))
         {
             return false;
+        }
+
+        if (IsPreviewingTextFontSize)
+        {
+            _ = CommitPreviewTextFontSize();
         }
 
         AnnotationItem active = _committedItems[activeIndex];
@@ -308,6 +319,11 @@ public sealed partial class AnnotationSessionState
             return false;
         }
 
+        if (IsPreviewingTextFontSize)
+        {
+            _ = CommitPreviewTextFontSize();
+        }
+
         if (IsDraggingActiveHandle)
         {
             EndActiveHandleEdit();
@@ -414,6 +430,11 @@ public sealed partial class AnnotationSessionState
 
     private bool CommitDiscreteActiveEdit(Func<AnnotationItem, AnnotationItem?> transform)
     {
+        if (IsPreviewingTextFontSize)
+        {
+            _ = CommitPreviewTextFontSize();
+        }
+
         if (IsDraggingActiveHandle)
         {
             EndActiveHandleEdit();
@@ -646,6 +667,7 @@ public sealed partial class AnnotationSessionState
     private void ResetEditingStateOnClear()
     {
         ClearHandleDragState();
+        ClearContinuousTextFontSizePreviewState();
         _activeAnnotationIndex = -1;
         _isHistoricalSelection = false;
         _reeditBackupText = null;

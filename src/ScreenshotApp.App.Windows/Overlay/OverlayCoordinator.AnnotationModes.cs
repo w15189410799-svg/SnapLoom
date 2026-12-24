@@ -9,6 +9,9 @@ namespace ScreenshotApp.App.Windows.Overlay;
 /// </summary>
 public sealed partial class OverlayCoordinator
 {
+    private bool _hasPendingTextFontSizePreview;
+    private AnnotationPreferences? _textFontSizePreviewBaseline;
+
     internal void HandleSelectAnnotationToolGroup(AnnotationToolGroup group)
     {
         if (_activeSession is null || _activeSession.Phase != SelectionPhase.Selected || _activeSession.Selection.IsEmpty)
@@ -181,22 +184,81 @@ public sealed partial class OverlayCoordinator
                 _activeAnnotations.ActiveAnnotation is TextAnnotation);
     }
 
-    internal void HandleSetTextFontSize(float logicalFontSize)
+    internal void HandleSetTextFontSize(float logicalFontSize, bool restoreTextEditorFocus = true)
     {
         if (_activeSession is null)
         {
             return;
         }
 
+        if (_hasPendingTextFontSizePreview || _activeAnnotations.IsPreviewingTextFontSize)
+        {
+            HandleCommitTextFontSizePreview(restoreTextEditorFocus: false);
+        }
+
         double dpiScale = ResolveActiveStyleDpiScale();
         AnnotationPreferences previousPreferences = CurrentAnnotationPreferences;
         _activeAnnotations.SetTextFontSize(logicalFontSize, dpiScale, _activeSession.Selection);
         RefreshAllOverlays();
-        RestoreFocusToActiveTextEditor();
+        if (restoreTextEditorFocus && !HasAnyOpenTextStylePopupOnOverlays())
+        {
+            RestoreFocusToActiveTextEditor();
+        }
+
         AnnotationPreferences updatedPreferences = CurrentAnnotationPreferences;
         if (updatedPreferences != previousPreferences)
         {
             PreferencesChanged?.Invoke(updatedPreferences);
+        }
+    }
+
+    internal void HandlePreviewTextFontSize(float logicalFontSize)
+    {
+        if (_activeSession is null)
+        {
+            return;
+        }
+
+        if (!_hasPendingTextFontSizePreview)
+        {
+            _hasPendingTextFontSizePreview = true;
+            _textFontSizePreviewBaseline = CurrentAnnotationPreferences;
+        }
+
+        double dpiScale = ResolveActiveStyleDpiScale();
+        _activeAnnotations.PreviewTextFontSize(logicalFontSize, dpiScale, _activeSession.Selection);
+        RefreshAllOverlays();
+    }
+
+    internal void HandleCommitTextFontSizePreview(bool restoreTextEditorFocus = false)
+    {
+        if (!_hasPendingTextFontSizePreview && !_activeAnnotations.IsPreviewingTextFontSize)
+        {
+            return;
+        }
+
+        AnnotationPreferences? baseline = _textFontSizePreviewBaseline;
+        _hasPendingTextFontSizePreview = false;
+        _textFontSizePreviewBaseline = null;
+
+        bool committedActiveEdit = _activeAnnotations.CommitPreviewTextFontSize();
+        if (committedActiveEdit && _activeSession is not null)
+        {
+            RefreshAllOverlays();
+        }
+
+        if (restoreTextEditorFocus && !HasAnyOpenTextStylePopupOnOverlays())
+        {
+            RestoreFocusToActiveTextEditor();
+        }
+
+        if (baseline is not null)
+        {
+            AnnotationPreferences updatedPreferences = CurrentAnnotationPreferences;
+            if (updatedPreferences != baseline)
+            {
+                PreferencesChanged?.Invoke(updatedPreferences);
+            }
         }
     }
 
@@ -220,10 +282,19 @@ public sealed partial class OverlayCoordinator
             return;
         }
 
+        if (_hasPendingTextFontSizePreview || _activeAnnotations.IsPreviewingTextFontSize)
+        {
+            HandleCommitTextFontSizePreview(restoreTextEditorFocus: false);
+        }
+
         AnnotationPreferences previousPreferences = CurrentAnnotationPreferences;
         _activeAnnotations.SetTextFontFamily(fontFamily, _activeSession.Selection);
         RefreshAllOverlays();
-        RestoreFocusToActiveTextEditor();
+        if (!HasAnyOpenTextStylePopupOnOverlays())
+        {
+            RestoreFocusToActiveTextEditor();
+        }
+
         AnnotationPreferences updatedPreferences = CurrentAnnotationPreferences;
         if (updatedPreferences != previousPreferences)
         {
@@ -231,7 +302,7 @@ public sealed partial class OverlayCoordinator
         }
     }
 
-    private bool TryCloseOpenTextStylePopupsOnOverlays()
+    internal bool TryCloseOpenTextStylePopupsOnOverlays()
     {
         bool closedAny = false;
         for (int i = 0; i < _overlayWindows.Count; i++)
@@ -248,5 +319,18 @@ public sealed partial class OverlayCoordinator
         }
 
         return closedAny;
+    }
+
+    private bool HasAnyOpenTextStylePopupOnOverlays()
+    {
+        for (int i = 0; i < _overlayWindows.Count; i++)
+        {
+            if (_overlayWindows[i].IsFontFamilyPopupOpen || _overlayWindows[i].IsFontSizePopupOpen)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

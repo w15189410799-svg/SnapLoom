@@ -117,6 +117,11 @@ public sealed partial class AnnotationSessionState
             return false;
         }
 
+        if (IsPreviewingTextFontSize)
+        {
+            _ = CommitPreviewTextFontSize();
+        }
+
         if (IsDraggingActiveHandle)
         {
             EndActiveHandleEdit();
@@ -147,6 +152,11 @@ public sealed partial class AnnotationSessionState
         if (ActiveTool != AnnotationTool.Select || IsEditingText || IsDrawing || selectionBounds.IsEmpty)
         {
             return false;
+        }
+
+        if (IsPreviewingTextFontSize)
+        {
+            _ = CommitPreviewTextFontSize();
         }
 
         if (IsDraggingActiveHandle)
@@ -192,6 +202,11 @@ public sealed partial class AnnotationSessionState
             AnnotationEraserMath.IsEditableItemTouchedByAnyEraserAbove(_committedItems, index))
         {
             return false;
+        }
+
+        if (IsPreviewingTextFontSize)
+        {
+            _ = CommitPreviewTextFontSize();
         }
 
         if (IsDraggingActiveHandle)

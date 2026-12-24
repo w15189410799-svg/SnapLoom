@@ -732,6 +732,7 @@ public sealed partial class AnnotationSessionState
             return false;
         }
 
+        CancelContinuousTextFontSizePreview();
         CancelActiveHandleEdit();
         CancelStroke();
 
@@ -807,6 +808,7 @@ public sealed partial class AnnotationSessionState
             return false;
         }
 
+        CancelContinuousTextFontSizePreview();
         CancelActiveHandleEdit();
         CancelStroke();
 

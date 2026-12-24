@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Markup;
@@ -24,7 +23,8 @@ public sealed record SystemFontOption(
 /// </summary>
 public static class SystemFontCatalog
 {
-    private const int MaxCachedTypefaces = 64;
+    private const int MaxCachedRenderTypefaces = 64;
+    private const int MaxCachedPreviewFontFamilies = 512;
 
     private static readonly XmlLanguage EnUsLanguage = XmlLanguage.GetLanguage("en-US");
     private static readonly XmlLanguage ZhCnLanguage = XmlLanguage.GetLanguage("zh-CN");
@@ -105,10 +105,39 @@ public static class SystemFontCatalog
     private static IReadOnlyList<SystemFontOption>? s_cachedFonts;
     private static Dictionary<string, string>? s_displayNameByKey;
 
-    private static readonly ConcurrentDictionary<string, FontFamily> FontFamilyCache = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly ConcurrentDictionary<string, Typeface> TypefaceCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly object RenderCacheSyncRoot = new();
+    private static readonly Dictionary<string, FontFamily> FontFamilyCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Queue<string> FontFamilyCacheOrder = new();
+    private static readonly Dictionary<string, Typeface> TypefaceCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Queue<string> TypefaceCacheOrder = new();
+
+    private static readonly object PreviewCacheSyncRoot = new();
+    private static readonly Dictionary<string, FontFamily> PreviewFontFamilyCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Queue<string> PreviewFontFamilyCacheOrder = new();
 
     public static bool IsLoaded => Volatile.Read(ref s_cachedFonts) is not null;
+
+    internal static int RenderFontFamilyCacheCount
+    {
+        get
+        {
+            lock (RenderCacheSyncRoot)
+            {
+                return FontFamilyCache.Count;
+            }
+        }
+    }
+
+    internal static int PreviewFontFamilyCacheCount
+    {
+        get
+        {
+            lock (PreviewCacheSyncRoot)
+            {
+                return PreviewFontFamilyCache.Count;
+            }
+        }
+    }
 
     public static IReadOnlyList<SystemFontOption>? TryGetCachedFonts() => Volatile.Read(ref s_cachedFonts);
 
@@ -158,45 +187,112 @@ public static class SystemFontCatalog
     public static FontFamily ResolveWpfFontFamily(string? canonicalFamilyKey)
     {
         string normalized = AnnotationStyleMetrics.NormalizeFontFamily(canonicalFamilyKey);
-        if (FontFamilyCache.TryGetValue(normalized, out FontFamily? cached))
+        lock (RenderCacheSyncRoot)
         {
-            return cached;
+            if (FontFamilyCache.TryGetValue(normalized, out FontFamily? cached))
+            {
+                return cached;
+            }
         }
 
-        if (FontFamilyCache.Count >= MaxCachedTypefaces)
+        FontFamily fontFamily = CreateFallbackFontFamily(normalized);
+        lock (RenderCacheSyncRoot)
         {
-            FontFamilyCache.Clear();
+            if (FontFamilyCache.TryGetValue(normalized, out FontFamily? existing))
+            {
+                return existing;
+            }
+
+            while (FontFamilyCache.Count >= MaxCachedRenderTypefaces && FontFamilyCacheOrder.Count > 0)
+            {
+                string evicted = FontFamilyCacheOrder.Dequeue();
+                _ = FontFamilyCache.Remove(evicted);
+            }
+
+            FontFamilyCache[normalized] = fontFamily;
+            FontFamilyCacheOrder.Enqueue(normalized);
+            return fontFamily;
+        }
+    }
+
+    /// <summary>
+    /// 专供字体下拉列表虚拟化可见项懒加载使用的预览 FontFamily 缓存：
+    /// 与画布渲染热路径缓存隔离，避免浏览本机百余种字体时冲刷画布缓存或触发全量清空抖动。
+    /// </summary>
+    public static FontFamily ResolvePreviewWpfFontFamily(string? canonicalFamilyKey)
+    {
+        string normalized = AnnotationStyleMetrics.NormalizeFontFamily(canonicalFamilyKey);
+        lock (PreviewCacheSyncRoot)
+        {
+            if (PreviewFontFamilyCache.TryGetValue(normalized, out FontFamily? cached))
+            {
+                return cached;
+            }
         }
 
-        string chain = string.Equals(normalized, AnnotationStyleMetrics.DefaultTextFontFamily, StringComparison.OrdinalIgnoreCase)
-            ? $"{AnnotationStyleMetrics.DefaultTextFontFamily}, Segoe UI"
-            : $"{normalized}, {AnnotationStyleMetrics.DefaultTextFontFamily}, Segoe UI";
+        FontFamily fontFamily = CreateFallbackFontFamily(normalized);
+        lock (PreviewCacheSyncRoot)
+        {
+            if (PreviewFontFamilyCache.TryGetValue(normalized, out FontFamily? existing))
+            {
+                return existing;
+            }
 
-        FontFamily fontFamily = new(chain);
-        FontFamilyCache[normalized] = fontFamily;
-        return fontFamily;
+            while (PreviewFontFamilyCache.Count >= MaxCachedPreviewFontFamilies && PreviewFontFamilyCacheOrder.Count > 0)
+            {
+                string evicted = PreviewFontFamilyCacheOrder.Dequeue();
+                _ = PreviewFontFamilyCache.Remove(evicted);
+            }
+
+            PreviewFontFamilyCache[normalized] = fontFamily;
+            PreviewFontFamilyCacheOrder.Enqueue(normalized);
+            return fontFamily;
+        }
     }
 
     public static Typeface ResolveAnnotationTypeface(string? canonicalFamilyKey)
     {
         string normalized = AnnotationStyleMetrics.NormalizeFontFamily(canonicalFamilyKey);
-        if (TypefaceCache.TryGetValue(normalized, out Typeface? cached))
+        lock (RenderCacheSyncRoot)
         {
-            return cached;
+            if (TypefaceCache.TryGetValue(normalized, out Typeface? cached))
+            {
+                return cached;
+            }
         }
 
-        if (TypefaceCache.Count >= MaxCachedTypefaces)
-        {
-            TypefaceCache.Clear();
-        }
-
+        FontFamily resolvedFamily = ResolveWpfFontFamily(normalized);
         Typeface typeface = new(
-            ResolveWpfFontFamily(normalized),
+            resolvedFamily,
             FontStyles.Normal,
             FontWeights.Normal,
             FontStretches.Normal);
-        TypefaceCache[normalized] = typeface;
-        return typeface;
+
+        lock (RenderCacheSyncRoot)
+        {
+            if (TypefaceCache.TryGetValue(normalized, out Typeface? existing))
+            {
+                return existing;
+            }
+
+            while (TypefaceCache.Count >= MaxCachedRenderTypefaces && TypefaceCacheOrder.Count > 0)
+            {
+                string evicted = TypefaceCacheOrder.Dequeue();
+                _ = TypefaceCache.Remove(evicted);
+            }
+
+            TypefaceCache[normalized] = typeface;
+            TypefaceCacheOrder.Enqueue(normalized);
+            return typeface;
+        }
+    }
+
+    private static FontFamily CreateFallbackFontFamily(string normalizedFamilyKey)
+    {
+        string chain = string.Equals(normalizedFamilyKey, AnnotationStyleMetrics.DefaultTextFontFamily, StringComparison.OrdinalIgnoreCase)
+            ? $"{AnnotationStyleMetrics.DefaultTextFontFamily}, Segoe UI"
+            : $"{normalizedFamilyKey}, {AnnotationStyleMetrics.DefaultTextFontFamily}, Segoe UI";
+        return new FontFamily(chain);
     }
 
     internal static IReadOnlyList<SystemFontOption> BuildCatalogFromFamilies(
@@ -267,8 +363,19 @@ public static class SystemFontCatalog
             s_displayNameByKey = null;
         }
 
-        FontFamilyCache.Clear();
-        TypefaceCache.Clear();
+        lock (RenderCacheSyncRoot)
+        {
+            FontFamilyCache.Clear();
+            FontFamilyCacheOrder.Clear();
+            TypefaceCache.Clear();
+            TypefaceCacheOrder.Clear();
+        }
+
+        lock (PreviewCacheSyncRoot)
+        {
+            PreviewFontFamilyCache.Clear();
+            PreviewFontFamilyCacheOrder.Clear();
+        }
     }
 
     private static IReadOnlyList<SystemFontOption> LoadAndCacheSystemFonts()
