@@ -4,6 +4,7 @@ using System.Windows.Media;
 using ScreenshotApp.Core.Annotations;
 using ScreenshotApp.Core.Geometry;
 using ScreenshotApp.Core.Ocr;
+using ScreenshotApp.Core.Pinning;
 using ScreenshotApp.Platform.Abstractions.Primitives;
 
 namespace ScreenshotApp.App.Windows.Pinning;
@@ -57,7 +58,7 @@ public sealed partial class PinAnnotationCanvasElement
                 break;
 
             case TextAnnotation text:
-                double textHitDpiScale = _displayScaleX > 0.001 ? 1.0 / _displayScaleX : 1.0;
+                double textHitDpiScale = ComputeTextHitDpiScale();
                 PixelRect textFrame = AnnotationEditMath.GetTextFrameBounds(text, textHitDpiScale);
                 DrawDashedBoundsRect(dc, ToCanvasRect(textFrame));
                 (AnnotationEditHandle Handle, PixelPoint Position)[] textHandles = AnnotationEditMath.GetTextCornerHandlePoints(textFrame);
@@ -105,6 +106,13 @@ public sealed partial class PinAnnotationCanvasElement
                 DrawLoupeSourceReticleHandle(dc, loupe.SourceCenter);
                 break;
         }
+    }
+
+    internal double ComputeTextHitDpiScale()
+    {
+        return PinAnnotationMath.ComputeSelectHitDpiScale(
+            _monitorDpiScaleX,
+            _displayScaleX * _monitorDpiScaleX);
     }
 
     private void DrawLoupeSourceReticleHandle(DrawingContext dc, PixelPoint sourceCenter)

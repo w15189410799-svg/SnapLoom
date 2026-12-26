@@ -616,6 +616,14 @@ public sealed partial class OverlayWindow : Window
         return InlineTextEditorBorder.Visibility == Visibility.Visible && InlineTextEditorBorder.IsMouseOver;
     }
 
+    private void OnToolbarMouseEnter(object sender, MouseEventArgs e)
+    {
+        if (!IsOverlayMouseCaptured())
+        {
+            _coordinator.HandlePointerEnteredOverlayChrome();
+        }
+    }
+
     private void OnToolbarMouseMoveEvent(object sender, MouseEventArgs e)
     {
         // 阻止工具栏及字体/字号弹层内部鼠标移动冒泡触发覆盖层 HandlePointerMove 与整窗 RefreshAllOverlays。
@@ -772,8 +780,7 @@ public sealed partial class OverlayWindow : Window
         }
 
         (int px, int py) = ReadPhysicalCursor(e);
-        bool allowAutoRedactionHover = IsOverlayMouseCaptured() ||
-            (!IsPointerOverVisibleToolbar() && !IsPointerOverInlineTextEditor());
+        bool allowAutoRedactionHover = IsOverlayMouseCaptured() || !IsPointerOverInlineTextEditor();
         _coordinator.HandlePointerMove(px, py, IsShiftPressed(), allowAutoRedactionHover);
     }
 

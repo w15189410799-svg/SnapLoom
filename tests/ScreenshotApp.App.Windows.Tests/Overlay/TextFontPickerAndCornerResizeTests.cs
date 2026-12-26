@@ -192,6 +192,69 @@ public sealed class TextFontPickerAndCornerResizeTests
         });
     }
 
+    [Fact]
+    public void Overlay_HoverAutoRedactionThenEnterActionToolbar_ClearsHoverAndSuppressesMouseMove()
+    {
+        RunOnStaThread(dispatcher =>
+        {
+            int liveDibsBefore = GdiResourceTracker.LiveDIBs;
+            FakeMonitorService monitors = new(Primary150);
+            SimpleCaptureService capture = new();
+
+            using OverlayCoordinator coordinator = new(
+                monitors,
+                capture,
+                new EmptyWindowDetector(),
+                new OverlayLifecycleOptions(),
+                dispatcher);
+
+            Assert.True(coordinator.StartCaptureSession());
+            OverlayWindow overlay = Assert.Single(coordinator.OverlayWindows);
+
+            coordinator.HandleLeftButtonDown(100, 100);
+            coordinator.HandlePointerMove(900, 620);
+            coordinator.HandleLeftButtonUp(900, 620);
+
+            PixelRect redactRect = new(240, 260, 160, 48);
+            Assert.Equal(1, coordinator.ActiveAnnotations.AddCommittedBatch(
+            [
+                new MosaicRectAnnotation(redactRect, BlockSize: 12, IsAutoRedacted: true, AutoRedactionLabel: "手机号")
+            ]));
+
+            // 1. 悬停在自动脱敏块上 -> 命中悬停索引 0
+            coordinator.HandlePointerMove(300, 280);
+            Assert.Equal(0, coordinator.HoveredAutoRedactedIndex);
+            Assert.True(coordinator.IsHoveringRemovableAutoRedaction);
+
+            // 2. 光标直接移入 ActionToolbar -> MouseEnter 立即清空自动脱敏悬停，MouseMove 被工具栏拦截不冗余重绘
+            MouseEventArgs enterToolbar = new(Mouse.PrimaryDevice, Environment.TickCount)
+            {
+                RoutedEvent = UIElement.MouseEnterEvent,
+                Source = overlay.ActionToolbarControl
+            };
+            overlay.ActionToolbarControl.RaiseEvent(enterToolbar);
+            Assert.Equal(-1, coordinator.HoveredAutoRedactedIndex);
+            Assert.False(coordinator.IsHoveringRemovableAutoRedaction);
+
+            MouseEventArgs moveInToolbar = new(Mouse.PrimaryDevice, Environment.TickCount)
+            {
+                RoutedEvent = UIElement.MouseMoveEvent,
+                Source = overlay.ActionToolbarControl
+            };
+            overlay.ActionToolbarControl.RaiseEvent(moveInToolbar);
+            Assert.True(moveInToolbar.Handled);
+            Assert.Equal(-1, coordinator.HoveredAutoRedactedIndex);
+
+            // 3. 光标离开工具栏回到自动脱敏块上 -> 悬停正常恢复
+            coordinator.HandlePointerMove(300, 280);
+            Assert.Equal(0, coordinator.HoveredAutoRedactedIndex);
+
+            coordinator.CancelSession();
+            Assert.Equal(0, capture.LiveFrames);
+            Assert.Equal(liveDibsBefore, GdiResourceTracker.LiveDIBs);
+        });
+    }
+
     private static void ClickButton(Button button)
     {
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, button));

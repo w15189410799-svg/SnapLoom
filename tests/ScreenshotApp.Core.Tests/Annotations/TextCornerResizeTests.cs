@@ -175,4 +175,43 @@ public sealed class TextCornerResizeTests
         Assert.True(state.Undo());
         Assert.Empty(state.CommittedItems);
     }
+
+    [Fact]
+    public void ResizeTextByCornerHandle_WideSingleLineText_NeverInvertsOnVerticalJitterAndStaysControlledAt45Degrees()
+    {
+        PixelRect selection = new(0, 0, 1200, 800);
+        TextAnnotation initial = new(
+            new PixelPoint(100, 100),
+            "这是一段用于验证宽文本拖拽缩放的示例文字",
+            AnnotationColor.Red,
+            20f,
+            "Microsoft YaHei UI");
+        PixelRect wideBounds = new(100, 100, 300, 26);
+        PixelPoint brStart = new(wideBounds.Right, wideBounds.Bottom);
+
+        // 1. 抓右下角向左缩 dx=-150 且带垂直向下抖动 dy=+18：正交投影必须严格缩小，绝不反向放大
+        TextAnnotation shrunkWithJitter = AnnotationEditMath.ResizeTextByCornerHandle(
+            initial,
+            wideBounds,
+            AnnotationEditHandle.BottomRight,
+            brStart,
+            new PixelPoint(brStart.X - 150, brStart.Y + 18),
+            selection,
+            styleDpiScale: 1.0);
+        Assert.True(
+            shrunkWithJitter.FontSize < initial.FontSize,
+            $"Expected wide text dragged inward (-150, +18) to shrink below {initial.FontSize}, got {shrunkWithJitter.FontSize}.");
+        Assert.InRange(shrunkWithJitter.FontSize, 10f, 12f);
+
+        // 2. 沿 45° 向右下温和拖 (+30, +30)：正交投影温和放大（20 -> 22），绝不因短边权重过大跳涨到 33
+        TextAnnotation diagonalGrow = AnnotationEditMath.ResizeTextByCornerHandle(
+            initial,
+            wideBounds,
+            AnnotationEditHandle.BottomRight,
+            brStart,
+            new PixelPoint(brStart.X + 30, brStart.Y + 30),
+            selection,
+            styleDpiScale: 1.0);
+        Assert.InRange(diagonalGrow.FontSize, 21f, 24f);
+    }
 }

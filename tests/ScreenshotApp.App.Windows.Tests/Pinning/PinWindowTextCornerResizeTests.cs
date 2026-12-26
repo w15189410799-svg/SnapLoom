@@ -177,6 +177,47 @@ public sealed class PinWindowTextCornerResizeTests
         });
     }
 
+    [Fact]
+    public void PinAnnotationCanvas_HighDpiZoomedIn_TextCornerRenderFrameMatchesHitTestExactly()
+    {
+        RunOnStaThread(_ =>
+        {
+            const double monitorDpiScale = 2.0; // 200% DPI
+            const double pinZoomScale = 3.0;    // 3.0x 放大贴图
+            CapturedImage baseImg = CreateSolidImage(new PixelRect(0, 0, 400, 300), r: 24, g: 24, b: 28);
+            System.Windows.Media.Imaging.WriteableBitmap bmp = new(400, 300, 192, 192, PixelFormats.Bgra32, null);
+            AnnotationSessionState session = new();
+
+            double contentLogicalW = baseImg.Width * pinZoomScale / monitorDpiScale;
+            double contentLogicalH = baseImg.Height * pinZoomScale / monitorDpiScale;
+
+            PinAnnotationCanvasElement canvas = new();
+            canvas.BindState(baseImg, bmp, session, contentLogicalW, contentLogicalH, monitorDpiScale, BitmapScalingMode.NearestNeighbor);
+
+            double expectedHitDpiScale = PinAnnotationMath.ComputeSelectHitDpiScale(monitorDpiScale, pinZoomScale);
+            double renderedHitDpiScale = canvas.ComputeTextHitDpiScale();
+            Assert.Equal(expectedHitDpiScale, renderedHitDpiScale, precision: 6);
+
+            TextAnnotation text = new(
+                new PixelPoint(120, 100),
+                "HighDpiZoom",
+                AnnotationColor.Red,
+                AnnotationStyleMetrics.GetPhysicalFontSize(20f, monitorDpiScale),
+                "Microsoft YaHei UI");
+
+            PixelRect renderedFrame = AnnotationEditMath.GetTextFrameBounds(text, renderedHitDpiScale);
+            PixelRect hitFrame = AnnotationEditMath.GetTextFrameBounds(text, expectedHitDpiScale);
+            Assert.Equal(hitFrame, renderedFrame);
+
+            (AnnotationEditHandle Handle, PixelPoint Position)[] renderedCorners =
+                AnnotationEditMath.GetTextCornerHandlePoints(renderedFrame);
+            foreach ((AnnotationEditHandle expectedHandle, PixelPoint pos) in renderedCorners)
+            {
+                Assert.Equal(expectedHandle, AnnotationEditMath.HitTest(text, pos.X, pos.Y, expectedHitDpiScale));
+            }
+        });
+    }
+
     private static void RaiseMouseMove(PinWindow pin, Point pos)
     {
         RaiseMouse(pin, UIElement.MouseMoveEvent, pos);

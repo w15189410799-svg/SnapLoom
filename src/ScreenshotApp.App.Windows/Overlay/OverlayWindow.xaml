@@ -232,6 +232,7 @@
               CornerRadius="6"
               Padding="4,4"
               Cursor="Arrow"
+              MouseEnter="OnToolbarMouseEnter"
               MouseMove="OnToolbarMouseMoveEvent"
               MouseLeftButtonDown="OnToolbarMouseButtonEvent"
               MouseLeftButtonUp="OnToolbarMouseButtonEvent"

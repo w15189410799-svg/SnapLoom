@@ -48,6 +48,18 @@ public sealed partial class OverlayCoordinator
         RefreshAllOverlays();
     }
 
+    internal void HandlePointerEnteredOverlayChrome()
+    {
+        bool hadHover = _hoveredAutoRedactedIndex >= 0;
+        _isPointerSuppressedByOverlayChrome = true;
+        _hoveredAutoRedactedIndex = -1;
+
+        if (hadHover && _activeSession is not null)
+        {
+            RefreshAllOverlays();
+        }
+    }
+
     internal void HandleOverlayWindowDeactivated()
     {
         bool changed = _isAutoRedactionPeekActive || _pendingRemoveAutoRedactedIndex >= 0;

@@ -312,9 +312,8 @@ public static partial class AnnotationEditMath
             _ => (1.0, 1.0)
         };
 
-        double scaleX = Math.Max(0.0, (baseWidth + (signX * dx)) / baseWidth);
-        double scaleY = Math.Max(0.0, (baseHeight + (signY * dy)) / baseHeight);
-        double scaleFactor = (scaleX + scaleY) * 0.5;
+        double diagLenSq = (baseWidth * baseWidth) + (baseHeight * baseHeight);
+        double scaleFactor = Math.Max(0.0, 1.0 + ((((signX * dx) * baseWidth) + ((signY * dy) * baseHeight)) / diagLenSq));
 
         double safeDpiScale = NormalizeScale(styleDpiScale);
         double initialLogicalSize = Math.Max(1.0, initialText.FontSize) / safeDpiScale;
