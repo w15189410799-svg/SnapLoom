@@ -80,6 +80,48 @@ public static partial class AnnotationEditMath
         ];
     }
 
+    public static (AnnotationEditHandle Handle, PixelPoint Position)[] GetTextCornerHandlePoints(
+        TextAnnotation text,
+        double dpiScale = 1.0)
+    {
+        return GetTextCornerHandlePoints(GetTextFrameBounds(text, dpiScale));
+    }
+
+    public static (AnnotationEditHandle Handle, PixelPoint Position)[] GetTextCornerHandlePoints(PixelRect frameBounds)
+    {
+        return
+        [
+            (AnnotationEditHandle.TopLeft, new PixelPoint(frameBounds.Left, frameBounds.Top)),
+            (AnnotationEditHandle.TopRight, new PixelPoint(frameBounds.Right, frameBounds.Top)),
+            (AnnotationEditHandle.BottomRight, new PixelPoint(frameBounds.Right, frameBounds.Bottom)),
+            (AnnotationEditHandle.BottomLeft, new PixelPoint(frameBounds.Left, frameBounds.Bottom))
+        ];
+    }
+
+    public static PixelRect GetTextFrameBounds(TextAnnotation text, double dpiScale = 1.0)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        PixelRect textBounds = AnnotationTextMetrics.MeasureTextBounds(text);
+        double scale = NormalizeScale(dpiScale);
+        int padX = Math.Max(3, (int)Math.Round(4.0 * scale, MidpointRounding.AwayFromZero));
+        int padY = Math.Max(2, (int)Math.Round(3.0 * scale, MidpointRounding.AwayFromZero));
+
+        return new PixelRect(
+            textBounds.Left - padX,
+            textBounds.Top - padY,
+            textBounds.Width + (padX * 2),
+            textBounds.Height + (padY * 2));
+    }
+
+    public static bool IsTextCornerHandle(AnnotationEditHandle handle)
+    {
+        return handle is AnnotationEditHandle.TopLeft
+            or AnnotationEditHandle.TopRight
+            or AnnotationEditHandle.BottomRight
+            or AnnotationEditHandle.BottomLeft;
+    }
+
     public static AnnotationEditHandle HitTest(
         AnnotationItem? item,
         int physicalX,
@@ -114,7 +156,7 @@ public static partial class AnnotationEditMath
                 handleRadius,
                 bodyTolerance),
             ShapeAnnotation shape => new AnnotationEditHit(HitTestShape(shape, physicalX, physicalY, handleRadius, bodyTolerance)),
-            TextAnnotation text => new AnnotationEditHit(HitTestText(text, physicalX, physicalY, bodyTolerance)),
+            TextAnnotation text => new AnnotationEditHit(HitTestText(text, physicalX, physicalY, handleRadius, bodyTolerance, dpiScale)),
             StepAnnotation step => new AnnotationEditHit(HitTestStep(step, physicalX, physicalY, handleRadius, bodyTolerance)),
             SpotlightAnnotation spotlight => new AnnotationEditHit(HitTestSpotlight(spotlight, physicalX, physicalY, handleRadius, bodyTolerance)),
             LoupeAnnotation loupe => new AnnotationEditHit(HitTestLoupe(loupe, physicalX, physicalY, handleRadius, bodyTolerance)),
@@ -148,7 +190,7 @@ public static partial class AnnotationEditMath
                 physicalY,
                 bodyTolerance),
             ShapeAnnotation shape => HitTestShapeBody(shape, physicalX, physicalY, bodyTolerance),
-            TextAnnotation text => HitTestText(text, physicalX, physicalY, bodyTolerance) == AnnotationEditHandle.Body,
+            TextAnnotation text => HitTestTextBody(text, physicalX, physicalY, bodyTolerance),
             StepAnnotation step => HitTestStepBody(step, physicalX, physicalY, bodyTolerance),
             SpotlightAnnotation spotlight => HitTestSpotlightBody(spotlight, physicalX, physicalY, bodyTolerance),
             LoupeAnnotation loupe => HitTestLoupeBody(loupe, physicalX, physicalY, bodyTolerance),
@@ -227,6 +269,81 @@ public static partial class AnnotationEditMath
         int newX = Math.Clamp(initialText.Anchor.X + deltaX, clipBounds.Left, maxLeft);
         int newY = Math.Clamp(initialText.Anchor.Y + deltaY, clipBounds.Top, maxTop);
         return new PixelPoint(newX, newY);
+    }
+
+    /// <summary>
+    /// 基于初始文字快照与初始包围盒，按四角控制点拖拽位移计算等比字号缩放（10–144 逻辑 px 钳位），
+    /// 重新测量后反推 Anchor 锚定对角固定点不漂移，并执行边界钳位防出选区。
+    /// </summary>
+    public static TextAnnotation ResizeTextByCornerHandle(
+        TextAnnotation initialText,
+        PixelRect initialBounds,
+        AnnotationEditHandle handle,
+        PixelPoint dragStart,
+        PixelPoint rawCursor,
+        PixelRect clipBounds,
+        double styleDpiScale = 1.0)
+    {
+        ArgumentNullException.ThrowIfNull(initialText);
+
+        if (!IsTextCornerHandle(handle))
+        {
+            return initialText;
+        }
+
+        PixelRect baseBounds = initialBounds.IsEmpty
+            ? AnnotationTextMetrics.MeasureTextBounds(initialText)
+            : initialBounds;
+        double baseWidth = Math.Max(12.0, baseBounds.Width);
+        double baseHeight = Math.Max(12.0, baseBounds.Height);
+
+        int dx = rawCursor.X - dragStart.X;
+        int dy = rawCursor.Y - dragStart.Y;
+        if (dx == 0 && dy == 0)
+        {
+            return initialText;
+        }
+
+        (double signX, double signY) = handle switch
+        {
+            AnnotationEditHandle.TopLeft => (-1.0, -1.0),
+            AnnotationEditHandle.TopRight => (1.0, -1.0),
+            AnnotationEditHandle.BottomLeft => (-1.0, 1.0),
+            _ => (1.0, 1.0)
+        };
+
+        double scaleX = Math.Max(0.0, (baseWidth + (signX * dx)) / baseWidth);
+        double scaleY = Math.Max(0.0, (baseHeight + (signY * dy)) / baseHeight);
+        double scaleFactor = (scaleX + scaleY) * 0.5;
+
+        double safeDpiScale = NormalizeScale(styleDpiScale);
+        double initialLogicalSize = Math.Max(1.0, initialText.FontSize) / safeDpiScale;
+        float clampedLogicalSize = AnnotationStyleMetrics.ClampLogicalFontSize((float)(initialLogicalSize * scaleFactor));
+        float targetPhysicalSize = AnnotationStyleMetrics.GetPhysicalFontSize(clampedLogicalSize, safeDpiScale);
+
+        if (MathF.Abs(targetPhysicalSize - initialText.FontSize) < 0.01f)
+        {
+            return initialText;
+        }
+
+        TextAnnotation resizedCandidate = initialText with { FontSize = targetPhysicalSize };
+        PixelRect nextBounds = AnnotationTextMetrics.MeasureTextBounds(resizedCandidate);
+
+        int anchorX = handle is AnnotationEditHandle.TopLeft or AnnotationEditHandle.BottomLeft
+            ? baseBounds.Right - nextBounds.Width
+            : baseBounds.Left;
+        int anchorY = handle is AnnotationEditHandle.TopLeft or AnnotationEditHandle.TopRight
+            ? baseBounds.Bottom - nextBounds.Height
+            : baseBounds.Top;
+
+        TextAnnotation positioned = resizedCandidate with { Anchor = new PixelPoint(anchorX, anchorY) };
+        if (clipBounds.IsEmpty)
+        {
+            return positioned;
+        }
+
+        PixelPoint clampedAnchor = AnnotationTextMetrics.ClampTextAnchor(positioned, clipBounds);
+        return positioned with { Anchor = clampedAnchor };
     }
 
     public static PixelPoint ComputeUpdatedLineEndpoint(
@@ -427,15 +544,34 @@ public static partial class AnnotationEditMath
         }
     }
 
-    private static AnnotationEditHandle HitTestText(TextAnnotation text, int px, int py, float bodyTolerance)
+    private static AnnotationEditHandle HitTestText(
+        TextAnnotation text,
+        int px,
+        int py,
+        float handleRadius,
+        float bodyTolerance,
+        double dpiScale)
+    {
+        (AnnotationEditHandle Handle, PixelPoint Position)[] corners = GetTextCornerHandlePoints(text, dpiScale);
+        AnnotationEditHandle cornerHit = FindClosestHandle(corners, 0, corners.Length, px, py, handleRadius * handleRadius);
+        if (cornerHit != AnnotationEditHandle.None)
+        {
+            return cornerHit;
+        }
+
+        return HitTestTextBody(text, px, py, bodyTolerance)
+            ? AnnotationEditHandle.Body
+            : AnnotationEditHandle.None;
+    }
+
+    private static bool HitTestTextBody(TextAnnotation text, int px, int py, float bodyTolerance)
     {
         PixelRect bounds = AnnotationTextMetrics.MeasureTextBounds(text);
         int pad = (int)MathF.Ceiling(bodyTolerance);
-        bool hit = px >= bounds.Left - pad &&
-                   px < bounds.Right + pad &&
-                   py >= bounds.Top - pad &&
-                   py < bounds.Bottom + pad;
-        return hit ? AnnotationEditHandle.Body : AnnotationEditHandle.None;
+        return px >= bounds.Left - pad &&
+               px < bounds.Right + pad &&
+               py >= bounds.Top - pad &&
+               py < bounds.Bottom + pad;
     }
 
     private static AnnotationEditHandle FindClosestHandle(

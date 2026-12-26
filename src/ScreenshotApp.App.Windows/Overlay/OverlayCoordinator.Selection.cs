@@ -53,7 +53,8 @@ public sealed partial class OverlayCoordinator
             physicalX,
             physicalY,
             _activeSession.Selection,
-            dpiScale))
+            dpiScale,
+            ResolveActiveStyleDpiScale()))
         {
             if (_isOcrBusy)
             {
@@ -90,6 +91,7 @@ public sealed partial class OverlayCoordinator
             dpiScale);
 
         if (!hit.IsHit ||
+            hit.Handle != AnnotationEditHandle.Body ||
             hit.Index < 0 ||
             hit.Index >= _activeAnnotations.CommittedItems.Count ||
             _activeAnnotations.CommittedItems[hit.Index] is not TextAnnotation)

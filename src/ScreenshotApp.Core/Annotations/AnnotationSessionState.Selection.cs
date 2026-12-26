@@ -147,7 +147,8 @@ public sealed partial class AnnotationSessionState
         int physicalX,
         int physicalY,
         PixelRect selectionBounds,
-        double dpiScale = 1.0)
+        double dpiScale = 1.0,
+        double? fontStyleDpiScale = null)
     {
         if (ActiveTool != AnnotationTool.Select || IsEditingText || IsDrawing || selectionBounds.IsEmpty)
         {
@@ -176,7 +177,14 @@ public sealed partial class AnnotationSessionState
         int dragStartThreshold = hit.Handle == AnnotationEditHandle.Body
             ? AnnotationEditMath.GetSelectDragThresholdPixels(dpiScale)
             : 0;
-        BeginHandleEditInternal(hit.Index, hit.Handle, hit.VertexIndex, physicalX, physicalY, dragStartThreshold);
+        BeginHandleEditInternal(
+            hit.Index,
+            hit.Handle,
+            hit.VertexIndex,
+            physicalX,
+            physicalY,
+            dragStartThreshold,
+            fontStyleDpiScale ?? dpiScale);
         return true;
     }
 

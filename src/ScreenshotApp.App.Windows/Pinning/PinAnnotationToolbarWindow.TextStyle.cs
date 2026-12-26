@@ -23,6 +23,9 @@ public sealed partial class PinAnnotationToolbarWindow
     private bool _isFontSizeSliderDragging;
     private bool _fontCatalogRequested;
     private IReadOnlyList<SystemFontOption> _loadedSystemFonts = [];
+    private IReadOnlyList<SystemFontOption>? _lastRenderedFontCatalog;
+    private string? _lastRenderedSelectedFontKey;
+    private FontPickerItemViewModel? _lastRenderedSelectedFontVm;
     private string _displayedFontFamilyKey = AnnotationStyleMetrics.DefaultTextFontFamily;
     private float _displayedLogicalFontSize = AnnotationStyleMetrics.DefaultLogicalFontSize;
 
@@ -135,7 +138,7 @@ public sealed partial class PinAnnotationToolbarWindow
 
         if (FontFamilyPopup.IsOpen)
         {
-            RefreshFontFamilyListItems();
+            RefreshFontFamilyListItems(scrollToSelected: false);
         }
 
         EnsureSystemFontsRequestedAsync();
@@ -198,7 +201,7 @@ public sealed partial class PinAnnotationToolbarWindow
 
                 if (FontFamilyPopup.IsOpen)
                 {
-                    RefreshFontFamilyListItems();
+                    RefreshFontFamilyListItems(scrollToSelected: true);
                 }
             });
         }
@@ -214,13 +217,13 @@ public sealed partial class PinAnnotationToolbarWindow
                 _fontCatalogRequested = false;
                 if (FontFamilyPopup.IsOpen)
                 {
-                    RefreshFontFamilyListItems();
+                    RefreshFontFamilyListItems(scrollToSelected: false);
                 }
             });
         }
     }
 
-    private void RefreshFontFamilyListItems()
+    private void RefreshFontFamilyListItems(bool scrollToSelected)
     {
         if (_loadedSystemFonts.Count == 0 && SystemFontCatalog.TryGetCachedFonts() is { } cached)
         {
@@ -229,8 +232,24 @@ public sealed partial class PinAnnotationToolbarWindow
 
         if (_loadedSystemFonts.Count == 0)
         {
+            _lastRenderedFontCatalog = null;
+            _lastRenderedSelectedFontKey = null;
+            _lastRenderedSelectedFontVm = null;
             FontLoadingText.Visibility = Visibility.Visible;
             FontFamilyListBox.ItemsSource = null;
+            return;
+        }
+
+        bool catalogChanged = !ReferenceEquals(_lastRenderedFontCatalog, _loadedSystemFonts);
+        bool selectionChanged = !string.Equals(_lastRenderedSelectedFontKey, _displayedFontFamilyKey, StringComparison.OrdinalIgnoreCase);
+
+        if (!catalogChanged && !selectionChanged && FontFamilyListBox.ItemsSource is not null)
+        {
+            if (scrollToSelected && _lastRenderedSelectedFontVm is not null)
+            {
+                FontFamilyListBox.ScrollIntoView(_lastRenderedSelectedFontVm);
+            }
+
             return;
         }
 
@@ -250,8 +269,12 @@ public sealed partial class PinAnnotationToolbarWindow
             }
         }
 
+        _lastRenderedFontCatalog = _loadedSystemFonts;
+        _lastRenderedSelectedFontKey = _displayedFontFamilyKey;
+        _lastRenderedSelectedFontVm = selectedVm;
+
         FontFamilyListBox.ItemsSource = items;
-        if (selectedVm is not null)
+        if (scrollToSelected && selectedVm is not null)
         {
             FontFamilyListBox.ScrollIntoView(selectedVm);
         }
@@ -289,7 +312,7 @@ public sealed partial class PinAnnotationToolbarWindow
         _fontFamilyPopupReopenGuard.NotifyOpened();
         _fontFamilyPopupGuard.Attach(FontFamilyPopup);
         EnsureSystemFontsRequestedAsync();
-        RefreshFontFamilyListItems();
+        RefreshFontFamilyListItems(scrollToSelected: true);
     }
 
     private void OnFontFamilyPopupClosed(object? sender, EventArgs e)

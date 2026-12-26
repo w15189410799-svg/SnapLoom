@@ -194,10 +194,14 @@ public sealed partial class OverlayCanvasElement
         double scaleX,
         double scaleY)
     {
-        PixelRect textBounds = AnnotationTextMetrics.MeasureTextBounds(text);
-        int padX = Math.Max(3, (int)Math.Round(4.0 * scaleX));
-        int padY = Math.Max(2, (int)Math.Round(3.0 * scaleY));
-        DrawDashedBoundsRect(dc, monitor, textBounds, padX, padY, scaleX, scaleY);
+        PixelRect textFrame = AnnotationEditMath.GetTextFrameBounds(text, scaleX);
+        DrawDashedBoundsRect(dc, monitor, textFrame, padPhysicalX: 0, padPhysicalY: 0, scaleX, scaleY);
+
+        (AnnotationEditHandle Handle, PixelPoint Position)[] corners = AnnotationEditMath.GetTextCornerHandlePoints(textFrame);
+        for (int i = 0; i < corners.Length; i++)
+        {
+            DrawCircularHandle(dc, monitor, corners[i].Position, radiusLogical: 4.0, scaleX, scaleY);
+        }
     }
 
     private static void DrawDashedBoundsRect(

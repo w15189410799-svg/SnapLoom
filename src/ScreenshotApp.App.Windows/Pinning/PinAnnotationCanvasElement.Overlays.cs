@@ -57,14 +57,15 @@ public sealed partial class PinAnnotationCanvasElement
                 break;
 
             case TextAnnotation text:
-                PixelRect textBounds = AnnotationTextMetrics.MeasureTextBounds(text);
-                Rect logicalBounds = ToCanvasRect(textBounds);
-                Rect padded = new(
-                    logicalBounds.X - 3.0,
-                    logicalBounds.Y - 2.0,
-                    logicalBounds.Width + 6.0,
-                    logicalBounds.Height + 4.0);
-                DrawDashedBoundsRect(dc, padded);
+                double textHitDpiScale = _displayScaleX > 0.001 ? 1.0 / _displayScaleX : 1.0;
+                PixelRect textFrame = AnnotationEditMath.GetTextFrameBounds(text, textHitDpiScale);
+                DrawDashedBoundsRect(dc, ToCanvasRect(textFrame));
+                (AnnotationEditHandle Handle, PixelPoint Position)[] textHandles = AnnotationEditMath.GetTextCornerHandlePoints(textFrame);
+                for (int i = 0; i < textHandles.Length; i++)
+                {
+                    DrawCircularHandle(dc, textHandles[i].Position, radiusLogical: 4.0);
+                }
+
                 break;
 
             case StepAnnotation step:

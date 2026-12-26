@@ -26,6 +26,8 @@ public sealed partial class AnnotationSessionState
     private PixelPoint _editDragStart;
     private PixelPoint _editLastUnclampedCursor;
     private AnnotationItem? _editInitialItem;
+    private PixelRect _editInitialTextBounds;
+    private double _editStyleDpiScale = 1.0;
     private int _editDragStartThresholdPixels;
     private bool _hasMovedDuringHandleEdit;
     private TextAnnotation? _reeditBackupText;
@@ -160,7 +162,8 @@ public sealed partial class AnnotationSessionState
         int physicalX,
         int physicalY,
         PixelRect selectionBounds,
-        double dpiScale = 1.0)
+        double dpiScale = 1.0,
+        double? fontStyleDpiScale = null)
     {
         if (selectionBounds.IsEmpty ||
             IsEditingText ||
@@ -187,7 +190,14 @@ public sealed partial class AnnotationSessionState
         int dragStartThreshold = ActiveTool == AnnotationTool.Select && hit.Handle == AnnotationEditHandle.Body
             ? AnnotationEditMath.GetSelectDragThresholdPixels(dpiScale)
             : 0;
-        BeginHandleEditInternal(activeIndex, hit.Handle, hit.VertexIndex, physicalX, physicalY, dragStartThreshold);
+        BeginHandleEditInternal(
+            activeIndex,
+            hit.Handle,
+            hit.VertexIndex,
+            physicalX,
+            physicalY,
+            dragStartThreshold,
+            fontStyleDpiScale ?? dpiScale);
         return true;
     }
 
@@ -197,13 +207,18 @@ public sealed partial class AnnotationSessionState
         int vertexIndex,
         int physicalX,
         int physicalY,
-        int dragStartThresholdPixels = 0)
+        int dragStartThresholdPixels = 0,
+        double styleDpiScale = 1.0)
     {
         _activeEditHandle = handle;
         _activeEditVertexIndex = vertexIndex;
         _editDragStart = new PixelPoint(physicalX, physicalY);
         _editLastUnclampedCursor = new PixelPoint(physicalX, physicalY);
         _editInitialItem = _committedItems[targetIndex];
+        _editInitialTextBounds = _editInitialItem is TextAnnotation initialText
+            ? AnnotationTextMetrics.MeasureTextBounds(initialText)
+            : PixelRect.Empty;
+        _editStyleDpiScale = double.IsFinite(styleDpiScale) && styleDpiScale > 0d ? styleDpiScale : 1.0;
         _editDragStartThresholdPixels = Math.Max(0, dragStartThresholdPixels);
         _hasMovedDuringHandleEdit = false;
     }
@@ -387,12 +402,27 @@ public sealed partial class AnnotationSessionState
                 break;
 
             case TextAnnotation initialText:
-                PixelPoint nextAnchor = AnnotationEditMath.TranslateTextAnchorClamped(
-                    initialText,
-                    dx,
-                    dy,
-                    selectionBounds);
-                updated = initialText with { Anchor = nextAnchor };
+                if (AnnotationEditMath.IsTextCornerHandle(_activeEditHandle))
+                {
+                    updated = AnnotationEditMath.ResizeTextByCornerHandle(
+                        initialText,
+                        _editInitialTextBounds,
+                        _activeEditHandle,
+                        _editDragStart,
+                        rawCursor,
+                        selectionBounds,
+                        _editStyleDpiScale);
+                }
+                else
+                {
+                    PixelPoint nextAnchor = AnnotationEditMath.TranslateTextAnchorClamped(
+                        initialText,
+                        dx,
+                        dy,
+                        selectionBounds);
+                    updated = initialText with { Anchor = nextAnchor };
+                }
+
                 break;
 
             default:
@@ -660,6 +690,8 @@ public sealed partial class AnnotationSessionState
         _activeEditHandle = AnnotationEditHandle.None;
         _activeEditVertexIndex = -1;
         _editInitialItem = null;
+        _editInitialTextBounds = PixelRect.Empty;
+        _editStyleDpiScale = 1.0;
         _editDragStartThresholdPixels = 0;
         _hasMovedDuringHandleEdit = false;
     }

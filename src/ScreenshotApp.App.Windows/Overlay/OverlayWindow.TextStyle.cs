@@ -17,8 +17,13 @@ public sealed partial class OverlayWindow
     private readonly PopupToggleReopenGuard _fontSizePopupReopenGuard = new();
     private bool _isSyncingTextStyleControls;
     private bool _isFontSizeSliderDragging;
+    private bool _isResettingFontSearchOnOpen;
     private bool _fontCatalogRequested;
     private IReadOnlyList<SystemFontOption> _loadedSystemFonts = [];
+    private IReadOnlyList<SystemFontOption>? _lastRenderedFontCatalog;
+    private string? _lastRenderedFontQuery;
+    private string? _lastRenderedSelectedFontKey;
+    private FontPickerItemViewModel? _lastRenderedSelectedFontVm;
     private string _displayedFontFamilyKey = AnnotationStyleMetrics.DefaultTextFontFamily;
     private float _displayedLogicalFontSize = AnnotationStyleMetrics.DefaultLogicalFontSize;
 
@@ -142,7 +147,7 @@ public sealed partial class OverlayWindow
 
         if (FontFamilyPopup.IsOpen)
         {
-            RefreshFontFamilyListItems();
+            RefreshFontFamilyListItems(scrollToSelected: false);
         }
 
         EnsureSystemFontsRequestedAsync();
@@ -200,7 +205,7 @@ public sealed partial class OverlayWindow
 
                 if (FontFamilyPopup.IsOpen)
                 {
-                    RefreshFontFamilyListItems();
+                    RefreshFontFamilyListItems(scrollToSelected: true);
                 }
             });
         }
@@ -211,13 +216,13 @@ public sealed partial class OverlayWindow
                 _fontCatalogRequested = false;
                 if (FontFamilyPopup.IsOpen)
                 {
-                    RefreshFontFamilyListItems();
+                    RefreshFontFamilyListItems(scrollToSelected: false);
                 }
             });
         }
     }
 
-    private void RefreshFontFamilyListItems()
+    private void RefreshFontFamilyListItems(bool scrollToSelected)
     {
         if (_loadedSystemFonts.Count == 0 && SystemFontCatalog.TryGetCachedFonts() is { } cached)
         {
@@ -226,14 +231,32 @@ public sealed partial class OverlayWindow
 
         if (_loadedSystemFonts.Count == 0)
         {
+            _lastRenderedFontCatalog = null;
+            _lastRenderedFontQuery = null;
+            _lastRenderedSelectedFontKey = null;
+            _lastRenderedSelectedFontVm = null;
             FontLoadingText.Visibility = Visibility.Visible;
             FontEmptyText.Visibility = Visibility.Collapsed;
             FontFamilyListBox.ItemsSource = null;
             return;
         }
 
-        FontLoadingText.Visibility = Visibility.Collapsed;
         string query = FontSearchTextBox.Text.Trim();
+        bool catalogChanged = !ReferenceEquals(_lastRenderedFontCatalog, _loadedSystemFonts);
+        bool queryChanged = !string.Equals(_lastRenderedFontQuery, query, StringComparison.Ordinal);
+        bool selectionChanged = !string.Equals(_lastRenderedSelectedFontKey, _displayedFontFamilyKey, StringComparison.OrdinalIgnoreCase);
+
+        if (!catalogChanged && !queryChanged && !selectionChanged && FontFamilyListBox.ItemsSource is not null)
+        {
+            if (scrollToSelected && _lastRenderedSelectedFontVm is not null)
+            {
+                FontFamilyListBox.ScrollIntoView(_lastRenderedSelectedFontVm);
+            }
+
+            return;
+        }
+
+        FontLoadingText.Visibility = Visibility.Collapsed;
         List<FontPickerItemViewModel> items = new(_loadedSystemFonts.Count);
         FontPickerItemViewModel? selectedVm = null;
 
@@ -256,9 +279,14 @@ public sealed partial class OverlayWindow
             }
         }
 
+        _lastRenderedFontCatalog = _loadedSystemFonts;
+        _lastRenderedFontQuery = query;
+        _lastRenderedSelectedFontKey = _displayedFontFamilyKey;
+        _lastRenderedSelectedFontVm = selectedVm;
+
         FontFamilyListBox.ItemsSource = items;
         FontEmptyText.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (selectedVm is not null)
+        if (scrollToSelected && selectedVm is not null)
         {
             FontFamilyListBox.ScrollIntoView(selectedVm);
         }
@@ -294,10 +322,19 @@ public sealed partial class OverlayWindow
     private void OnFontFamilyPopupOpened(object? sender, EventArgs e)
     {
         _fontFamilyPopupReopenGuard.NotifyOpened();
-        FontSearchTextBox.Text = string.Empty;
+        _isResettingFontSearchOnOpen = true;
+        try
+        {
+            FontSearchTextBox.Text = string.Empty;
+        }
+        finally
+        {
+            _isResettingFontSearchOnOpen = false;
+        }
+
         FontSearchPlaceholder.Visibility = Visibility.Visible;
         EnsureSystemFontsRequestedAsync();
-        RefreshFontFamilyListItems();
+        RefreshFontFamilyListItems(scrollToSelected: true);
     }
 
     private void OnFontFamilyPopupClosed(object? sender, EventArgs e)
@@ -311,9 +348,9 @@ public sealed partial class OverlayWindow
         FontSearchPlaceholder.Visibility = string.IsNullOrEmpty(FontSearchTextBox.Text)
             ? Visibility.Visible
             : Visibility.Collapsed;
-        if (FontFamilyPopup.IsOpen)
+        if (!_isResettingFontSearchOnOpen && FontFamilyPopup.IsOpen)
         {
-            RefreshFontFamilyListItems();
+            RefreshFontFamilyListItems(scrollToSelected: true);
         }
     }
 

@@ -89,7 +89,7 @@ public sealed partial class OverlayCoordinator
         }
 
         double dpiScale = ResolveDpiScaleAt(physicalX, physicalY);
-        if (_activeAnnotations.HitTestActiveAnnotation(physicalX, physicalY, dpiScale) == AnnotationEditHandle.None)
+        if (_activeAnnotations.HitTestActiveAnnotation(physicalX, physicalY, dpiScale) != AnnotationEditHandle.Body)
         {
             return false;
         }
@@ -204,7 +204,12 @@ public sealed partial class OverlayCoordinator
 
         // 3. 命中活跃矢量标注的锚点或主体/边框：直接进入拖拽微调（优先于 insideSelection，确保紧贴选区边缘的锚点也可抓起）
         if (_activeAnnotations.HasActiveAnnotation &&
-            _activeAnnotations.TryBeginActiveHandleEdit(physicalX, physicalY, _activeSession.Selection, dpiScale))
+            _activeAnnotations.TryBeginActiveHandleEdit(
+                physicalX,
+                physicalY,
+                _activeSession.Selection,
+                dpiScale,
+                ResolveActiveStyleDpiScale()))
         {
             if (_isOcrBusy)
             {

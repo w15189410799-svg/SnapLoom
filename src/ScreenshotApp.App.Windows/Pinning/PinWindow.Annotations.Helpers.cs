@@ -25,7 +25,7 @@ public sealed partial class PinWindow
             return;
         }
 
-        if (_editSession.TrySelectAndBeginDragAt(imgPt.X, imgPt.Y, ImageLocalBounds, SelectHitDpiScale))
+        if (_editSession.TrySelectAndBeginDragAt(imgPt.X, imgPt.Y, ImageLocalBounds, SelectHitDpiScale, _dpiScaleX))
         {
             _isCapturedForAnnotation = TryCaptureAnnotationMouse();
             RefreshAnnotationEditUi(repositionToolbar: true);
@@ -72,7 +72,7 @@ public sealed partial class PinWindow
         }
 
         if (_editSession.HasActiveAnnotation &&
-            _editSession.TryBeginActiveHandleEdit(imgPt.X, imgPt.Y, ImageLocalBounds, SelectHitDpiScale))
+            _editSession.TryBeginActiveHandleEdit(imgPt.X, imgPt.Y, ImageLocalBounds, SelectHitDpiScale, _dpiScaleX))
         {
             _isCapturedForAnnotation = TryCaptureAnnotationMouse();
             RefreshAnnotationEditUi(repositionToolbar: false);
@@ -117,6 +117,7 @@ public sealed partial class PinWindow
         {
             AnnotationSelectionHit hit = _editSession.HitTestForSelectTool(imgPt.X, imgPt.Y, ImageLocalBounds, SelectHitDpiScale);
             if (hit.IsHit &&
+                hit.Handle == AnnotationEditHandle.Body &&
                 hit.Index >= 0 &&
                 hit.Index < _editSession.CommittedItems.Count &&
                 _editSession.CommittedItems[hit.Index] is TextAnnotation &&
@@ -131,7 +132,7 @@ public sealed partial class PinWindow
         }
 
         if (_editSession.ActiveAnnotation is TextAnnotation &&
-            _editSession.HitTestActiveAnnotation(imgPt.X, imgPt.Y, SelectHitDpiScale) != AnnotationEditHandle.None &&
+            _editSession.HitTestActiveAnnotation(imgPt.X, imgPt.Y, SelectHitDpiScale) == AnnotationEditHandle.Body &&
             _editSession.BeginReeditActiveText())
         {
             RefreshAnnotationEditUi(repositionToolbar: true);

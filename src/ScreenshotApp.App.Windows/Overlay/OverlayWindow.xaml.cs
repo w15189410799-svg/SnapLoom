@@ -616,6 +616,15 @@ public sealed partial class OverlayWindow : Window
         return InlineTextEditorBorder.Visibility == Visibility.Visible && InlineTextEditorBorder.IsMouseOver;
     }
 
+    private void OnToolbarMouseMoveEvent(object sender, MouseEventArgs e)
+    {
+        // 阻止工具栏及字体/字号弹层内部鼠标移动冒泡触发覆盖层 HandlePointerMove 与整窗 RefreshAllOverlays。
+        if (!IsOverlayMouseCaptured())
+        {
+            e.Handled = true;
+        }
+    }
+
     private void OnToolbarMouseButtonEvent(object sender, MouseButtonEventArgs e)
     {
         // 阻止点击工具栏非按钮区域或空白缝隙时冒泡触发底层选区拖拽或右键取消。
@@ -757,6 +766,11 @@ public sealed partial class OverlayWindow : Window
 
     private void OnOverlayMouseMove(object sender, MouseEventArgs e)
     {
+        if (!IsOverlayMouseCaptured() && (FontFamilyPopup.IsOpen || FontSizePopup.IsOpen))
+        {
+            return;
+        }
+
         (int px, int py) = ReadPhysicalCursor(e);
         bool allowAutoRedactionHover = IsOverlayMouseCaptured() ||
             (!IsPointerOverVisibleToolbar() && !IsPointerOverInlineTextEditor());
