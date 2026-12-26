@@ -9,7 +9,7 @@ namespace ScreenshotApp.Core.Configuration;
 public sealed record OverlayToolbarItemEntry
 {
     [JsonConverter(typeof(LenientOverlayToolbarItemIdJsonConverter))]
-    public OverlayToolbarItemId Id { get; init; }
+    public OverlayToolbarItemId Id { get; init; } = OverlayToolbarCatalog.UnknownItemSentinel;
 
     public bool Visible { get; init; } = true;
 

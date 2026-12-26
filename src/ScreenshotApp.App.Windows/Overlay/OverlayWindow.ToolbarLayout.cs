@@ -15,6 +15,8 @@ public sealed partial class OverlayWindow
     private Dictionary<OverlayToolbarItemId, Button>? _toolbarButtonMap;
     private OverlayToolbarPreferences? _appliedToolbarPreferences;
     private PixelRect _lastToolbarSelectionRect = PixelRect.Empty;
+    private bool _toolbarMeasureDirty;
+    private Visibility _lastCustomActionsVisibility = Visibility.Collapsed;
 
     internal StackPanel AnnotationGroupPanelControl => AnnotationGroupPanel;
 
@@ -113,6 +115,7 @@ public sealed partial class OverlayWindow
         _appliedToolbarPreferences = normalized;
         ApplyGroupLayout(AnnotationGroupPanel, normalized.AnnotationItems);
         ApplyGroupLayout(ActionGroupPanel, normalized.ActionItems);
+        _toolbarMeasureDirty = true;
         UpdateToolbarGroupDividerVisibility();
 
         if (ActionToolbar.Visibility == Visibility.Visible && !_lastToolbarSelectionRect.IsEmpty)
@@ -146,20 +149,42 @@ public sealed partial class OverlayWindow
     {
         bool hasVisibleAnnotation = HasVisibleChild(AnnotationGroupPanel);
         bool hasVisibleAction = HasVisibleChild(ActionGroupPanel);
-        bool hasVisibleCustomAction = CustomActionsExtensionHost.Visibility == Visibility.Visible;
+        Visibility customActionsVisibility = CustomActionsExtensionHost.Visibility;
+        bool hasVisibleCustomAction = customActionsVisibility == Visibility.Visible;
 
-        AnnotationGroupPanel.Visibility = hasVisibleAnnotation ? Visibility.Visible : Visibility.Collapsed;
-        ActionGroupPanel.Visibility = hasVisibleAction ? Visibility.Visible : Visibility.Collapsed;
-        ToolbarGroupDivider.Visibility =
+        Visibility nextAnnotationVisibility = hasVisibleAnnotation ? Visibility.Visible : Visibility.Collapsed;
+        Visibility nextActionVisibility = hasVisibleAction ? Visibility.Visible : Visibility.Collapsed;
+        Visibility nextDividerVisibility =
             hasVisibleAnnotation && (hasVisibleAction || hasVisibleCustomAction)
                 ? Visibility.Visible
                 : Visibility.Collapsed;
+
+        bool visibilityChanged =
+            AnnotationGroupPanel.Visibility != nextAnnotationVisibility ||
+            ActionGroupPanel.Visibility != nextActionVisibility ||
+            ToolbarGroupDivider.Visibility != nextDividerVisibility ||
+            _lastCustomActionsVisibility != customActionsVisibility;
+
+        AnnotationGroupPanel.Visibility = nextAnnotationVisibility;
+        ActionGroupPanel.Visibility = nextActionVisibility;
+        ToolbarGroupDivider.Visibility = nextDividerVisibility;
+        _lastCustomActionsVisibility = customActionsVisibility;
+
+        if (visibilityChanged)
+        {
+            _toolbarMeasureDirty = true;
+        }
     }
 
     private void RelayoutActionToolbar(PixelRect selectionRect)
     {
         ActionToolbar.Visibility = Visibility.Visible;
-        ActionToolbar.UpdateLayout();
+        if (_toolbarMeasureDirty)
+        {
+            _toolbarMeasureDirty = false;
+            InvalidateToolbarMeasureChain();
+        }
+
         ActionToolbar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         double width = ActionToolbar.DesiredSize.Width > 0 ? ActionToolbar.DesiredSize.Width : 548.0;
         double height = ActionToolbar.DesiredSize.Height > 0 ? ActionToolbar.DesiredSize.Height : 36.0;
@@ -182,6 +207,21 @@ public sealed partial class OverlayWindow
         Canvas.SetTop(ActionToolbar, placement.Y);
         ActionToolbarPlacement = placement;
         SyncTransientFeedbackPlacement(selectionRect);
+    }
+
+    private void InvalidateToolbarMeasureChain()
+    {
+        AnnotationGroupPanel.InvalidateMeasure();
+        ActionGroupPanel.InvalidateMeasure();
+        CustomActionsExtensionHost.InvalidateMeasure();
+        ToolbarGroupDivider.InvalidateMeasure();
+        PrimaryToolbarRow.InvalidateMeasure();
+        if (ActionToolbar.Child is UIElement toolbarContent)
+        {
+            toolbarContent.InvalidateMeasure();
+        }
+
+        ActionToolbar.InvalidateMeasure();
     }
 
     private List<Button> CollectPrimaryToolbarButtons(bool visibleOnly)

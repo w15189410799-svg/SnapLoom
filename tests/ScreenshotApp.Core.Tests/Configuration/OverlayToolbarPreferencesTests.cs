@@ -235,6 +235,36 @@ public sealed class OverlayToolbarPreferencesTests
             Assert.True(tolerantLoaded.Config.OverlayToolbar.ActionItems[0].Visible);
             Assert.Equal(OverlayToolbarItemId.Enqueue, tolerantLoaded.Config.OverlayToolbar.ActionItems[1].Id);
             Assert.True(tolerantLoaded.Config.OverlayToolbar.ActionItems[1].Visible);
+
+            // 4. 缺失 id 或键名拼错的 JSON 条目不得静默落入枚举 0 (Select)，且不能覆盖后续合法 Select
+            File.WriteAllText(configPath, """
+                {
+                  "schemaVersion": 1,
+                  "overlayToolbar": {
+                    "annotationItems": [
+                      { "visible": false },
+                      { "tool": "Pen", "visible": false },
+                      { "id": "Shape", "visible": true },
+                      { "id": "Select", "visible": true }
+                    ],
+                    "actionItems": [
+                      { "visible": false },
+                      { "id": "Save", "visible": false }
+                    ]
+                  }
+                }
+                """);
+
+            AppConfigLoadResult missingIdLoaded = store.Load();
+            Assert.True(missingIdLoaded.LoadedFromDisk);
+            Assert.False(missingIdLoaded.RecoveredFromCorruption);
+            Assert.Equal(13, missingIdLoaded.Config.OverlayToolbar.AnnotationItems.Count);
+            Assert.Equal(OverlayToolbarItemId.Shape, missingIdLoaded.Config.OverlayToolbar.AnnotationItems[0].Id);
+            Assert.Equal(OverlayToolbarItemId.Select, missingIdLoaded.Config.OverlayToolbar.AnnotationItems[1].Id);
+            Assert.True(missingIdLoaded.Config.OverlayToolbar.AnnotationItems[1].Visible);
+            Assert.Equal(11, missingIdLoaded.Config.OverlayToolbar.ActionItems.Count);
+            Assert.Equal(OverlayToolbarItemId.Save, missingIdLoaded.Config.OverlayToolbar.ActionItems[0].Id);
+            Assert.False(missingIdLoaded.Config.OverlayToolbar.ActionItems[0].Visible);
         }
         finally
         {

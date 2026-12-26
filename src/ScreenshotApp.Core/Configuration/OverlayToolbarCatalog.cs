@@ -62,6 +62,8 @@ public sealed record OverlayToolbarItemDescriptor(
 /// </summary>
 public static class OverlayToolbarCatalog
 {
+    internal const OverlayToolbarItemId UnknownItemSentinel = (OverlayToolbarItemId)(-1);
+
     private static readonly OverlayToolbarItemDescriptor[] AnnotationDescriptors =
     [
         new(OverlayToolbarItemId.Select, OverlayToolbarGroup.Annotation, "选择 / 编辑标注", "V"),
@@ -143,8 +145,6 @@ public static class OverlayToolbarCatalog
 /// </summary>
 internal sealed class LenientOverlayToolbarItemIdJsonConverter : JsonConverter<OverlayToolbarItemId>
 {
-    private const OverlayToolbarItemId UnknownSentinel = (OverlayToolbarItemId)(-1);
-
     public override OverlayToolbarItemId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         if (reader.TokenType == JsonTokenType.String)
@@ -157,17 +157,17 @@ internal sealed class LenientOverlayToolbarItemIdJsonConverter : JsonConverter<O
                 return parsed;
             }
 
-            return UnknownSentinel;
+            return OverlayToolbarCatalog.UnknownItemSentinel;
         }
 
         if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out int numeric))
         {
             OverlayToolbarItemId candidate = (OverlayToolbarItemId)numeric;
-            return Enum.IsDefined(candidate) ? candidate : UnknownSentinel;
+            return Enum.IsDefined(candidate) ? candidate : OverlayToolbarCatalog.UnknownItemSentinel;
         }
 
         reader.Skip();
-        return UnknownSentinel;
+        return OverlayToolbarCatalog.UnknownItemSentinel;
     }
 
     public override void Write(Utf8JsonWriter writer, OverlayToolbarItemId value, JsonSerializerOptions options)
