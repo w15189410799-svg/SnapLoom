@@ -10,16 +10,19 @@ public sealed class OutOfProcessRecordingClientTests : IDisposable
 {
     private readonly string _tempDir;
     private readonly string _shellPath;
+    private readonly string _cmdPath;
 
     public OutOfProcessRecordingClientTests()
     {
         _tempDir = Path.Combine(Path.GetTempPath(), $"SnapLoom_RecClientTest_{Guid.NewGuid():N}");
         Directory.CreateDirectory(_tempDir);
+        string systemDir = Environment.GetFolderPath(Environment.SpecialFolder.System);
         _shellPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.System),
+            systemDir,
             "WindowsPowerShell",
             "v1.0",
             "powershell.exe");
+        _cmdPath = Path.Combine(systemDir, "cmd.exe");
     }
 
     public void Dispose()
@@ -207,6 +210,83 @@ public sealed class OutOfProcessRecordingClientTests : IDisposable
         Assert.Empty(unexpectedErrors);
         Assert.True(disposeSw.Elapsed < TimeSpan.FromMilliseconds(900), $"主动 DisposeAsync 不应空等 1s，实际耗时 {disposeSw.ElapsedMilliseconds}ms。");
         Assert.True(WaitUntilProcessGone(workerPid.Value, TimeSpan.FromSeconds(5)));
+    }
+
+    [Fact]
+    public async Task ImmediateExitWorker_RepeatedRounds_NeverThrowsObjectDisposedAndEmitsWorkerCrashed()
+    {
+        for (int round = 0; round < 10; round++)
+        {
+            await using OutOfProcessRecordingClient client = new(new OutOfProcessRecordingOptions
+            {
+                WorkerExecutablePath = _cmdPath,
+                WorkerArguments = ["/d", "/c", "echo fast crash fault 1>&2 & exit /b 42"]
+            });
+
+            TaskCompletionSource<RecordingWorkerEvent> errorTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            client.Error += e => errorTcs.TrySetResult(e);
+
+            await client.StartAsync(CreateValidRequest(Path.Combine(_tempDir, $"fast_crash_{round}.mp4")));
+            int? workerPid = client.WorkerProcessId;
+
+            RecordingWorkerEvent crashed = await errorTcs.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            RecordingWorkerEvent terminal = await client.CompletionTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.Equal(RecordingEventKind.Error, crashed.Kind);
+            Assert.Equal(RecordingErrorCode.WorkerCrashed, crashed.ErrorCode);
+            Assert.Equal(RecordingErrorCode.WorkerCrashed, terminal.ErrorCode);
+            Assert.Contains("42", crashed.ErrorMessage, StringComparison.Ordinal);
+            Assert.Contains("fast crash fault", crashed.ErrorMessage, StringComparison.Ordinal);
+
+            if (workerPid.HasValue)
+            {
+                Assert.True(WaitUntilProcessGone(workerPid.Value, TimeSpan.FromSeconds(5)));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task ImmediateExitWorker_ConcurrentDisposeRace_CompletesCleanlyWithoutDeadlock()
+    {
+        for (int round = 0; round < 8; round++)
+        {
+            OutOfProcessRecordingClient client = new(new OutOfProcessRecordingOptions
+            {
+                WorkerExecutablePath = _cmdPath,
+                WorkerArguments = ["/d", "/c", "exit /b 42"]
+            });
+
+            await client.StartAsync(CreateValidRequest(Path.Combine(_tempDir, $"dispose_race_{round}.mp4")));
+            int? workerPid = client.WorkerProcessId;
+
+            Stopwatch sw = Stopwatch.StartNew();
+            await client.DisposeAsync();
+            sw.Stop();
+
+            Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2), $"并发早退与 DisposeAsync 不应阻塞，实际耗时 {sw.ElapsedMilliseconds}ms。");
+            Assert.Null(client.WorkerProcessId);
+            if (workerPid.HasValue)
+            {
+                Assert.True(WaitUntilProcessGone(workerPid.Value, TimeSpan.FromSeconds(5)));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task StartAsync_WhenCancellationTokenCancelled_ThrowsOperationCanceledAndCleansUpWorker()
+    {
+        string scriptPath = WriteMockScript("""
+            Start-Sleep -Seconds 60
+            """);
+
+        await using OutOfProcessRecordingClient client = CreateClientForScript(scriptPath);
+        using CancellationTokenSource cts = new();
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            client.StartAsync(CreateValidRequest(Path.Combine(_tempDir, "cancelled_start.mp4")), cts.Token));
+
+        Assert.Null(client.WorkerProcessId);
     }
 
     private OutOfProcessRecordingClient CreateClientForScript(string scriptPath)

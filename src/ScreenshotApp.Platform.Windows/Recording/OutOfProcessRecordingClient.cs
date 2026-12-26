@@ -17,6 +17,9 @@ public sealed class OutOfProcessRecordingClient : IRecordingSessionClient
 {
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
     private const int MaxCapturedStderrChars = 2048;
+    private const int CleanupWriteLockWaitMilliseconds = 150;
+    private const int PrematureExitTakeoverWaitMilliseconds = 200;
+    private const int PrematureExitPollIntervalMilliseconds = 15;
 
     private readonly OutOfProcessRecordingOptions _options;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
@@ -154,8 +157,22 @@ public sealed class OutOfProcessRecordingClient : IRecordingSessionClient
                 pumpCts?.Dispose();
             }
 
-            await SendCommandAsync(RecordingWorkerCommand.CreateStart(request), cancellationToken)
-                .ConfigureAwait(false);
+            try
+            {
+                await SendCommandAsync(RecordingWorkerCommand.CreateStart(request), cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception ex) when (IsStartPipeWriteFailure(ex) &&
+                Volatile.Read(ref _disposed) == 0 &&
+                !cancellationToken.IsCancellationRequested)
+            {
+                // 子进程秒退时 stdin 写入可能遇到断管或句柄已由早退流程接管；
+                // 确认进程已退出或终态已接管时放行返回，避免打断 stderr 排空并确保宿主稳定收到 WorkerCrashed。
+                if (!await WaitForPrematureExitTakeoverAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    throw;
+                }
+            }
         }
         catch
         {
@@ -291,14 +308,110 @@ public sealed class OutOfProcessRecordingClient : IRecordingSessionClient
         {
             if (lockAcquired)
             {
-                try
-                {
-                    _writeLock.Release();
-                }
-                catch (ObjectDisposedException)
-                {
-                }
+                ReleaseWriteLockSafe();
             }
+        }
+    }
+
+    private static bool IsStartPipeWriteFailure(Exception ex)
+    {
+        return ex is IOException
+            or ObjectDisposedException
+            or InvalidOperationException;
+    }
+
+    private async Task<bool> WaitForPrematureExitTakeoverAsync(CancellationToken cancellationToken)
+    {
+        if (Volatile.Read(ref _disposed) != 0 || cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+
+        if (IsPrematureExitTakenOver())
+        {
+            return true;
+        }
+
+        Stopwatch sw = Stopwatch.StartNew();
+        while (sw.Elapsed < TimeSpan.FromMilliseconds(PrematureExitTakeoverWaitMilliseconds))
+        {
+            using CancellationTokenSource sliceCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            Task delayTask = Task.Delay(PrematureExitPollIntervalMilliseconds, sliceCts.Token);
+            Task completed = await Task.WhenAny(_terminalEventTcs.Task, delayTask).ConfigureAwait(false);
+            if (!ReferenceEquals(completed, delayTask))
+            {
+                sliceCts.Cancel();
+            }
+            else
+            {
+                await delayTask.ConfigureAwait(false);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (Volatile.Read(ref _disposed) != 0)
+            {
+                return false;
+            }
+
+            if (IsPrematureExitTakenOver())
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool IsPrematureExitTakenOver()
+    {
+        if (_terminalEventTcs.Task.IsCompleted)
+        {
+            return true;
+        }
+
+        lock (_lifecycleLock)
+        {
+            if (_process is null || _stdoutPumpTask?.IsCompleted == true)
+            {
+                return true;
+            }
+
+            try
+            {
+                return _process.HasExited;
+            }
+            catch (InvalidOperationException)
+            {
+                // ObjectDisposedException 亦继承自 InvalidOperationException。
+                return true;
+            }
+        }
+    }
+
+    private bool TryWaitWriteLockForCleanup()
+    {
+        try
+        {
+            return _writeLock.Wait(CleanupWriteLockWaitMilliseconds);
+        }
+        catch (ObjectDisposedException)
+        {
+            return false;
+        }
+    }
+
+    private void ReleaseWriteLockSafe()
+    {
+        try
+        {
+            _writeLock.Release();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+        catch (SemaphoreFullException)
+        {
         }
     }
 
@@ -306,7 +419,7 @@ public sealed class OutOfProcessRecordingClient : IRecordingSessionClient
     {
         try
         {
-            _ = _writeLock.Wait(100);
+            _ = _writeLock.Wait(CleanupWriteLockWaitMilliseconds);
         }
         catch (ObjectDisposedException)
         {
@@ -524,14 +637,6 @@ public sealed class OutOfProcessRecordingClient : IRecordingSessionClient
 
         if (process is not null)
         {
-            try
-            {
-                process.StandardInput.Close();
-            }
-            catch
-            {
-            }
-
             if (forceTerminate)
             {
                 _ = jobObject?.TryTerminate(1);
@@ -547,7 +652,27 @@ public sealed class OutOfProcessRecordingClient : IRecordingSessionClient
                 }
             }
 
-            process.Dispose();
+            // 与进行中的 StandardInput 写入有界同步，杜绝并发 process.Dispose() 撕裂 SafeFileHandle。
+            bool writeLockAcquired = TryWaitWriteLockForCleanup();
+            try
+            {
+                try
+                {
+                    process.StandardInput.Close();
+                }
+                catch
+                {
+                }
+
+                process.Dispose();
+            }
+            finally
+            {
+                if (writeLockAcquired)
+                {
+                    ReleaseWriteLockSafe();
+                }
+            }
         }
 
         jobObject?.Dispose();

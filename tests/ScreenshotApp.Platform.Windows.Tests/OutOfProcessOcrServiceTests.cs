@@ -166,10 +166,12 @@ public sealed class OutOfProcessOcrServiceTests
     {
         using OutOfProcessOcrService service = CreateTestWorkerService(
             "--test-mode=echo",
-            idleTimeout: TimeSpan.FromMilliseconds(450));
+            idleTimeout: TimeSpan.FromMilliseconds(650));
 
         OcrRecognitionResult first = await service.RecognizeAsync(CreateSampleImage(18, 18));
-        Assert.Equal(OcrStatus.Success, first.Status);
+        Assert.True(
+            first.Status == OcrStatus.Success,
+            $"First OCR request failed: Status={first.Status}, Message='{first.Message}'.");
         int firstPid = service.ActiveWorkerProcessId!.Value;
         Assert.Equal(1, service.WorkerLaunchCount);
 
@@ -180,7 +182,9 @@ public sealed class OutOfProcessOcrServiceTests
 
         // Next request must transparently launch a fresh worker and succeed.
         OcrRecognitionResult second = await service.RecognizeAsync(CreateSampleImage(22, 22));
-        Assert.Equal(OcrStatus.Success, second.Status);
+        Assert.True(
+            second.Status == OcrStatus.Success,
+            $"Second OCR request after idle watchdog exit failed: Status={second.Status}, Message='{second.Message}'.");
         Assert.Equal("echo:22x22", second.Lines[0].Text);
         Assert.Equal(2, service.WorkerLaunchCount);
         Assert.NotEqual(firstPid, service.ActiveWorkerProcessId);

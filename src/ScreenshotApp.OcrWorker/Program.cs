@@ -6,6 +6,7 @@ namespace ScreenshotApp.OcrWorker;
 internal static class Program
 {
     private const int ConnectTimeoutMilliseconds = 10_000;
+    private const int InitialFrameTimeoutFloorMilliseconds = 5_000;
 
     public static async Task<int> Main(string[] args)
     {
@@ -58,10 +59,18 @@ internal static class Program
         WorkerCliOptions options,
         OnnxOcrEngineHost? onnxHost)
     {
+        bool hasProcessedFirstFrame = false;
+
         while (pipe.IsConnected)
         {
+            TimeSpan readTimeout = hasProcessedFirstFrame
+                ? options.IdleTimeout
+                : TimeSpan.FromMilliseconds(Math.Max(
+                    options.IdleTimeout.TotalMilliseconds,
+                    InitialFrameTimeoutFloorMilliseconds));
+
             OcrWorkerFrame? maybeFrame;
-            using (CancellationTokenSource idleCts = new(options.IdleTimeout))
+            using (CancellationTokenSource idleCts = new(readTimeout))
             {
                 try
                 {
@@ -119,6 +128,8 @@ internal static class Program
                     await WriteErrorSafeAsync(pipe, $"Unsupported request frame type: {frame.Type}.").ConfigureAwait(false);
                     break;
             }
+
+            hasProcessedFirstFrame = true;
         }
     }
 
