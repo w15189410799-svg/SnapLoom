@@ -10,6 +10,7 @@ namespace ScreenshotApp.App.Windows.Settings.Pages;
 public partial class CaptureSettingsView : UserControl
 {
     private readonly SettingsWindowBridge _bridge;
+    private ToolbarCustomizationSection? _toolbarCustomizationSection;
     private ExportSettingsSection? _exportSection;
     private RecordingSettingsSection? _recordingSection;
     private bool _isBinding;
@@ -20,12 +21,17 @@ public partial class CaptureSettingsView : UserControl
         _bridge = bridge;
         InitializeComponent();
 
+        _toolbarCustomizationSection = new ToolbarCustomizationSection(_bridge);
+        ToolbarCustomizationSectionHost.Content = _toolbarCustomizationSection;
+
         _exportSection = new ExportSettingsSection(_bridge);
         ExportSectionHost.Content = _exportSection;
 
         _recordingSection = new RecordingSettingsSection(_bridge);
         RecordingSectionHost.Content = _recordingSection;
     }
+
+    internal ToolbarCustomizationSection? ToolbarCustomizationSection => _toolbarCustomizationSection;
 
     internal ExportSettingsSection? ExportSection => _exportSection;
 
@@ -70,12 +76,17 @@ public partial class CaptureSettingsView : UserControl
             _isBinding = false;
         }
 
+        _toolbarCustomizationSection?.ApplySnapshot(snapshot);
         _exportSection?.ApplySnapshot(snapshot);
         _recordingSection?.ApplySnapshot(snapshot);
     }
 
     public void Cleanup()
     {
+        _toolbarCustomizationSection?.Cleanup();
+        ToolbarCustomizationSectionHost.Content = null;
+        _toolbarCustomizationSection = null;
+
         _exportSection?.Cleanup();
         ExportSectionHost.Content = null;
         _exportSection = null;

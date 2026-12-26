@@ -70,6 +70,7 @@ public sealed partial class OverlayCoordinator : IDisposable
     private readonly AnnotationSessionState _activeAnnotations = new();
 
     private SelectionSessionState? _activeSession;
+    private OverlayToolbarPreferences _overlayToolbarPreferences = OverlayToolbarPreferences.CreateDefault();
     private ColorFormatMode _preferredColorFormat = ColorFormatMode.Hex;
     private nint _previousForegroundHwnd;
     private bool _captureSuspendedNotified;
@@ -85,7 +86,8 @@ public sealed partial class OverlayCoordinator : IDisposable
         AnnotationPreferences? initialAnnotationPreferences = null,
         IOcrService? ocrService = null,
         PrivacyPreferences? initialPrivacyPreferences = null,
-        ISubRegionDetector? subRegionDetector = null)
+        ISubRegionDetector? subRegionDetector = null,
+        OverlayToolbarPreferences? initialOverlayToolbarPreferences = null)
     {
         ArgumentNullException.ThrowIfNull(monitorService);
         ArgumentNullException.ThrowIfNull(captureService);
@@ -108,6 +110,11 @@ public sealed partial class OverlayCoordinator : IDisposable
         if (initialPrivacyPreferences is not null)
         {
             ApplyPrivacyPreferences(initialPrivacyPreferences);
+        }
+
+        if (initialOverlayToolbarPreferences is not null)
+        {
+            _overlayToolbarPreferences = initialOverlayToolbarPreferences.Normalize();
         }
 
         _idleDestroyTimer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher);
@@ -140,6 +147,30 @@ public sealed partial class OverlayCoordinator : IDisposable
 
     /// <summary>外部会话互斥守卫（例如滚动长截图进行中返回 false，防止覆盖层并发冲突）。</summary>
     public Func<bool>? CanStartCaptureGuard { get; set; }
+
+    public OverlayToolbarPreferences CurrentOverlayToolbarPreferences => _overlayToolbarPreferences;
+
+    public void ApplyOverlayToolbarPreferences(OverlayToolbarPreferences preferences)
+    {
+        ArgumentNullException.ThrowIfNull(preferences);
+
+        OverlayToolbarPreferences normalized = preferences.Normalize();
+        if (_overlayToolbarPreferences.Equals(normalized))
+        {
+            return;
+        }
+
+        _overlayToolbarPreferences = normalized;
+        for (int i = 0; i < _overlayWindows.Count; i++)
+        {
+            _overlayWindows[i].ApplyToolbarPreferences(normalized);
+        }
+
+        if (_activeSession is not null)
+        {
+            RefreshAllOverlays();
+        }
+    }
 
     public AnnotationPreferences CurrentAnnotationPreferences => new()
     {

@@ -168,6 +168,7 @@ public partial class App
         TogglePrivilegeMode = () => { if (_isProcessElevated) { RestartAsStandardUser(); } else { RestartAsAdministrator(); } },
         OpenConfigDirectory = OpenConfigDirectory,
         UpdateSmartSubRegionSnap = ApplySmartSubRegionSnapFromSettings,
+        UpdateOverlayToolbarPreferences = ApplyOverlayToolbarPreferencesFromSettings,
         UpdateQueuePreferences = ApplyQueuePreferencesFromSettings,
         ShowQueueDock = () => _queueDockManager?.ShowAndRecenterDock(),
         ClearQueue = () => { _queueDockManager?.ClearQueue(); NotifySettingsWindowStateChanged(); },
@@ -262,6 +263,7 @@ public partial class App
             CanTogglePrivilege = ProcessPrivilegeHelper.IsSupportedExecutableForRestart(Environment.ProcessPath),
             ConfigDirectoryPath = configDir,
             EnableSmartSubRegionSnap = _appConfig.EnableSmartSubRegionSnap,
+            OverlayToolbarPreferences = _appConfig.OverlayToolbar,
             QueuePreferences = _appConfig.Queue,
             CurrentQueueCount = _queueDockManager?.QueueCount ?? 0,
             ScrollingPreferences = _appConfig.Scrolling,
@@ -463,6 +465,14 @@ public partial class App
             _overlayCoordinator.EnableSmartSubRegionSnap = _appConfig.EnableSmartSubRegionSnap;
         }
 
+        NotifySettingsWindowStateChanged();
+    }
+
+    private void ApplyOverlayToolbarPreferencesFromSettings(OverlayToolbarPreferences preferences)
+    {
+        ArgumentNullException.ThrowIfNull(preferences);
+        PersistConfigMutation(config => config with { OverlayToolbar = preferences.Normalize() });
+        _overlayCoordinator?.ApplyOverlayToolbarPreferences(_appConfig.OverlayToolbar);
         NotifySettingsWindowStateChanged();
     }
 

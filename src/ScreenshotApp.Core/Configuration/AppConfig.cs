@@ -400,6 +400,8 @@ public sealed record AppConfig
 
     public RecordingPreferences Recording { get; init; } = new();
 
+    public OverlayToolbarPreferences OverlayToolbar { get; init; } = OverlayToolbarPreferences.CreateDefault();
+
     public static AppConfig CreateDefault() => new AppConfig().Normalize();
 
     public TimeSpan GetIdleDestroyTimeout()
@@ -431,7 +433,8 @@ public sealed record AppConfig
             Mcp = (Mcp ?? new McpPreferences()).Normalize(),
             History = (History ?? new HistoryPreferences()).Normalize(),
             Export = (Export ?? new ExportPreferences()).Normalize(),
-            Recording = (Recording ?? new RecordingPreferences()).Normalize()
+            Recording = (Recording ?? new RecordingPreferences()).Normalize(),
+            OverlayToolbar = (OverlayToolbar ?? OverlayToolbarPreferences.CreateDefault()).Normalize()
         };
     }
 

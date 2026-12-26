@@ -238,8 +238,8 @@
               MouseLeftButtonUp="OnToolbarMouseButtonEvent"
               MouseRightButtonUp="OnToolbarMouseButtonEvent">
         <StackPanel Orientation="Vertical">
-          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <StackPanel x:Name="AnnotationExtensionHost" Orientation="Horizontal" Visibility="Visible">
+          <StackPanel x:Name="PrimaryToolbarRow" Orientation="Horizontal" VerticalAlignment="Center">
+            <StackPanel x:Name="AnnotationGroupPanel" Orientation="Horizontal" VerticalAlignment="Center">
               <Button x:Name="SelectToolButton"
                       ToolTip="选择/编辑标注 (V)"
                       Style="{StaticResource ToolbarActionButtonStyle}"
@@ -306,7 +306,6 @@
                       Click="OnLoupeToolButtonClick">
                 <Path Data="{StaticResource IconLoupeGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
               </Button>
-              <Border Width="1" Height="16" Margin="4,0" Background="#33FFFFFF" />
               <Button x:Name="UndoButton"
                       ToolTip="撤销标注 (Ctrl+Z)"
                       Style="{StaticResource ToolbarActionButtonStyle}"
@@ -321,8 +320,11 @@
                       Click="OnRedoButtonClick">
                 <Path Data="{StaticResource IconRedoGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
               </Button>
-              <Border Width="1" Height="16" Margin="4,0" Background="#33FFFFFF" />
             </StackPanel>
+
+            <Border x:Name="ToolbarGroupDivider" Width="1" Height="16" Margin="4,0" Background="#33FFFFFF" />
+
+            <StackPanel x:Name="ActionGroupPanel" Orientation="Horizontal" VerticalAlignment="Center">
 
             <Button x:Name="SmartRedactButton"
                     ToolTip="智能识别并打码敏感信息 (M)"
@@ -398,17 +400,6 @@
               </Button>
             </StackPanel>
 
-            <StackPanel x:Name="CustomActionsExtensionHost" Orientation="Horizontal" Visibility="Collapsed">
-              <Button x:Name="CustomActionsButton"
-                      ToolTip="自定义动作"
-                      Style="{StaticResource ToolbarActionButtonStyle}"
-                      Click="OnCustomActionsButtonClick">
-                <Path Data="{StaticResource IconCustomActionGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
-              </Button>
-            </StackPanel>
-
-            <Border Width="1" Height="16" Margin="4,0" Background="#33FFFFFF" />
-
             <Button x:Name="CancelButton"
                     ToolTip="取消截屏 (Esc)"
                     Style="{StaticResource ToolbarCancelButtonStyle}"
@@ -421,6 +412,16 @@
                     Click="OnCopyButtonClick">
               <Path Data="{StaticResource IconCopyOverlapRectsGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
             </Button>
+            </StackPanel>
+
+            <StackPanel x:Name="CustomActionsExtensionHost" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+              <Button x:Name="CustomActionsButton"
+                      ToolTip="自定义动作"
+                      Style="{StaticResource ToolbarActionButtonStyle}"
+                      Click="OnCustomActionsButtonClick">
+                <Path Data="{StaticResource IconCustomActionGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+              </Button>
+            </StackPanel>
           </StackPanel>
 
           <StackPanel x:Name="AnnotationStyleBar" Orientation="Vertical" Visibility="Collapsed" Margin="0,4,0,0">

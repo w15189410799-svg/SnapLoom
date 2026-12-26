@@ -33,6 +33,9 @@
       </StackPanel>
     </Border>
 
+    <!-- 截图浮窗工具栏分组自定义卡片 -->
+    <ContentControl x:Name="ToolbarCustomizationSectionHost" Focusable="False" />
+
     <!-- 多图连拍交付卡片 -->
     <Border Style="{StaticResource SettingsCardStyle}">
       <StackPanel>

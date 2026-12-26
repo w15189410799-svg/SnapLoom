@@ -43,6 +43,7 @@ public sealed partial class OverlayWindow : Window
         _coordinator = coordinator;
 
         InitializeComponent();
+        InitializeToolbarLayout();
         _colorSwatchButtons =
         [
             SwatchRedButton,
@@ -106,34 +107,6 @@ public sealed partial class OverlayWindow : Window
     private ModifierKeys CurrentModifiers => ModifiersResolverForTesting?.Invoke() ?? Keyboard.Modifiers;
 
     internal IReadOnlyList<Button> ColorSwatchButtons => _colorSwatchButtons;
-
-    internal IReadOnlyList<Button> PrimaryToolbarButtons =>
-    [
-        SelectToolButton,
-        ShapeGroupButton,
-        LineGroupButton,
-        PenToolButton,
-        HighlighterToolButton,
-        MosaicToolButton,
-        TextToolButton,
-        EraserToolButton,
-        StepCounterToolButton,
-        SpotlightToolButton,
-        LoupeToolButton,
-        UndoButton,
-        RedoButton,
-        SmartRedactButton,
-        ExtractTextButton,
-        ScrollingCaptureButton,
-        RecordingButton,
-        PinButton,
-        BeautifyButton,
-        SaveButton,
-        QuickSaveButton,
-        EnqueueButton,
-        CancelButton,
-        CopyButton
-    ];
 
     internal IReadOnlyList<Button> AnnotationGroupButtons =>
     [
@@ -357,6 +330,7 @@ public sealed partial class OverlayWindow : Window
         AnnotationStyleBar.Visibility = Visibility.Collapsed;
         ActionToolbar.Visibility = Visibility.Collapsed;
         ActionToolbarPlacement = LogicalRect.Empty;
+        _lastToolbarSelectionRect = PixelRect.Empty;
         FrozenBackgroundImage.Source = null;
 
         if (IsVisible)
@@ -434,35 +408,14 @@ public sealed partial class OverlayWindow : Window
             ActionToolbar.Visibility = Visibility.Collapsed;
             AnnotationStyleBar.Visibility = Visibility.Collapsed;
             ActionToolbarPlacement = LogicalRect.Empty;
+            _lastToolbarSelectionRect = PixelRect.Empty;
             HideTransientFeedback();
             return;
         }
 
+        _lastToolbarSelectionRect = session.Selection;
         SyncAnnotationToolbarState(annotations);
-
-        ActionToolbar.Visibility = Visibility.Visible;
-        ActionToolbar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        double width = ActionToolbar.DesiredSize.Width > 0 ? ActionToolbar.DesiredSize.Width : 548.0;
-        double height = ActionToolbar.DesiredSize.Height > 0 ? ActionToolbar.DesiredSize.Height : 36.0;
-
-        LogicalRect placement = ToolbarPlacementMath.ComputePlacement(
-            session.Selection,
-            Monitor,
-            width,
-            height);
-
-        if (placement.IsEmpty)
-        {
-            ActionToolbar.Visibility = Visibility.Collapsed;
-            ActionToolbarPlacement = LogicalRect.Empty;
-            HideTransientFeedback();
-            return;
-        }
-
-        Canvas.SetLeft(ActionToolbar, placement.X);
-        Canvas.SetTop(ActionToolbar, placement.Y);
-        ActionToolbarPlacement = placement;
-        SyncTransientFeedbackPlacement(session.Selection);
+        RelayoutActionToolbar(session.Selection);
     }
 
     private void SyncInlineTextEditor(SelectionSessionState session, AnnotationSessionState annotations)

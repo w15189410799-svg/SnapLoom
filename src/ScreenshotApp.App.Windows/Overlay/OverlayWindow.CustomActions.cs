@@ -31,10 +31,12 @@ public sealed partial class OverlayWindow
         {
             CloseCustomActionsPopupMenu();
             CustomActionsExtensionHost.Visibility = Visibility.Collapsed;
+            UpdateToolbarGroupDividerVisibility();
             return;
         }
 
         CustomActionsExtensionHost.Visibility = Visibility.Visible;
+        UpdateToolbarGroupDividerVisibility();
         CustomActionsButton.ToolTip = actions.Count == 1
             ? $"自定义动作：{FormatActionLabel(actions[0])}"
             : string.Create(CultureInfo.InvariantCulture, $"自定义动作 ({actions.Count})");
@@ -49,6 +51,7 @@ public sealed partial class OverlayWindow
             if (actions.Count == 0)
             {
                 CustomActionsExtensionHost.Visibility = Visibility.Collapsed;
+                UpdateToolbarGroupDividerVisibility();
                 return;
             }
 

@@ -141,7 +141,8 @@ public partial class App : Application, IDisposable
             initialAnnotationPreferences: _appConfig.Annotation,
             ocrService: _ocrService,
             initialPrivacyPreferences: _appConfig.Privacy,
-            subRegionDetector: subRegionDetector);
+            subRegionDetector: subRegionDetector,
+            initialOverlayToolbarPreferences: _appConfig.OverlayToolbar);
         _overlayCoordinator.EnableSmartSubRegionSnap = _appConfig.EnableSmartSubRegionSnap;
 
         _overlayCoordinator.BeforeScreenCapture += OnBeforeScreenCapture;

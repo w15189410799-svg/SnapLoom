@@ -31,8 +31,10 @@ public sealed class SettingsWindowBridge
 
     public required Action OpenConfigDirectory { get; init; }
 
-    // 采拍与导出页签选区智能子区域吸附开关回调（保持可空以确保既有单测构造零破坏兼容）
+    // 采拍与导出页签选区智能子区域吸附与浮窗工具栏自定义回调（保持可空以确保既有单测构造零破坏兼容）
     public Action<bool>? UpdateSmartSubRegionSnap { get; init; }
+
+    public Action<OverlayToolbarPreferences>? UpdateOverlayToolbarPreferences { get; init; }
 
     public required Action<QueuePreferences> UpdateQueuePreferences { get; init; }
 
