@@ -15,13 +15,17 @@ public readonly record struct MediaResourceSnapshot(
     long TotalAllocatedMfObjects,
     long TotalReleasedMfObjects,
     long TotalAllocatedWgcSessions,
-    long TotalReleasedWgcSessions)
+    long TotalReleasedWgcSessions,
+    int LiveWasapiObjects = 0,
+    long TotalAllocatedWasapiObjects = 0,
+    long TotalReleasedWasapiObjects = 0)
 {
     public bool HasAnyLiveResources =>
         LiveD3D11Objects != 0
         || LiveDxgiObjects != 0
         || LiveMfObjects != 0
-        || LiveWgcSessions != 0;
+        || LiveWgcSessions != 0
+        || LiveWasapiObjects != 0;
 }
 
 /// <summary>
@@ -46,6 +50,10 @@ public static class MediaResourceTracker
     private static long _totalAllocatedWgcSessions;
     private static long _totalReleasedWgcSessions;
 
+    private static int _liveWasapiObjects;
+    private static long _totalAllocatedWasapiObjects;
+    private static long _totalReleasedWasapiObjects;
+
     public static int LiveD3D11Objects => Volatile.Read(ref _liveD3D11Objects);
 
     public static int LiveDxgiObjects => Volatile.Read(ref _liveDxgiObjects);
@@ -54,11 +62,14 @@ public static class MediaResourceTracker
 
     public static int LiveWgcSessions => Volatile.Read(ref _liveWgcSessions);
 
+    public static int LiveWasapiObjects => Volatile.Read(ref _liveWasapiObjects);
+
     public static bool HasAnyLiveResources =>
         LiveD3D11Objects != 0
         || LiveDxgiObjects != 0
         || LiveMfObjects != 0
-        || LiveWgcSessions != 0;
+        || LiveWgcSessions != 0
+        || LiveWasapiObjects != 0;
 
     public static MediaResourceSnapshot CaptureSnapshot()
     {
@@ -74,7 +85,10 @@ public static class MediaResourceTracker
             TotalAllocatedMfObjects: Interlocked.Read(ref _totalAllocatedMfObjects),
             TotalReleasedMfObjects: Interlocked.Read(ref _totalReleasedMfObjects),
             TotalAllocatedWgcSessions: Interlocked.Read(ref _totalAllocatedWgcSessions),
-            TotalReleasedWgcSessions: Interlocked.Read(ref _totalReleasedWgcSessions));
+            TotalReleasedWgcSessions: Interlocked.Read(ref _totalReleasedWgcSessions),
+            LiveWasapiObjects: Volatile.Read(ref _liveWasapiObjects),
+            TotalAllocatedWasapiObjects: Interlocked.Read(ref _totalAllocatedWasapiObjects),
+            TotalReleasedWasapiObjects: Interlocked.Read(ref _totalReleasedWasapiObjects));
     }
 
     internal static void OnD3D11ObjectAcquired()
@@ -123,5 +137,17 @@ public static class MediaResourceTracker
     {
         Interlocked.Decrement(ref _liveWgcSessions);
         Interlocked.Increment(ref _totalReleasedWgcSessions);
+    }
+
+    internal static void OnWasapiObjectAcquired()
+    {
+        Interlocked.Increment(ref _liveWasapiObjects);
+        Interlocked.Increment(ref _totalAllocatedWasapiObjects);
+    }
+
+    internal static void OnWasapiObjectReleased()
+    {
+        Interlocked.Decrement(ref _liveWasapiObjects);
+        Interlocked.Increment(ref _totalReleasedWasapiObjects);
     }
 }

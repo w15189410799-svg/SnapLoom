@@ -1,3 +1,4 @@
+using ScreenshotApp.Platform.Abstractions.Recording;
 using ScreenshotApp.Platform.Windows.Diagnostics;
 
 namespace ScreenshotApp.Platform.Windows.Recording;
@@ -144,6 +145,74 @@ internal static class MfMediaTypeBuilder
             }
 
             attributesPtr = ptr;
+            ptr = nint.Zero;
+            return ComInteropHelper.HResultOk;
+        }
+        finally
+        {
+            ComInteropHelper.ReleaseMf(ref ptr);
+        }
+    }
+
+    public static int CreateAacOutputMediaType(int bitrateBytesPerSecond, out nint mediaTypePtr)
+    {
+        mediaTypePtr = nint.Zero;
+        int hr = MediaFoundationInterop.MFCreateMediaType(out nint ptr);
+        if (hr < 0 || ptr == nint.Zero)
+        {
+            return hr < 0 ? hr : ComInteropHelper.HResultInvalidArg;
+        }
+
+        MediaResourceTracker.OnMfObjectAcquired();
+        try
+        {
+            uint normalizedBitrate = (uint)AudioEncodingSpec.NormalizeAacBitrateBytesPerSecond(bitrateBytesPerSecond);
+            if ((hr = MediaFoundationInterop.AttributesSetGuid(ptr, MediaFoundationInterop.MfMtMajorType, MediaFoundationInterop.MfMediaTypeAudio)) < 0
+                || (hr = MediaFoundationInterop.AttributesSetGuid(ptr, MediaFoundationInterop.MfMtSubtype, MediaFoundationInterop.MfAudioFormatAac)) < 0
+                || (hr = MediaFoundationInterop.AttributesSetUInt32(ptr, MediaFoundationInterop.MfMtAudioBitsPerSample, (uint)AudioEncodingSpec.StandardBitsPerSample)) < 0
+                || (hr = MediaFoundationInterop.AttributesSetUInt32(ptr, MediaFoundationInterop.MfMtAudioSamplesPerSecond, (uint)AudioEncodingSpec.StandardSampleRate)) < 0
+                || (hr = MediaFoundationInterop.AttributesSetUInt32(ptr, MediaFoundationInterop.MfMtAudioNumChannels, (uint)AudioEncodingSpec.StandardChannels)) < 0
+                || (hr = MediaFoundationInterop.AttributesSetUInt32(ptr, MediaFoundationInterop.MfMtAudioAvgBytesPerSecond, normalizedBitrate)) < 0
+                || (hr = MediaFoundationInterop.AttributesSetUInt32(ptr, MediaFoundationInterop.MfMtAacPayloadType, MediaFoundationInterop.MfAacPayloadTypeRaw)) < 0
+                || (hr = MediaFoundationInterop.AttributesSetUInt32(ptr, MediaFoundationInterop.MfMtAacAudioProfileLevelIndication, MediaFoundationInterop.MfAacProfileLevelIndicationLcL2)) < 0)
+            {
+                return hr;
+            }
+
+            mediaTypePtr = ptr;
+            ptr = nint.Zero;
+            return ComInteropHelper.HResultOk;
+        }
+        finally
+        {
+            ComInteropHelper.ReleaseMf(ref ptr);
+        }
+    }
+
+    public static int CreatePcm16AudioInputMediaType(out nint mediaTypePtr)
+    {
+        mediaTypePtr = nint.Zero;
+        int hr = MediaFoundationInterop.MFCreateMediaType(out nint ptr);
+        if (hr < 0 || ptr == nint.Zero)
+        {
+            return hr < 0 ? hr : ComInteropHelper.HResultInvalidArg;
+        }
+
+        MediaResourceTracker.OnMfObjectAcquired();
+        try
+        {
+            if ((hr = MediaFoundationInterop.AttributesSetGuid(ptr, MediaFoundationInterop.MfMtMajorType, MediaFoundationInterop.MfMediaTypeAudio)) < 0
+                || (hr = MediaFoundationInterop.AttributesSetGuid(ptr, MediaFoundationInterop.MfMtSubtype, MediaFoundationInterop.MfAudioFormatPcm)) < 0
+                || (hr = MediaFoundationInterop.AttributesSetUInt32(ptr, MediaFoundationInterop.MfMtAudioBitsPerSample, (uint)AudioEncodingSpec.StandardBitsPerSample)) < 0
+                || (hr = MediaFoundationInterop.AttributesSetUInt32(ptr, MediaFoundationInterop.MfMtAudioSamplesPerSecond, (uint)AudioEncodingSpec.StandardSampleRate)) < 0
+                || (hr = MediaFoundationInterop.AttributesSetUInt32(ptr, MediaFoundationInterop.MfMtAudioNumChannels, (uint)AudioEncodingSpec.StandardChannels)) < 0
+                || (hr = MediaFoundationInterop.AttributesSetUInt32(ptr, MediaFoundationInterop.MfMtAudioBlockAlignment, (uint)AudioEncodingSpec.StandardBytesPerFrame)) < 0
+                || (hr = MediaFoundationInterop.AttributesSetUInt32(ptr, MediaFoundationInterop.MfMtAudioAvgBytesPerSecond, (uint)AudioEncodingSpec.StandardBytesPerSecond)) < 0)
+            {
+                return hr;
+            }
+
+            mediaTypePtr = ptr;
             ptr = nint.Zero;
             return ComInteropHelper.HResultOk;
         }

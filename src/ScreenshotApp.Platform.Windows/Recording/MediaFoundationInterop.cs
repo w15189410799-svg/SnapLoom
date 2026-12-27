@@ -13,6 +13,7 @@ internal static unsafe partial class MediaFoundationInterop
     public const uint MftEnumFlagSyncMft = 0x00000001u;
     public const uint MftEnumFlagAsyncMft = 0x00000002u;
     public const uint MftEnumFlagHardware = 0x00000004u;
+    public const uint MftEnumFlagLocalMft = 0x00000010u;
     public const uint MftEnumFlagSortAndFilter = 0x00000040u;
 
     public const uint MfVideoInterlaceProgressive = 2u;
@@ -23,15 +24,28 @@ internal static unsafe partial class MediaFoundationInterop
 
     public const uint AvEncCommonRateControlModeQuality = 3u;
     public const uint AvEncH264VProfileBase = 66u;
+    public const uint MfAacPayloadTypeRaw = 0u;
+    public const uint MfAacProfileLevelIndicationLcL2 = 0x29u;
 
     public static readonly Guid MftCategoryVideoEncoder = new("f79eac7d-e545-4387-bdee-d647d7bde42a");
+    public static readonly Guid MftCategoryAudioEncoder = new("91c64bd0-f91e-4d8c-9276-db248279d975");
 
     public static readonly Guid MfMediaTypeVideo = new("73646976-0000-0010-8000-00aa00389b71");
+    public static readonly Guid MfMediaTypeAudio = new("73647561-0000-0010-8000-00aa00389b71");
     public static readonly Guid MfVideoFormatNv12 = new("3231564e-0000-0010-8000-00aa00389b71");
     public static readonly Guid MfVideoFormatH264 = new("34363248-0000-0010-8000-00aa00389b71");
+    public static readonly Guid MfAudioFormatPcm = new("00000001-0000-0010-8000-00aa00389b71");
+    public static readonly Guid MfAudioFormatAac = new("00001610-0000-0010-8000-00aa00389b71");
 
     public static readonly Guid MfMtMajorType = new("48eba18e-f8c9-4687-bf11-0a74c9f96a8f");
     public static readonly Guid MfMtSubtype = new("f7e34c9a-42e8-4714-b74b-cb29d72c35e5");
+    public static readonly Guid MfMtAudioNumChannels = new("37e48bf5-645e-4c5b-89de-ada9e29b696a");
+    public static readonly Guid MfMtAudioSamplesPerSecond = new("5faeeae7-0290-4c31-9e8a-c534f68d9dba");
+    public static readonly Guid MfMtAudioAvgBytesPerSecond = new("1aab75c8-cfef-451c-ab95-ac034b8e1731");
+    public static readonly Guid MfMtAudioBlockAlignment = new("322de230-9eeb-43bd-ab7a-ff412251541d");
+    public static readonly Guid MfMtAudioBitsPerSample = new("f2deb57f-40fa-4764-aa33-ed4f2d1ff669");
+    public static readonly Guid MfMtAacPayloadType = new("bfbabe79-7434-4d1c-94f0-72a3b9e17188");
+    public static readonly Guid MfMtAacAudioProfileLevelIndication = new("7632f0e6-9538-4d61-acda-ea29c8c14456");
     public static readonly Guid MfMtFrameSize = new("1652c33d-d6b2-4012-b834-72030849a37d");
     public static readonly Guid MfMtFrameRate = new("c459a2e8-3d2c-4e44-b132-fee5156c7bb0");
     public static readonly Guid MfMtInterlaceMode = new("e2724bb8-e676-4806-b4b2-a8d6efb44ccd");

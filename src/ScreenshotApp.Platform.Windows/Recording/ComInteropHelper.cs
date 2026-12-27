@@ -88,4 +88,14 @@ internal static unsafe class ComInteropHelper
             MediaResourceTracker.OnWgcSessionReleased();
         }
     }
+
+    public static void ReleaseWasapi(ref nint ptr)
+    {
+        nint current = Interlocked.Exchange(ref ptr, nint.Zero);
+        if (current != nint.Zero)
+        {
+            _ = ReleaseRaw(current);
+            MediaResourceTracker.OnWasapiObjectReleased();
+        }
+    }
 }

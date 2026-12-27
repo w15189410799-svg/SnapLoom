@@ -14,15 +14,14 @@ public sealed unsafe class MfH264Mp4Encoder : IMp4Nv12Encoder
 {
     public const int DefaultQuality = 78;
 
-    private const int HResultDiskFull = unchecked((int)0x80070070);
-    private const int HResultHandleDiskFull = unchecked((int)0x80070027);
-
+    private readonly object _writeLock = new();
     private readonly int _expectedNv12Bytes;
     private nint _sinkWriter;
     private uint _streamIndex;
+    private uint _audioStreamIndex;
     private bool _mfStarted;
     private bool _finalized;
-    private int _disposed;
+    private bool _disposed;
 
     public MfH264Mp4Encoder(
         string outputFilePath,
@@ -30,7 +29,9 @@ public sealed unsafe class MfH264Mp4Encoder : IMp4Nv12Encoder
         int height,
         int fps,
         int quality = DefaultQuality,
-        bool allowHardware = true)
+        bool allowHardware = true,
+        bool enableAudio = false,
+        int audioBitrateBytesPerSecond = AudioEncodingSpec.DefaultAacBitrateBytesPerSecond)
     {
         if (string.IsNullOrWhiteSpace(outputFilePath))
         {
@@ -76,6 +77,15 @@ public sealed unsafe class MfH264Mp4Encoder : IMp4Nv12Encoder
                 probe.DiagnosticSummary);
         }
 
+        if (enableAudio && !probe.IsAacAvailable)
+        {
+            throw new RecordingOperationException(
+                RecordingErrorCode.EncoderInitFailed,
+                "当前系统未检测到可用的 Media Foundation AAC 音频编码器，无法开启 MP4 系统内录。");
+        }
+
+        HasAudioStream = enableAudio;
+
         string fullPath = Path.GetFullPath(outputFilePath);
         string? directory = Path.GetDirectoryName(fullPath);
         if (!string.IsNullOrEmpty(directory))
@@ -91,7 +101,7 @@ public sealed unsafe class MfH264Mp4Encoder : IMp4Nv12Encoder
             if (startupHr < 0)
             {
                 throw new RecordingOperationException(
-                    MapInitErrorCode(startupHr),
+                    MfSampleWriterHelper.MapInitErrorCode(startupHr),
                     $"MediaFoundation MFStartup 失败（HRESULT=0x{startupHr:X8}）。",
                     startupHr);
             }
@@ -104,7 +114,19 @@ public sealed unsafe class MfH264Mp4Encoder : IMp4Nv12Encoder
             int lastHr = ComInteropHelper.HResultOk;
 
             if (tryHardware
-                && TryInitializeSinkWriter(fullPath, width, height, fps, clampedQuality, enableHardware: true, out _sinkWriter, out _streamIndex, out lastHr))
+                && TryInitializeSinkWriter(
+                    fullPath,
+                    width,
+                    height,
+                    fps,
+                    clampedQuality,
+                    enableHardware: true,
+                    enableAudio,
+                    audioBitrateBytesPerSecond,
+                    out _sinkWriter,
+                    out _streamIndex,
+                    out _audioStreamIndex,
+                    out lastHr))
             {
                 UsedHardwareEncoder = true;
                 return;
@@ -112,18 +134,30 @@ public sealed unsafe class MfH264Mp4Encoder : IMp4Nv12Encoder
 
             if (tryHardware)
             {
-                TryDeletePartialFile(fullPath);
+                MfSampleWriterHelper.TryDeletePartialFile(fullPath);
             }
 
-            if (TryInitializeSinkWriter(fullPath, width, height, fps, clampedQuality, enableHardware: false, out _sinkWriter, out _streamIndex, out lastHr))
+            if (TryInitializeSinkWriter(
+                fullPath,
+                width,
+                height,
+                fps,
+                clampedQuality,
+                enableHardware: false,
+                enableAudio,
+                audioBitrateBytesPerSecond,
+                out _sinkWriter,
+                out _streamIndex,
+                out _audioStreamIndex,
+                out lastHr))
             {
                 UsedHardwareEncoder = false;
                 return;
             }
 
-            TryDeletePartialFile(fullPath);
+            MfSampleWriterHelper.TryDeletePartialFile(fullPath);
             throw new RecordingOperationException(
-                MapInitErrorCode(lastHr),
+                MfSampleWriterHelper.MapInitErrorCode(lastHr),
                 $"MediaFoundation H.264 编码器初始化失败（HRESULT=0x{lastHr:X8}）。",
                 lastHr);
         }
@@ -136,14 +170,10 @@ public sealed unsafe class MfH264Mp4Encoder : IMp4Nv12Encoder
 
     public bool UsedHardwareEncoder { get; }
 
+    public bool HasAudioStream { get; }
+
     public void WriteNv12Frame(ReadOnlySpan<byte> nv12Bytes, long sampleTimeHns, long sampleDurationHns)
     {
-        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-        if (_finalized)
-        {
-            throw new InvalidOperationException("MP4 编码器已完成封装，不能继续写入帧。");
-        }
-
         if (nv12Bytes.Length != _expectedNv12Bytes)
         {
             throw new ArgumentException(
@@ -156,93 +186,98 @@ public sealed unsafe class MfH264Mp4Encoder : IMp4Nv12Encoder
             throw new ArgumentOutOfRangeException(nameof(sampleDurationHns), sampleDurationHns, "帧时长（100ns 单位）必须大于 0。");
         }
 
-        nint bufferPtr = nint.Zero;
-        nint samplePtr = nint.Zero;
-
-        try
+        lock (_writeLock)
         {
-            int hr = MediaFoundationInterop.MFCreateMemoryBuffer((uint)_expectedNv12Bytes, out bufferPtr);
-            if (hr < 0 || bufferPtr == nint.Zero)
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_finalized)
             {
-                throw CreateWriteException("创建 IMFMediaBuffer 失败", hr);
+                throw new InvalidOperationException("MP4 编码器已完成封装，不能继续写入帧。");
             }
 
-            MediaResourceTracker.OnMfObjectAcquired();
-
-            hr = MediaFoundationInterop.BufferLock(bufferPtr, out byte* destPtr, out uint maxLength, out _);
-            if (hr < 0 || destPtr is null || maxLength < (uint)_expectedNv12Bytes)
-            {
-                throw CreateWriteException("锁定 IMFMediaBuffer 失败", hr);
-            }
-
-            try
-            {
-                nv12Bytes.CopyTo(new Span<byte>(destPtr, _expectedNv12Bytes));
-            }
-            finally
-            {
-                _ = MediaFoundationInterop.BufferUnlock(bufferPtr);
-            }
-
-            hr = MediaFoundationInterop.BufferSetCurrentLength(bufferPtr, (uint)_expectedNv12Bytes);
-            if (hr < 0)
-            {
-                throw CreateWriteException("设置 IMFMediaBuffer 长度失败", hr);
-            }
-
-            hr = MediaFoundationInterop.MFCreateSample(out samplePtr);
-            if (hr < 0 || samplePtr == nint.Zero)
-            {
-                throw CreateWriteException("创建 IMFSample 失败", hr);
-            }
-
-            MediaResourceTracker.OnMfObjectAcquired();
-
-            if ((hr = MediaFoundationInterop.SampleAddBuffer(samplePtr, bufferPtr)) < 0
-                || (hr = MediaFoundationInterop.SampleSetSampleTime(samplePtr, sampleTimeHns)) < 0
-                || (hr = MediaFoundationInterop.SampleSetSampleDuration(samplePtr, sampleDurationHns)) < 0
-                || (hr = MediaFoundationInterop.SinkWriterWriteSample(_sinkWriter, _streamIndex, samplePtr)) < 0)
-            {
-                throw CreateWriteException("写入 H.264 视频帧失败", hr);
-            }
+            MfSampleWriterHelper.WriteBytesSample(
+                _sinkWriter,
+                _streamIndex,
+                nv12Bytes,
+                sampleTimeHns,
+                sampleDurationHns,
+                "写入 H.264 视频帧失败");
         }
-        finally
+    }
+
+    public void WritePcm16Audio(ReadOnlySpan<byte> pcm16Bytes, long sampleTimeHns, long sampleDurationHns)
+    {
+        if (!HasAudioStream)
         {
-            ComInteropHelper.ReleaseMf(ref samplePtr);
-            ComInteropHelper.ReleaseMf(ref bufferPtr);
+            throw new InvalidOperationException("当前 MP4 编码器未启用音频流，不能写入 PCM16 音频帧。");
+        }
+
+        if (pcm16Bytes.IsEmpty || pcm16Bytes.Length % AudioEncodingSpec.StandardBytesPerFrame != 0)
+        {
+            throw new ArgumentException(
+                $"PCM16 立体声音频字节数必须为非零且是 {AudioEncodingSpec.StandardBytesPerFrame} 的整数倍，实际为 {pcm16Bytes.Length}。",
+                nameof(pcm16Bytes));
+        }
+
+        if (sampleDurationHns <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(sampleDurationHns), sampleDurationHns, "音频样本时长（100ns 单位）必须大于 0。");
+        }
+
+        lock (_writeLock)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_finalized)
+            {
+                throw new InvalidOperationException("MP4 编码器已完成封装，不能继续写入音频帧。");
+            }
+
+            MfSampleWriterHelper.WriteBytesSample(
+                _sinkWriter,
+                _audioStreamIndex,
+                pcm16Bytes,
+                sampleTimeHns,
+                sampleDurationHns,
+                "写入 AAC 音频帧失败");
         }
     }
 
     public void FinalizeVideo()
     {
-        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-        if (_finalized)
+        lock (_writeLock)
         {
-            return;
-        }
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_finalized)
+            {
+                return;
+            }
 
-        _finalized = true;
-        int hr = MediaFoundationInterop.SinkWriterFinalize(_sinkWriter);
-        if (hr < 0)
-        {
-            throw CreateWriteException("封装 MP4 视频尾部（Finalize）失败", hr);
+            _finalized = true;
+            int hr = MediaFoundationInterop.SinkWriterFinalize(_sinkWriter);
+            if (hr < 0)
+            {
+                throw MfSampleWriterHelper.CreateWriteException("封装 MP4 视频尾部（Finalize）失败", hr);
+            }
         }
     }
 
     public void Dispose()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        lock (_writeLock)
         {
-            return;
-        }
+            if (_disposed)
+            {
+                return;
+            }
 
-        ComInteropHelper.ReleaseMf(ref _sinkWriter);
+            _disposed = true;
+            ComInteropHelper.ReleaseMf(ref _sinkWriter);
 
-        if (_mfStarted)
-        {
-            _mfStarted = false;
-            _ = MediaFoundationInterop.MFShutdown();
-            MediaResourceTracker.OnMfObjectReleased();
+            if (_mfStarted)
+            {
+                _mfStarted = false;
+                _ = MediaFoundationInterop.MFShutdown();
+                MediaResourceTracker.OnMfObjectReleased();
+            }
         }
     }
 
@@ -253,18 +288,24 @@ public sealed unsafe class MfH264Mp4Encoder : IMp4Nv12Encoder
         int fps,
         int quality,
         bool enableHardware,
+        bool enableAudio,
+        int audioBitrateBytesPerSecond,
         out nint sinkWriterPtr,
-        out uint streamIndex,
+        out uint videoStreamIndex,
+        out uint audioStreamIndex,
         out int lastHr)
     {
         sinkWriterPtr = nint.Zero;
-        streamIndex = 0;
+        videoStreamIndex = 0;
+        audioStreamIndex = 0;
 
         nint writerAttrs = nint.Zero;
         nint writerPtr = nint.Zero;
         nint outputType = nint.Zero;
         nint inputType = nint.Zero;
         nint encodingParams = nint.Zero;
+        nint audioOutputType = nint.Zero;
+        nint audioInputType = nint.Zero;
 
         try
         {
@@ -282,15 +323,26 @@ public sealed unsafe class MfH264Mp4Encoder : IMp4Nv12Encoder
             MediaResourceTracker.OnMfObjectAcquired();
 
             if ((lastHr = MfMediaTypeBuilder.CreateOutputH264MediaType(width, height, fps, out outputType)) < 0
-                || (lastHr = MediaFoundationInterop.SinkWriterAddStream(writerPtr, outputType, out streamIndex)) < 0
+                || (lastHr = MediaFoundationInterop.SinkWriterAddStream(writerPtr, outputType, out videoStreamIndex)) < 0
                 || (lastHr = MfMediaTypeBuilder.CreateInputNv12MediaType(width, height, fps, out inputType)) < 0
                 || (lastHr = MfMediaTypeBuilder.CreateEncodingParameters(quality, out encodingParams)) < 0
-                || (lastHr = MediaFoundationInterop.SinkWriterSetInputMediaType(writerPtr, streamIndex, inputType, encodingParams)) < 0)
+                || (lastHr = MediaFoundationInterop.SinkWriterSetInputMediaType(writerPtr, videoStreamIndex, inputType, encodingParams)) < 0)
             {
                 return false;
             }
 
-            TryApplyBestEffortEncoderTuning(writerPtr, streamIndex);
+            TryApplyBestEffortEncoderTuning(writerPtr, videoStreamIndex);
+
+            if (enableAudio)
+            {
+                if ((lastHr = MfMediaTypeBuilder.CreateAacOutputMediaType(audioBitrateBytesPerSecond, out audioOutputType)) < 0
+                    || (lastHr = MediaFoundationInterop.SinkWriterAddStream(writerPtr, audioOutputType, out audioStreamIndex)) < 0
+                    || (lastHr = MfMediaTypeBuilder.CreatePcm16AudioInputMediaType(out audioInputType)) < 0
+                    || (lastHr = MediaFoundationInterop.SinkWriterSetInputMediaType(writerPtr, audioStreamIndex, audioInputType, nint.Zero)) < 0)
+                {
+                    return false;
+                }
+            }
 
             if ((lastHr = MediaFoundationInterop.SinkWriterBeginWriting(writerPtr)) < 0)
             {
@@ -303,11 +355,14 @@ public sealed unsafe class MfH264Mp4Encoder : IMp4Nv12Encoder
         }
         finally
         {
+            // 释放顺序：严格先释放 IMFSinkWriter，再释放 IMFMediaType 与 IMFAttributes
+            ComInteropHelper.ReleaseMf(ref writerPtr);
+            ComInteropHelper.ReleaseMf(ref audioInputType);
+            ComInteropHelper.ReleaseMf(ref audioOutputType);
             ComInteropHelper.ReleaseMf(ref encodingParams);
             ComInteropHelper.ReleaseMf(ref inputType);
             ComInteropHelper.ReleaseMf(ref outputType);
             ComInteropHelper.ReleaseMf(ref writerAttrs);
-            ComInteropHelper.ReleaseMf(ref writerPtr);
         }
     }
 
@@ -337,41 +392,6 @@ public sealed unsafe class MfH264Mp4Encoder : IMp4Nv12Encoder
         finally
         {
             ComInteropHelper.ReleaseMf(ref codecApiPtr);
-        }
-    }
-
-    private static RecordingErrorCode MapInitErrorCode(int hr)
-    {
-        return hr switch
-        {
-            HResultDiskFull or HResultHandleDiskFull => RecordingErrorCode.DiskFull,
-            ComInteropHelper.HResultModNotFound or ComInteropHelper.HResultNotImplemented => RecordingErrorCode.MediaFeaturePackMissing,
-            _ => RecordingErrorCode.EncoderInitFailed
-        };
-    }
-
-    private static RecordingOperationException CreateWriteException(string action, int hr)
-    {
-        RecordingErrorCode code = hr is HResultDiskFull or HResultHandleDiskFull
-            ? RecordingErrorCode.DiskFull
-            : RecordingErrorCode.EncoderInitFailed;
-        return new RecordingOperationException(code, $"{action}（HRESULT=0x{hr:X8}）。", hr);
-    }
-
-    private static void TryDeletePartialFile(string filePath)
-    {
-        try
-        {
-            if (File.Exists(filePath))
-            {
-                File.Delete(filePath);
-            }
-        }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
-        {
         }
     }
 }

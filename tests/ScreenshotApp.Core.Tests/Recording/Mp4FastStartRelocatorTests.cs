@@ -246,6 +246,138 @@ public sealed class Mp4FastStartRelocatorTests
         }
     }
 
+    [Fact]
+    public void Relocate_DualTrackMp4WithStco_PatchesBothVideoAndAudioTracks()
+    {
+        string tempDir = CreateTempDir();
+        try
+        {
+            string mp4Path = Path.Combine(tempDir, "dual_stco.mp4");
+            byte[] ftyp = BuildBox("ftyp", Encoding.ASCII.GetBytes("mp42\0\0\0\0mp42isom"));
+            byte[] mdat = BuildBox("mdat", new byte[1024]);
+
+            uint videoOff0 = (uint)(ftyp.Length + 8);
+            uint videoOff1 = (uint)(ftyp.Length + 8 + 256);
+            uint audioOff0 = (uint)(ftyp.Length + 8 + 512);
+            uint audioOff1 = (uint)(ftyp.Length + 8 + 768);
+
+            byte[] videoTrack = WrapTypedStblTrack("vide", BuildStco(videoOff0, videoOff1));
+            byte[] audioTrack = WrapTypedStblTrack("soun", BuildStco(audioOff0, audioOff1));
+            byte[] moov = BuildBox("moov", Concat(videoTrack, audioTrack));
+
+            File.WriteAllBytes(mp4Path, Concat(ftyp, mdat, moov));
+
+            Mp4FastStartResult result = Mp4FastStartRelocator.Relocate(mp4Path);
+            Assert.Equal(Mp4FastStartStatus.Relocated, result.Status);
+
+            byte[] relocated = File.ReadAllBytes(mp4Path);
+            List<(string Type, long Offset, long Size, int HeaderSize)> atoms = ParseTopLevelBoxes(relocated);
+            Assert.Equal(["ftyp", "moov", "mdat"], atoms.Select(static a => a.Type).ToArray());
+
+            ReadOnlySpan<byte> relocatedMoov = relocated.AsSpan((int)atoms[1].Offset, (int)atoms[1].Size);
+            List<uint[]> allStcos = ReadAllStcoOffsets(relocatedMoov);
+            Assert.Equal(2, allStcos.Count);
+            Assert.Equal([videoOff0 + (uint)moov.Length, videoOff1 + (uint)moov.Length], allStcos[0]);
+            Assert.Equal([audioOff0 + (uint)moov.Length, audioOff1 + (uint)moov.Length], allStcos[1]);
+        }
+        finally
+        {
+            TryDeleteDirectory(tempDir);
+        }
+    }
+
+    [Fact]
+    public void Relocate_DualTrackMp4WithCo64_PatchesBothVideoAndAudio64BitOffsets()
+    {
+        string tempDir = CreateTempDir();
+        try
+        {
+            string mp4Path = Path.Combine(tempDir, "dual_co64.mp4");
+            byte[] ftyp = BuildBox("ftyp", Encoding.ASCII.GetBytes("isom\0\0\x02\0isomiso2mp41"));
+            byte[] mdat64 = BuildExtended64Box("mdat", new byte[1024]);
+
+            ulong videoOff0 = (ulong)(ftyp.Length + 16);
+            ulong videoOff1 = (ulong)(ftyp.Length + 16 + 300);
+            ulong audioOff0 = (ulong)(ftyp.Length + 16 + 600);
+            ulong audioOff1 = (ulong)(ftyp.Length + 16 + 900);
+
+            byte[] videoTrack = WrapTypedStblTrack("vide", BuildCo64(videoOff0, videoOff1));
+            byte[] audioTrack = WrapTypedStblTrack("soun", BuildCo64(audioOff0, audioOff1));
+            byte[] moov = BuildBox("moov", Concat(videoTrack, audioTrack));
+
+            File.WriteAllBytes(mp4Path, Concat(ftyp, mdat64, moov));
+
+            Mp4FastStartResult result = Mp4FastStartRelocator.Relocate(mp4Path);
+            Assert.Equal(Mp4FastStartStatus.Relocated, result.Status);
+
+            byte[] relocated = File.ReadAllBytes(mp4Path);
+            List<(string Type, long Offset, long Size, int HeaderSize)> atoms = ParseTopLevelBoxes(relocated);
+            Assert.Equal(["ftyp", "moov", "mdat"], atoms.Select(static a => a.Type).ToArray());
+
+            ReadOnlySpan<byte> relocatedMoov = relocated.AsSpan((int)atoms[1].Offset, (int)atoms[1].Size);
+            List<ulong[]> allCo64s = ReadAllCo64Offsets(relocatedMoov);
+            Assert.Equal(2, allCo64s.Count);
+            Assert.Equal([videoOff0 + (ulong)moov.Length, videoOff1 + (ulong)moov.Length], allCo64s[0]);
+            Assert.Equal([audioOff0 + (ulong)moov.Length, audioOff1 + (ulong)moov.Length], allCo64s[1]);
+        }
+        finally
+        {
+            TryDeleteDirectory(tempDir);
+        }
+    }
+
+    [Fact]
+    public void Relocate_SingleTrackM4aAudioFile_MovesMoovBeforeMdatAndIsIdempotent()
+    {
+        string tempDir = CreateTempDir();
+        try
+        {
+            string m4aPath = Path.Combine(tempDir, "audio_only.m4a");
+            byte[] ftyp = BuildBox("ftyp", Encoding.ASCII.GetBytes("M4A \0\0\0\0M4A mp42isom"));
+            byte[] mdatPayload = new byte[256];
+            for (int i = 0; i < mdatPayload.Length; i++)
+            {
+                mdatPayload[i] = (byte)(i ^ 0xA5);
+            }
+
+            byte[] mdat = BuildBox("mdat", mdatPayload);
+            uint audioOff0 = (uint)(ftyp.Length + 8);
+            uint audioOff1 = (uint)(ftyp.Length + 8 + 128);
+            byte[] moov = BuildBox("moov", WrapTypedStblTrack("soun", BuildStco(audioOff0, audioOff1)));
+
+            File.WriteAllBytes(m4aPath, Concat(ftyp, mdat, moov));
+
+            Mp4FastStartResult first = Mp4FastStartRelocator.Relocate(m4aPath);
+            Assert.Equal(Mp4FastStartStatus.Relocated, first.Status);
+
+            byte[] relocated = File.ReadAllBytes(m4aPath);
+            List<(string Type, long Offset, long Size, int HeaderSize)> atoms = ParseTopLevelBoxes(relocated);
+            Assert.Equal(["ftyp", "moov", "mdat"], atoms.Select(static a => a.Type).ToArray());
+            Assert.Equal(mdatPayload, relocated.AsSpan((int)(atoms[2].Offset + atoms[2].HeaderSize), mdatPayload.Length).ToArray());
+
+            ReadOnlySpan<byte> relocatedMoov = relocated.AsSpan((int)atoms[1].Offset, (int)atoms[1].Size);
+            Assert.Equal([audioOff0 + (uint)moov.Length, audioOff1 + (uint)moov.Length], ReadFirstStcoOffsets(relocatedMoov));
+
+            Mp4FastStartResult second = Mp4FastStartRelocator.Relocate(m4aPath);
+            Assert.Equal(Mp4FastStartStatus.AlreadyFastStart, second.Status);
+        }
+        finally
+        {
+            TryDeleteDirectory(tempDir);
+        }
+    }
+
+    private static byte[] WrapTypedStblTrack(string handlerType, byte[] chunkTableBox)
+    {
+        byte[] hdlrPayload = new byte[24];
+        Encoding.ASCII.GetBytes(handlerType, hdlrPayload.AsSpan(8, 4));
+        byte[] hdlr = BuildBox("hdlr", hdlrPayload);
+        byte[] stbl = BuildBox("stbl", chunkTableBox);
+        byte[] minf = BuildBox("minf", stbl);
+        byte[] mdia = BuildBox("mdia", Concat(hdlr, minf));
+        return BuildBox("trak", mdia);
+    }
+
     private static byte[] WrapStblTrack(byte[] chunkTableBox)
     {
         byte[] stbl = BuildBox("stbl", chunkTableBox);
@@ -346,17 +478,67 @@ public sealed class Mp4FastStartRelocatorTests
 
     private static ulong[] ReadFirstCo64Offsets(ReadOnlySpan<byte> moov)
     {
-        int idx = moov.IndexOf("co64"u8);
-        Assert.True(idx >= 4);
-        int payloadStart = idx + 4;
-        uint count = BinaryPrimitives.ReadUInt32BigEndian(moov.Slice(payloadStart + 4, 4));
-        ulong[] values = new ulong[count];
-        for (int i = 0; i < count; i++)
+        List<ulong[]> tables = ReadAllCo64Offsets(moov);
+        Assert.NotEmpty(tables);
+        return tables[0];
+    }
+
+    private static List<uint[]> ReadAllStcoOffsets(ReadOnlySpan<byte> moov)
+    {
+        List<uint[]> results = [];
+        int searchOffset = 0;
+        while (searchOffset < moov.Length)
         {
-            values[i] = BinaryPrimitives.ReadUInt64BigEndian(moov.Slice(payloadStart + 8 + (i * 8), 8));
+            int rel = moov[searchOffset..].IndexOf("stco"u8);
+            if (rel < 0)
+            {
+                break;
+            }
+
+            int idx = searchOffset + rel;
+            Assert.True(idx >= 4);
+            int payloadStart = idx + 4;
+            uint count = BinaryPrimitives.ReadUInt32BigEndian(moov.Slice(payloadStart + 4, 4));
+            uint[] values = new uint[count];
+            for (int i = 0; i < count; i++)
+            {
+                values[i] = BinaryPrimitives.ReadUInt32BigEndian(moov.Slice(payloadStart + 8 + (i * 4), 4));
+            }
+
+            results.Add(values);
+            searchOffset = payloadStart + 8 + (int)(count * 4);
         }
 
-        return values;
+        return results;
+    }
+
+    private static List<ulong[]> ReadAllCo64Offsets(ReadOnlySpan<byte> moov)
+    {
+        List<ulong[]> results = [];
+        int searchOffset = 0;
+        while (searchOffset < moov.Length)
+        {
+            int rel = moov[searchOffset..].IndexOf("co64"u8);
+            if (rel < 0)
+            {
+                break;
+            }
+
+            int idx = searchOffset + rel;
+            Assert.True(idx >= 4);
+            int payloadStart = idx + 4;
+            uint count = BinaryPrimitives.ReadUInt32BigEndian(moov.Slice(payloadStart + 4, 4));
+            ulong[] values = new ulong[count];
+            for (int i = 0; i < count; i++)
+            {
+                values[i] = BinaryPrimitives.ReadUInt64BigEndian(moov.Slice(payloadStart + 8 + (i * 8), 8));
+            }
+
+            results.Add(values);
+            searchOffset = payloadStart + 8 + (int)(count * 8);
+        }
+
+        return results;
     }
 
     private static string CreateTempDir()

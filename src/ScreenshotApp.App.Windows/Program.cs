@@ -103,7 +103,8 @@ public static class Program
             Console.Error.WriteLine(
                 $"[RecorderWorker] Native resource leak detected on exit: " +
                 $"D3D11={snapshot.LiveD3D11Objects}, DXGI={snapshot.LiveDxgiObjects}, " +
-                $"MF={snapshot.LiveMfObjects}, WGC={snapshot.LiveWgcSessions}, LiveDIBs={GdiResourceTracker.LiveDIBs}.");
+                $"MF={snapshot.LiveMfObjects}, WGC={snapshot.LiveWgcSessions}, " +
+                $"WASAPI={snapshot.LiveWasapiObjects}, LiveDIBs={GdiResourceTracker.LiveDIBs}.");
             return 2;
         }
 

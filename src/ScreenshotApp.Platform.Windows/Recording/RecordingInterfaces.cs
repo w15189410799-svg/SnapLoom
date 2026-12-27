@@ -20,15 +20,29 @@ public interface IRecordingFrameSource : IDisposable
 }
 
 /// <summary>
-/// 原生 NV12 → H.264 MP4 编码器抽象（由调用方提供已转好的 BT.709 NV12 帧，保持 Platform.Windows 零 Core 依赖）。
+/// 原生 NV12 → H.264 MP4 编码器抽象（由调用方提供已转好的 BT.709 NV12 视频帧与可选 48kHz/2ch/16-bit PCM 音频帧，保持 Platform.Windows 零 Core 依赖）。
 /// </summary>
 public interface IMp4Nv12Encoder : IDisposable
 {
     bool UsedHardwareEncoder { get; }
 
+    bool HasAudioStream { get; }
+
     void WriteNv12Frame(ReadOnlySpan<byte> nv12Bytes, long sampleTimeHns, long sampleDurationHns);
 
+    void WritePcm16Audio(ReadOnlySpan<byte> pcm16Bytes, long sampleTimeHns, long sampleDurationHns);
+
     void FinalizeVideo();
+}
+
+/// <summary>
+/// 独立单流音频文件编码器抽象（接收 48kHz / 2ch / 16-bit PCM 音频帧，输出 .m4a 等音频文件）。
+/// </summary>
+public interface IAudioFileEncoder : IDisposable
+{
+    void WritePcm16(ReadOnlySpan<byte> pcm16Bytes, long sampleTimeHns, long sampleDurationHns);
+
+    void FinalizeAudio();
 }
 
 /// <summary>

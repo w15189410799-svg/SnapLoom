@@ -36,7 +36,7 @@ public static class Mp4FastStartRelocator
     {
         if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
         {
-            return new Mp4FastStartResult(Mp4FastStartStatus.SkippedSafely, "目标 MP4 文件不存在。");
+            return new Mp4FastStartResult(Mp4FastStartStatus.SkippedSafely, "目标 MP4/M4A 文件不存在。");
         }
 
         string fullPath = Path.GetFullPath(filePath);
@@ -164,7 +164,7 @@ public static class Mp4FastStartRelocator
 
         if (atoms.Count == 0 || atoms[0].Type != Mp4BoxPatcher.BoxFtyp)
         {
-            error = "MP4 首个顶层盒不是 ftyp，跳过 FastStart 重排。";
+            error = "MP4/M4A 首个顶层盒不是 ftyp，跳过 FastStart 重排。";
             return false;
         }
 
@@ -231,7 +231,7 @@ public static class Mp4FastStartRelocator
             int read = source.Read(buffer, 0, toRead);
             if (read == 0)
             {
-                throw new EndOfStreamException("拷贝 MP4 数据区段时提前遇到文件尾。");
+                throw new EndOfStreamException("拷贝 MP4/M4A 数据区段时提前遇到文件尾。");
             }
 
             destination.Write(buffer, 0, read);

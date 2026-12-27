@@ -253,6 +253,8 @@ public sealed class RecorderWorkerHostReviewFixesTests : IDisposable
 
         public bool UsedHardwareEncoder => Inner.UsedHardwareEncoder;
 
+        public bool HasAudioStream => Inner.HasAudioStream;
+
         public void WriteNv12Frame(ReadOnlySpan<byte> nv12Bytes, long sampleTimeHns, long sampleDurationHns)
         {
             bool isDuplicate = _previousBytes is not null && nv12Bytes.SequenceEqual(_previousBytes);
@@ -268,6 +270,9 @@ public sealed class RecorderWorkerHostReviewFixesTests : IDisposable
 
             Inner.WriteNv12Frame(nv12Bytes, sampleTimeHns, sampleDurationHns);
         }
+
+        public void WritePcm16Audio(ReadOnlySpan<byte> pcm16Bytes, long sampleTimeHns, long sampleDurationHns) =>
+            Inner.WritePcm16Audio(pcm16Bytes, sampleTimeHns, sampleDurationHns);
 
         public void FinalizeVideo() => Inner.FinalizeVideo();
 
