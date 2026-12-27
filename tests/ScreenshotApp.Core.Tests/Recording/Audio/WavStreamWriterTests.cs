@@ -88,6 +88,56 @@ public sealed class WavStreamWriterTests : IDisposable
         AssertValidStandardWavHeader(ms.ToArray(), expectedDataBytes: 8u);
     }
 
+    [Fact]
+    public void Constructor_WhenHeaderWriteThrowsIOException_DisposesOwnedStreamOnlyWhenNotLeftOpen()
+    {
+        FaultyHeaderStream ownedStream = new();
+        Assert.Throws<IOException>(() => new WavStreamWriter(ownedStream, leaveOpen: false));
+        Assert.True(ownedStream.IsDisposed);
+
+        FaultyHeaderStream borrowedStream = new();
+        Assert.Throws<IOException>(() => new WavStreamWriter(borrowedStream, leaveOpen: true));
+        Assert.False(borrowedStream.IsDisposed);
+        borrowedStream.Dispose();
+    }
+
+    private sealed class FaultyHeaderStream : Stream
+    {
+        public bool IsDisposed { get; private set; }
+
+        public override bool CanRead => false;
+
+        public override bool CanSeek => true;
+
+        public override bool CanWrite => true;
+
+        public override long Length => 0;
+
+        public override long Position { get; set; }
+
+        public override void Flush()
+        {
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => 0;
+
+        public override void SetLength(long value)
+        {
+        }
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new IOException("模拟磁盘满导致 WAV 头写入失败");
+
+        public override void Write(ReadOnlySpan<byte> buffer) => throw new IOException("模拟磁盘满导致 WAV 头写入失败");
+
+        protected override void Dispose(bool disposing)
+        {
+            IsDisposed = true;
+            base.Dispose(disposing);
+        }
+    }
+
     private static byte[] CreateSyntheticPcm16(int frames)
     {
         byte[] bytes = new byte[frames * 4];

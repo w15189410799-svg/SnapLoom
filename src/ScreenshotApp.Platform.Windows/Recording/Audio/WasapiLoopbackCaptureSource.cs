@@ -137,7 +137,15 @@ public sealed unsafe class WasapiLoopbackCaptureSource : ISystemAudioCaptureSour
                 return;
             }
 
-            StartAndDrainPreRollLocked();
+            if (!TryStartAndDrainPreRollLocked(out int startHr)
+                && startHr < 0
+                && !WasapiInterop.IsDeviceInvalidatedHResult(startHr))
+            {
+                throw new RecordingOperationException(
+                    RecordingErrorCode.EncoderInitFailed,
+                    $"IAudioClient::Start 失败（HRESULT=0x{startHr:X8}）。",
+                    startHr);
+            }
         }
     }
 
@@ -267,8 +275,7 @@ public sealed unsafe class WasapiLoopbackCaptureSource : ISystemAudioCaptureSour
                 return false;
             }
 
-            StartAndDrainPreRollLocked();
-            return !_isDeviceInvalidated && _captureClient != nint.Zero;
+            return TryStartAndDrainPreRollLocked(out _);
         }
     }
 
@@ -292,23 +299,16 @@ public sealed unsafe class WasapiLoopbackCaptureSource : ISystemAudioCaptureSour
         }
     }
 
-    private void StartAndDrainPreRollLocked()
+    private bool TryStartAndDrainPreRollLocked(out int startHr)
     {
+        startHr = ComInteropHelper.HResultOk;
         if (!_started)
         {
-            int startHr = WasapiInterop.AudioClientStart(_audioClient);
-            if (WasapiInterop.IsDeviceInvalidatedHResult(startHr))
-            {
-                InvalidateAndReleaseLocked();
-                return;
-            }
-
+            startHr = WasapiInterop.AudioClientStart(_audioClient);
             if (startHr < 0)
             {
-                throw new RecordingOperationException(
-                    RecordingErrorCode.EncoderInitFailed,
-                    $"IAudioClient::Start 失败（HRESULT=0x{startHr:X8}）。",
-                    startHr);
+                InvalidateAndReleaseLocked();
+                return false;
             }
 
             _started = true;
@@ -319,13 +319,14 @@ public sealed unsafe class WasapiLoopbackCaptureSource : ISystemAudioCaptureSour
             int nextHr = WasapiInterop.CaptureClientGetNextPacketSize(_captureClient, out uint packetFrames);
             if (WasapiInterop.IsDeviceInvalidatedHResult(nextHr))
             {
+                startHr = nextHr;
                 InvalidateAndReleaseLocked();
-                return;
+                return false;
             }
 
             if (nextHr < 0 || packetFrames == 0)
             {
-                return;
+                return true;
             }
 
             int getHr = WasapiInterop.CaptureClientGetBuffer(
@@ -336,27 +337,31 @@ public sealed unsafe class WasapiLoopbackCaptureSource : ISystemAudioCaptureSour
 
             if (WasapiInterop.IsDeviceInvalidatedHResult(getHr))
             {
+                startHr = getHr;
                 InvalidateAndReleaseLocked();
-                return;
+                return false;
             }
 
             if (getHr == WasapiInterop.HResultAudClntSBufferEmpty || getHr < 0)
             {
-                return;
+                return true;
             }
 
             int releaseHr = WasapiInterop.CaptureClientReleaseBuffer(_captureClient, framesToRead);
             if (WasapiInterop.IsDeviceInvalidatedHResult(releaseHr))
             {
+                startHr = releaseHr;
                 InvalidateAndReleaseLocked();
-                return;
+                return false;
             }
 
             if (framesToRead == 0)
             {
-                return;
+                return true;
             }
         }
+
+        return !_isDeviceInvalidated && _captureClient != nint.Zero;
     }
 
     private bool TryInitializeDefaultEndpoint(out int hr, out string? errorMessage)

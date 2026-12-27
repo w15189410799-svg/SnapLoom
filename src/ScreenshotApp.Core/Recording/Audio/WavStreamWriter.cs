@@ -21,11 +21,16 @@ public sealed class WavStreamWriter : IDisposable
     private bool _disposed;
 
     public WavStreamWriter(string outputFilePath)
-        : this(CreateFileStream(outputFilePath), leaveOpen: false)
+        : this(CreateFileStream(outputFilePath, out string fullPath), leaveOpen: false, ownedFilePath: fullPath)
     {
     }
 
     public WavStreamWriter(Stream outputStream, bool leaveOpen = false)
+        : this(outputStream, leaveOpen, ownedFilePath: null)
+    {
+    }
+
+    private WavStreamWriter(Stream outputStream, bool leaveOpen, string? ownedFilePath)
     {
         ArgumentNullException.ThrowIfNull(outputStream);
         if (!outputStream.CanWrite || !outputStream.CanSeek)
@@ -35,11 +40,29 @@ public sealed class WavStreamWriter : IDisposable
 
         _stream = outputStream;
         _leaveOpen = leaveOpen;
-        _startPosition = outputStream.Position;
 
-        Span<byte> header = stackalloc byte[HeaderSizeBytes];
-        WriteWavHeader(header, dataBytes: 0);
-        _stream.Write(header);
+        try
+        {
+            _startPosition = outputStream.Position;
+
+            Span<byte> header = stackalloc byte[HeaderSizeBytes];
+            WriteWavHeader(header, dataBytes: 0);
+            _stream.Write(header);
+        }
+        catch
+        {
+            if (!_leaveOpen)
+            {
+                _stream.Dispose();
+            }
+
+            if (!string.IsNullOrEmpty(ownedFilePath))
+            {
+                TryDeleteFileQuietly(ownedFilePath);
+            }
+
+            throw;
+        }
     }
 
     public long DataBytesWritten => _dataBytesWritten;
@@ -167,14 +190,14 @@ public sealed class WavStreamWriter : IDisposable
         BinaryPrimitives.WriteUInt32LittleEndian(destination.Slice(40, 4), dataBytes);
     }
 
-    private static FileStream CreateFileStream(string outputFilePath)
+    private static FileStream CreateFileStream(string outputFilePath, out string fullPath)
     {
         if (string.IsNullOrWhiteSpace(outputFilePath))
         {
             throw new ArgumentException("WAV 输出文件路径不能为空。", nameof(outputFilePath));
         }
 
-        string fullPath = Path.GetFullPath(outputFilePath);
+        fullPath = Path.GetFullPath(outputFilePath);
         string? directory = Path.GetDirectoryName(fullPath);
         if (!string.IsNullOrEmpty(directory))
         {
@@ -182,5 +205,22 @@ public sealed class WavStreamWriter : IDisposable
         }
 
         return new FileStream(fullPath, FileMode.Create, FileAccess.ReadWrite, FileShare.Read);
+    }
+
+    private static void TryDeleteFileQuietly(string filePath)
+    {
+        try
+        {
+            if (File.Exists(filePath))
+            {
+                File.Delete(filePath);
+            }
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
     }
 }

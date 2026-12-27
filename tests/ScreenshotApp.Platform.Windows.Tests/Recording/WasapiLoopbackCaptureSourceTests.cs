@@ -117,4 +117,38 @@ public sealed unsafe class WasapiLoopbackCaptureSourceTests
         Assert.Equal(0, MediaResourceTracker.LiveWasapiObjects);
         Assert.False(MediaResourceTracker.HasAnyLiveResources);
     }
+
+    [Fact]
+    public void TryReconnectDefaultRenderDevice_ReinitializesCleanlyAndLeavesZeroLiveResourcesAfterDispose()
+    {
+        Assert.Equal(0, MediaResourceTracker.LiveWasapiObjects);
+
+        if (!WasapiLoopbackCaptureSource.TryCreate(out WasapiLoopbackCaptureSource? source, out _, out _))
+        {
+            Assert.Null(source);
+            Assert.Equal(0, MediaResourceTracker.LiveWasapiObjects);
+            Assert.False(MediaResourceTracker.HasAnyLiveResources);
+            return;
+        }
+
+        using (WasapiLoopbackCaptureSource activeSource = source!)
+        {
+            activeSource.StartAndDrainPreRoll();
+            bool reconnected = activeSource.TryReconnectDefaultRenderDevice();
+            if (reconnected)
+            {
+                Assert.True(activeSource.Format.IsValid);
+                Assert.False(activeSource.IsDeviceInvalidated);
+                Assert.True(MediaResourceTracker.LiveWasapiObjects > 0);
+            }
+            else
+            {
+                Assert.True(activeSource.IsDeviceInvalidated);
+                Assert.Equal(0, MediaResourceTracker.LiveWasapiObjects);
+            }
+        }
+
+        Assert.Equal(0, MediaResourceTracker.LiveWasapiObjects);
+        Assert.False(MediaResourceTracker.HasAnyLiveResources);
+    }
 }
