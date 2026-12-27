@@ -265,4 +265,155 @@ public sealed class RecorderWorkerHostAudioOnlyTests : IDisposable
         Assert.Empty(Directory.GetFiles(_tempDir, "*.tmp.wav"));
         Assert.Contains(output.Events, e => e.Kind == RecordingEventKind.Cancelled);
     }
+
+    [Fact]
+    public async Task AudioOnlyM4a_JitterWakeup50msWithFiveBackloggedPackets_InsertsZeroSilenceAndHasZeroClockDrift()
+    {
+        FakeSystemAudioCaptureSource audioSource = new(AudioPcmFormat.StandardStereoPcm16);
+        byte[] tone10ms = FakeSystemAudioCaptureSource.CreateStereoPcm16ToneBytes(480, 16_000);
+        for (int i = 0; i < 5; i++)
+        {
+            audioSource.Enqueue(FakeAudioPacket.Data(tone10ms, 480));
+        }
+
+        long nowHns = 0;
+        // 模拟 50ms 调度抖动后首次唤醒，队列内已积压 5 个连续 10ms 有声包（合计 2400 帧）
+        audioSource.OnStartAndDrainPreRoll = () => Interlocked.Exchange(ref nowHns, 500_000L);
+
+        StubM4aAudioEncoder? m4aEncoder = null;
+        bool stopSent = false;
+        AsyncLineInputReader input = new();
+        RecordingEventCaptureWriter output = new();
+        string finalM4a = Path.Combine(_tempDir, "jitter_batch.m4a");
+
+        input.EnqueueCommand(RecordingWorkerCommand.CreateStart(new RecordingStartRequest
+        {
+            Format = RecordingFormat.M4a,
+            OutputFilePath = finalM4a,
+            TempDirectory = _tempDir,
+            MaxDurationSeconds = 60
+        }));
+
+        RecorderWorkerDependencies deps = new()
+        {
+            ProbeMediaFoundation = static () => new MediaFoundationProbeResult(false, false, false, false, "aac", IsAacAvailable: true),
+            CreateFrameSource = static (_, _) => throw new InvalidOperationException("纯内录严禁触碰 WGC"),
+            CreateAudioCaptureSource = () => audioSource,
+            CreateM4aEncoder = (path, bitrate) =>
+            {
+                m4aEncoder = new StubM4aAudioEncoder(path, bitrate);
+                return m4aEncoder;
+            },
+            GetMonotonicHns = () => Interlocked.Read(ref nowHns),
+            DelayAsync = async (_, token) =>
+            {
+                token.ThrowIfCancellationRequested();
+                if (!stopSent)
+                {
+                    stopSent = true;
+                    input.EnqueueCommand(RecordingWorkerCommand.CreateStop());
+                }
+
+                await Task.Yield();
+            },
+            AudioPollInterval = TimeSpan.FromMilliseconds(10)
+        };
+
+        int exitCode = await RecorderWorkerHost.RunStdioAsync(input, output, deps);
+        Assert.Equal(0, exitCode);
+        Assert.NotNull(m4aEncoder);
+
+        // 严禁在连续有声包之间误插静音，且时间轴精确保持 50ms（0 超前漂移）
+        Assert.Equal(5, m4aEncoder!.WrittenPackets.Count);
+        for (int i = 0; i < 5; i++)
+        {
+            Assert.Equal(480 * 4, m4aEncoder.WrittenPackets[i].ByteLength);
+            Assert.Equal(i * 100_000L, m4aEncoder.WrittenPackets[i].SampleTimeHns);
+            Assert.Equal(100_000L, m4aEncoder.WrittenPackets[i].DurationHns);
+            Assert.Contains(m4aEncoder.WrittenAudioBytes[i], b => b != 0);
+        }
+
+        long finalEndHns = m4aEncoder.WrittenPackets[^1].SampleTimeHns + m4aEncoder.WrittenPackets[^1].DurationHns;
+        Assert.Equal(500_000L, finalEndHns);
+    }
+
+    [Fact]
+    public async Task AudioOnlyM4a_RealSilence80msThenResumeTwoPackets_PrependsExact60msSilenceGap()
+    {
+        FakeSystemAudioCaptureSource audioSource = new(AudioPcmFormat.StandardStereoPcm16);
+        byte[] tone10ms = FakeSystemAudioCaptureSource.CreateStereoPcm16ToneBytes(480, 14_000);
+
+        long nowHns = 0;
+        // 模拟真实静默后在 elapsed=80ms 时恢复到达 2 个 10ms（共 20ms）有声包，应在整批之前精准前补 60ms 静音
+        audioSource.OnStartAndDrainPreRoll = () =>
+        {
+            Interlocked.Exchange(ref nowHns, 800_000L);
+            audioSource.Enqueue(FakeAudioPacket.Data(tone10ms, 480));
+            audioSource.Enqueue(FakeAudioPacket.Data(tone10ms, 480));
+        };
+
+        StubM4aAudioEncoder? m4aEncoder = null;
+        bool stopSent = false;
+        AsyncLineInputReader input = new();
+        RecordingEventCaptureWriter output = new();
+        string finalM4a = Path.Combine(_tempDir, "resume_gap.m4a");
+
+        input.EnqueueCommand(RecordingWorkerCommand.CreateStart(new RecordingStartRequest
+        {
+            Format = RecordingFormat.M4a,
+            OutputFilePath = finalM4a,
+            TempDirectory = _tempDir,
+            MaxDurationSeconds = 60
+        }));
+
+        RecorderWorkerDependencies deps = new()
+        {
+            ProbeMediaFoundation = static () => new MediaFoundationProbeResult(false, false, false, false, "aac", IsAacAvailable: true),
+            CreateFrameSource = static (_, _) => throw new InvalidOperationException("纯内录严禁触碰 WGC"),
+            CreateAudioCaptureSource = () => audioSource,
+            CreateM4aEncoder = (path, bitrate) =>
+            {
+                m4aEncoder = new StubM4aAudioEncoder(path, bitrate);
+                return m4aEncoder;
+            },
+            GetMonotonicHns = () => Interlocked.Read(ref nowHns),
+            DelayAsync = async (_, token) =>
+            {
+                token.ThrowIfCancellationRequested();
+                if (!stopSent)
+                {
+                    stopSent = true;
+                    input.EnqueueCommand(RecordingWorkerCommand.CreateStop());
+                }
+
+                await Task.Yield();
+            },
+            AudioPollInterval = TimeSpan.FromMilliseconds(10)
+        };
+
+        int exitCode = await RecorderWorkerHost.RunStdioAsync(input, output, deps);
+        Assert.Equal(0, exitCode);
+        Assert.NotNull(m4aEncoder);
+
+        // 1 块精准 60ms 静音空洞（2880 帧 = 11520 字节）+ 2 块 10ms 连续有声包
+        Assert.Equal(3, m4aEncoder!.WrittenPackets.Count);
+
+        Assert.Equal(2_880 * 4, m4aEncoder.WrittenPackets[0].ByteLength);
+        Assert.Equal(0L, m4aEncoder.WrittenPackets[0].SampleTimeHns);
+        Assert.Equal(600_000L, m4aEncoder.WrittenPackets[0].DurationHns);
+        Assert.All(m4aEncoder.WrittenAudioBytes[0], b => Assert.Equal(0, b));
+
+        Assert.Equal(480 * 4, m4aEncoder.WrittenPackets[1].ByteLength);
+        Assert.Equal(600_000L, m4aEncoder.WrittenPackets[1].SampleTimeHns);
+        Assert.Equal(100_000L, m4aEncoder.WrittenPackets[1].DurationHns);
+        Assert.Contains(m4aEncoder.WrittenAudioBytes[1], b => b != 0);
+
+        Assert.Equal(480 * 4, m4aEncoder.WrittenPackets[2].ByteLength);
+        Assert.Equal(700_000L, m4aEncoder.WrittenPackets[2].SampleTimeHns);
+        Assert.Equal(100_000L, m4aEncoder.WrittenPackets[2].DurationHns);
+        Assert.Contains(m4aEncoder.WrittenAudioBytes[2], b => b != 0);
+
+        long finalEndHns = m4aEncoder.WrittenPackets[^1].SampleTimeHns + m4aEncoder.WrittenPackets[^1].DurationHns;
+        Assert.Equal(800_000L, finalEndHns);
+    }
 }

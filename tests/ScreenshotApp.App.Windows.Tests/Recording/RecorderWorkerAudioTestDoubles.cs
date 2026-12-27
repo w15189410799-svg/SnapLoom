@@ -178,6 +178,8 @@ internal sealed class StubM4aAudioEncoder : IAudioFileEncoder
 
     public List<(int ByteLength, long SampleTimeHns, long DurationHns)> WrittenPackets { get; } = [];
 
+    public List<byte[]> WrittenAudioBytes { get; } = [];
+
     public bool Finalized { get; private set; }
 
     public bool Disposed { get; private set; }
@@ -187,6 +189,7 @@ internal sealed class StubM4aAudioEncoder : IAudioFileEncoder
         lock (_gate)
         {
             WrittenPackets.Add((pcm16Bytes.Length, sampleTimeHns, sampleDurationHns));
+            WrittenAudioBytes.Add(pcm16Bytes.ToArray());
         }
     }
 

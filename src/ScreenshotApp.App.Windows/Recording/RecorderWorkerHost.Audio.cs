@@ -29,8 +29,11 @@ public sealed partial class RecorderWorkerHost
         private readonly Func<string, long, CancellationToken, Task>? _emitNoticeAsync;
         private readonly Func<long, long, CancellationToken, Task>? _emitProgressAsync;
 
+        private readonly record struct BatchSlice(int ByteOffset, long FrameCount, bool IsSilent);
+
         private readonly SystemAudioTimelineClock _timelineClock = new();
         private readonly StreamingStereoResampler _resampler;
+        private readonly BatchSlice[] _batchSlices = new BatchSlice[MaxPacketsPerTick];
 
         private byte[] _rawBuffer;
         private byte[] _pcm16Buffer;
@@ -189,6 +192,10 @@ public sealed partial class RecorderWorkerHost
         private bool DrainAvailablePackets(long elapsedHns, CancellationToken cancelToken)
         {
             bool readAny = false;
+            int batchSliceCount = 0;
+            int batchAudioBytes = 0;
+            long batchTotalFrames = 0;
+
             for (int i = 0; i < MaxPacketsPerTick && !cancelToken.IsCancellationRequested; i++)
             {
                 bool hasPacket = _audioSource.TryReadPacket(
@@ -221,13 +228,8 @@ public sealed partial class RecorderWorkerHost
                     long silentFrames48k = inputRate == AudioEncodingSpec.StandardSampleRate
                         ? framesRead
                         : Math.Max(1L, (long)Math.Round(framesRead * (double)AudioEncodingSpec.StandardSampleRate / inputRate));
-                    long gapFrames = _timelineClock.ComputeResumeGapSilenceFrames(elapsedHns, silentFrames48k);
-                    if (gapFrames > 0)
-                    {
-                        WriteSilenceFrames(gapFrames, cancelToken);
-                    }
-
-                    WriteSilenceFrames(silentFrames48k, cancelToken);
+                    _batchSlices[batchSliceCount++] = new BatchSlice(0, silentFrames48k, IsSilent: true);
+                    batchTotalFrames += silentFrames48k;
                     continue;
                 }
 
@@ -237,31 +239,62 @@ public sealed partial class RecorderWorkerHost
                 }
 
                 int requiredOutBytes = _resampler.GetMaxOutputBytes(bytesRead);
-                if (requiredOutBytes > _pcm16Buffer.Length)
-                {
-                    _pcm16Buffer = new byte[requiredOutBytes];
-                }
+                EnsurePcm16BatchCapacity(batchAudioBytes + requiredOutBytes);
 
-                int outBytes = _resampler.Resample(_rawBuffer.AsSpan(0, bytesRead), _pcm16Buffer);
+                int outBytes = _resampler.Resample(_rawBuffer.AsSpan(0, bytesRead), _pcm16Buffer.AsSpan(batchAudioBytes));
                 int outFrames = outBytes / AudioEncodingSpec.StandardBytesPerFrame;
                 if (outFrames <= 0)
                 {
                     continue;
                 }
 
-                long resumeGapFrames = _timelineClock.ComputeResumeGapSilenceFrames(elapsedHns, outFrames);
-                if (resumeGapFrames > 0)
+                _batchSlices[batchSliceCount++] = new BatchSlice(batchAudioBytes, outFrames, IsSilent: false);
+                batchAudioBytes += outFrames * AudioEncodingSpec.StandardBytesPerFrame;
+                batchTotalFrames += outFrames;
+            }
+
+            if (batchTotalFrames <= 0 || cancelToken.IsCancellationRequested)
+            {
+                return readAny;
+            }
+
+            // 先排空并汇总本轮全部积压包总帧数，再仅执行一次空洞防抖判定，杜绝调度抖动在连续音频中误插静音。
+            long resumeGapFrames = _timelineClock.ComputeResumeGapSilenceFrames(elapsedHns, batchTotalFrames);
+            if (resumeGapFrames > 0)
+            {
+                WriteSilenceFrames(resumeGapFrames, cancelToken);
+            }
+
+            for (int i = 0; i < batchSliceCount && !cancelToken.IsCancellationRequested; i++)
+            {
+                BatchSlice slice = _batchSlices[i];
+                if (slice.IsSilent)
                 {
-                    WriteSilenceFrames(resumeGapFrames, cancelToken);
+                    WriteSilenceFrames(slice.FrameCount, cancelToken);
+                    continue;
                 }
 
-                ReadOnlySpan<byte> pcmSlice = _pcm16Buffer.AsSpan(0, outFrames * AudioEncodingSpec.StandardBytesPerFrame);
-                AudioSampleTiming timing = _timelineClock.Advance(outFrames);
+                int sliceFrames = (int)slice.FrameCount;
+                ReadOnlySpan<byte> pcmSlice = _pcm16Buffer.AsSpan(
+                    slice.ByteOffset,
+                    sliceFrames * AudioEncodingSpec.StandardBytesPerFrame);
+                AudioSampleTiming timing = _timelineClock.Advance(sliceFrames);
                 _writePcm16(pcmSlice, timing);
-                AccumulateLevel(pcmSlice, outFrames);
+                AccumulateLevel(pcmSlice, sliceFrames);
             }
 
             return readAny;
+        }
+
+        private void EnsurePcm16BatchCapacity(int requiredBytes)
+        {
+            if (requiredBytes <= _pcm16Buffer.Length)
+            {
+                return;
+            }
+
+            int nextSize = Math.Max(requiredBytes, _pcm16Buffer.Length * 2);
+            Array.Resize(ref _pcm16Buffer, nextSize);
         }
 
         private void FillIdleSilence(long elapsedHns, CancellationToken cancelToken)
@@ -349,7 +382,9 @@ public sealed partial class RecorderWorkerHost
                 _rawBuffer = new byte[minRawBytes];
             }
 
-            int minOutBytes = Math.Max(65_536, _resampler.GetMaxOutputBytes(_rawBuffer.Length));
+            int minOutBytes = Math.Max(
+                AudioEncodingSpec.StandardBytesPerSecond,
+                _resampler.GetMaxOutputBytes(_rawBuffer.Length));
             if (_pcm16Buffer.Length < minOutBytes)
             {
                 _pcm16Buffer = new byte[minOutBytes];
@@ -392,7 +427,9 @@ public sealed partial class RecorderWorkerHost
 
         private static byte[] CreateInitialPcm16Buffer(StreamingStereoResampler resampler, int rawBufferBytes)
         {
-            int bytes = Math.Max(65_536, resampler.GetMaxOutputBytes(rawBufferBytes));
+            int bytes = Math.Max(
+                AudioEncodingSpec.StandardBytesPerSecond,
+                resampler.GetMaxOutputBytes(rawBufferBytes));
             return new byte[bytes];
         }
     }
