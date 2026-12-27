@@ -6,7 +6,7 @@ using ScreenshotApp.Core.Mcp;
 namespace ScreenshotApp.Core.Settings;
 
 /// <summary>
-/// 设置中心左侧导航分区枚举（完整覆盖 V2.2.0 七大核心页签）。
+/// 设置中心左侧导航分区枚举（完整覆盖 V2.3.0 七大核心页签）。
 /// </summary>
 public enum SettingsNavigationSection
 {
@@ -47,7 +47,7 @@ public sealed record RecordingEnvironmentSnapshot(
 public sealed record AppSettingsSnapshot
 {
     // 应用与开源品牌元信息
-    public string AppVersion { get; init; } = "2.2.0";
+    public string AppVersion { get; init; } = "2.3.0";
 
     public string BrandName { get; init; } = "SnapLoom";
 
@@ -105,6 +105,12 @@ public sealed record AppSettingsSnapshot
     public RecordingEnvironmentSnapshot RecordingEnvironment { get; init; } = new();
 
     public bool IsRecordingSessionActive { get; init; }
+
+    public bool IsAudioRecordingSessionActive { get; init; }
+
+    public bool IsAudioRecordingHotkeyRegistered { get; init; }
+
+    public bool IsAudioRecordingHotkeyConflict { get; init; }
 
     // 活贴图与工作台
     public PinPreferences PinPreferences { get; init; } = new();

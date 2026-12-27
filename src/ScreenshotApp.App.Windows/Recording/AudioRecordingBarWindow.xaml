@@ -1,0 +1,338 @@
+<Window x:Class="ScreenshotApp.App.Windows.Recording.AudioRecordingBarWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:chrome="clr-namespace:ScreenshotApp.App.Windows.Chrome"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Topmost="True"
+        Focusable="False"
+        SizeToContent="WidthAndHeight"
+        WindowStartupLocation="Manual"
+        SnapsToDevicePixels="True"
+        UseLayoutRounding="True"
+        FocusVisualStyle="{x:Null}">
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <chrome:SharedResourceDictionary SharedSource="/ScreenshotApp.App.Windows;component/Resources/VectorIcons.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+
+      <Style x:Key="AudioCapsuleButtonStyle" TargetType="Button">
+        <Setter Property="Foreground" Value="#FFF4F4F6" />
+        <Setter Property="Background" Value="#18FFFFFF" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Height" Value="26" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI" />
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="ToolTipService.InitialShowDelay" Value="220" />
+        <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="BtnBorder"
+                      Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}"
+                      CornerRadius="6"
+                      Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#34FFFFFF" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#4AFFFFFF" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                  <Setter Property="Opacity" Value="0.38" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <Style x:Key="AudioPrimaryRecordButtonStyle" TargetType="Button" BasedOn="{StaticResource AudioCapsuleButtonStyle}">
+        <Setter Property="Background" Value="#FFDC2626" />
+        <Setter Property="Foreground" Value="#FFFFFFFF" />
+        <Setter Property="Padding" Value="10,0" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="BtnBorder" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#FFEF4444" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#FFB91C1C" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                  <Setter Property="Opacity" Value="0.38" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <Style x:Key="AudioPrimaryStopButtonStyle" TargetType="Button" BasedOn="{StaticResource AudioCapsuleButtonStyle}">
+        <Setter Property="Background" Value="#FF0095E8" />
+        <Setter Property="Foreground" Value="#FFFFFFFF" />
+        <Setter Property="Padding" Value="10,0" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="BtnBorder" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#FF1AA7F5" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#FF007BC2" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <Style x:Key="AudioSegmentActiveStyle" TargetType="Button" BasedOn="{StaticResource AudioCapsuleButtonStyle}">
+        <Setter Property="Height" Value="22" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="Background" Value="#4000A8FF" />
+        <Setter Property="BorderBrush" Value="#AA38BDF8" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="#FF7DD3FC" />
+      </Style>
+
+      <Style x:Key="AudioSegmentInactiveStyle" TargetType="Button" BasedOn="{StaticResource AudioCapsuleButtonStyle}">
+        <Setter Property="Height" Value="22" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="#FF9A9AA6" />
+      </Style>
+
+      <Style x:Key="AudioDangerButtonStyle" TargetType="Button" BasedOn="{StaticResource AudioCapsuleButtonStyle}">
+        <Setter Property="Foreground" Value="#FFFCA5A5" />
+        <Setter Property="Background" Value="#14FFFFFF" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="BtnBorder" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#48EF4444" />
+                  <Setter Property="Foreground" Value="#FFFFFFFF" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#6AEF4444" />
+                  <Setter Property="Foreground" Value="#FFFFFFFF" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+    </ResourceDictionary>
+  </Window.Resources>
+
+  <Border x:Name="ControlBarRootBorder"
+          Background="#F2111114"
+          BorderBrush="#26FFFFFF"
+          BorderThickness="1"
+          CornerRadius="10"
+          Padding="8,6"
+          Margin="4">
+    <StackPanel Orientation="Vertical">
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <!-- 非激活原生拖拽手柄 -->
+        <Border x:Name="DragGripHandle"
+                Width="14"
+                Height="24"
+                Margin="0,0,6,0"
+                Background="Transparent"
+                Cursor="SizeAll"
+                ToolTip="按住拖动系统内录胶囊"
+                MouseLeftButtonDown="OnDragHandleMouseLeftButtonDown"
+                MouseMove="OnDragHandleMouseMove"
+                MouseLeftButtonUp="OnDragHandleMouseLeftButtonUp"
+                LostMouseCapture="OnDragHandleLostMouseCapture">
+          <Grid HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+            <UniformGrid Rows="3" Columns="2" Width="8" Height="12">
+              <Ellipse Width="2.2" Height="2.2" Fill="#5CA1A1AA" />
+              <Ellipse Width="2.2" Height="2.2" Fill="#5CA1A1AA" />
+              <Ellipse Width="2.2" Height="2.2" Fill="#5CA1A1AA" />
+              <Ellipse Width="2.2" Height="2.2" Fill="#5CA1A1AA" />
+              <Ellipse Width="2.2" Height="2.2" Fill="#5CA1A1AA" />
+              <Ellipse Width="2.2" Height="2.2" Fill="#5CA1A1AA" />
+            </UniformGrid>
+          </Grid>
+        </Border>
+
+        <!-- 预备态控制行 -->
+        <StackPanel x:Name="ReadyControlsPanel" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button x:Name="StartAudioRecordButton"
+                  Content="● 开始内录"
+                  Width="96"
+                  Height="26"
+                  Margin="0"
+                  Padding="0"
+                  ToolTip="开始录制电脑系统声音（不访问麦克风）"
+                  Style="{StaticResource AudioPrimaryRecordButtonStyle}"
+                  Click="OnStartRecordClick" />
+
+          <Border Background="#16FFFFFF" CornerRadius="6" Padding="2" Margin="6,0,6,0">
+            <StackPanel Orientation="Horizontal">
+              <Button x:Name="FormatM4aButton"
+                      Content="M4A"
+                      ToolTip="录制 AAC 压缩音频 (.m4a，体积小且兼容主流播放器)"
+                      Style="{StaticResource AudioSegmentActiveStyle}"
+                      Click="OnSelectM4aClick" />
+              <Button x:Name="FormatWavButton"
+                      Content="WAV"
+                      ToolTip="录制无损 PCM 音频 (.wav，零媒体功能包依赖)"
+                      Style="{StaticResource AudioSegmentInactiveStyle}"
+                      Click="OnSelectWavClick" />
+            </StackPanel>
+          </Border>
+
+          <Button x:Name="ReadyCancelButton"
+                  Width="26"
+                  Padding="0"
+                  ToolTip="取消系统内录"
+                  Style="{StaticResource AudioDangerButtonStyle}"
+                  Click="OnCancelClick">
+            <Path Data="{StaticResource IconCancelGeometry}" Style="{StaticResource VectorStrokeIcon16Style}" />
+          </Button>
+        </StackPanel>
+
+        <!-- 录制态控制行：停止按钮锁定在与「开始内录」完全一致的最左槽位与固定宽度 -->
+        <StackPanel x:Name="RecordingControlsPanel" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+          <Button x:Name="StopAudioRecordButton"
+                  Content="■ 停止内录"
+                  Width="96"
+                  Height="26"
+                  Margin="0"
+                  Padding="0"
+                  ToolTip="停止并保存系统内录"
+                  Style="{StaticResource AudioPrimaryStopButtonStyle}"
+                  Click="OnStopRecordClick" />
+          <Border Width="8" Height="8" CornerRadius="4" Background="#FFEF4444" Margin="10,0,6,0" />
+          <TextBlock x:Name="TimerText"
+                     Text="00:00"
+                     Foreground="#FFF4F4F6"
+                     FontFamily="Consolas, Segoe UI"
+                     FontSize="13"
+                     FontWeight="Bold"
+                     VerticalAlignment="Center" />
+
+          <!-- 20Hz 零 GC 实时电平可视化（预置 8 根圆角细柱 + 预创建 ScaleTransform） -->
+          <Border x:Name="AudioLevelMeterBorder"
+                  Background="#14FFFFFF"
+                  CornerRadius="5"
+                  Padding="5,3"
+                  Margin="8,0,0,0"
+                  Height="22"
+                  VerticalAlignment="Center"
+                  ToolTip="电脑系统实时输出电平">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
+              <Border x:Name="LevelBar0" Width="3" Height="16" CornerRadius="1.5" Margin="0,0,2,0" Background="#FF2DD4BF" RenderTransformOrigin="0.5,1"><Border.RenderTransform><ScaleTransform x:Name="LevelBarScale0" ScaleY="0.14" /></Border.RenderTransform></Border>
+              <Border x:Name="LevelBar1" Width="3" Height="16" CornerRadius="1.5" Margin="0,0,2,0" Background="#FF2DD4BF" RenderTransformOrigin="0.5,1"><Border.RenderTransform><ScaleTransform x:Name="LevelBarScale1" ScaleY="0.14" /></Border.RenderTransform></Border>
+              <Border x:Name="LevelBar2" Width="3" Height="16" CornerRadius="1.5" Margin="0,0,2,0" Background="#FF2DD4BF" RenderTransformOrigin="0.5,1"><Border.RenderTransform><ScaleTransform x:Name="LevelBarScale2" ScaleY="0.14" /></Border.RenderTransform></Border>
+              <Border x:Name="LevelBar3" Width="3" Height="16" CornerRadius="1.5" Margin="0,0,2,0" Background="#FF2DD4BF" RenderTransformOrigin="0.5,1"><Border.RenderTransform><ScaleTransform x:Name="LevelBarScale3" ScaleY="0.14" /></Border.RenderTransform></Border>
+              <Border x:Name="LevelBar4" Width="3" Height="16" CornerRadius="1.5" Margin="0,0,2,0" Background="#FF2DD4BF" RenderTransformOrigin="0.5,1"><Border.RenderTransform><ScaleTransform x:Name="LevelBarScale4" ScaleY="0.14" /></Border.RenderTransform></Border>
+              <Border x:Name="LevelBar5" Width="3" Height="16" CornerRadius="1.5" Margin="0,0,2,0" Background="#FF2DD4BF" RenderTransformOrigin="0.5,1"><Border.RenderTransform><ScaleTransform x:Name="LevelBarScale5" ScaleY="0.14" /></Border.RenderTransform></Border>
+              <Border x:Name="LevelBar6" Width="3" Height="16" CornerRadius="1.5" Margin="0,0,2,0" Background="#FF2DD4BF" RenderTransformOrigin="0.5,1"><Border.RenderTransform><ScaleTransform x:Name="LevelBarScale6" ScaleY="0.14" /></Border.RenderTransform></Border>
+              <Border x:Name="LevelBar7" Width="3" Height="16" CornerRadius="1.5" Margin="0" Background="#FF2DD4BF" RenderTransformOrigin="0.5,1"><Border.RenderTransform><ScaleTransform x:Name="LevelBarScale7" ScaleY="0.14" /></Border.RenderTransform></Border>
+            </StackPanel>
+          </Border>
+
+          <Border Background="#18FFFFFF" CornerRadius="4" Padding="6,2" Margin="8,0,8,0" VerticalAlignment="Center">
+            <TextBlock x:Name="RecordingFormatBadgeText"
+                       Text="M4A"
+                       Foreground="#FFD4D4DC"
+                       FontFamily="Consolas, Segoe UI"
+                       FontSize="10.5" />
+          </Border>
+
+          <Button x:Name="RecordingCancelButton"
+                  Content="取消"
+                  ToolTip="放弃并删除本次系统内录"
+                  Margin="0"
+                  Style="{StaticResource AudioDangerButtonStyle}"
+                  Click="OnCancelClick" />
+        </StackPanel>
+
+        <!-- 编码态控制行 -->
+        <StackPanel x:Name="EncodingControlsPanel" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+          <Border Width="8" Height="8" CornerRadius="4" Background="#FF38BDF8" Margin="0,0,6,0" />
+          <TextBlock x:Name="EncodingStatusText"
+                     Text="正在封装 M4A 0%..."
+                     Foreground="#FFF8FAFC"
+                     FontFamily="Segoe UI, Microsoft YaHei UI"
+                     FontSize="11.5"
+                     FontWeight="SemiBold"
+                     VerticalAlignment="Center" />
+          <ProgressBar x:Name="EncodingProgressBar"
+                       Width="68"
+                       Height="5"
+                       Minimum="0"
+                       Maximum="100"
+                       Value="0"
+                       Margin="8,0,8,0"
+                       Background="#26FFFFFF"
+                       Foreground="#FF38BDF8"
+                       BorderThickness="0"
+                       VerticalAlignment="Center" />
+          <Button x:Name="EncodingCancelButton"
+                  Content="取消"
+                  ToolTip="中止封装并删除半成品"
+                  Style="{StaticResource AudioDangerButtonStyle}"
+                  Click="OnCancelClick" />
+        </StackPanel>
+      </StackPanel>
+
+      <!-- 单行弱提示栏（缺 MFP/无 AAC 一键切 WAV / 设备热插拔静音保底提示） -->
+      <Border x:Name="NoticeStripBorder"
+              Visibility="Collapsed"
+              Margin="0,5,0,0"
+              Padding="6,3"
+              Background="#1AFFFFFF"
+              CornerRadius="5">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <TextBlock x:Name="NoticeText"
+                     Foreground="#FFCBD5E1"
+                     FontFamily="Segoe UI, Microsoft YaHei UI"
+                     FontSize="10.5"
+                     VerticalAlignment="Center" />
+          <Button x:Name="SwitchToWavNoticeButton"
+                  Content="改用 WAV"
+                  Visibility="Collapsed"
+                  Height="20"
+                  Padding="7,0"
+                  Margin="8,0,0,0"
+                  FontSize="10.5"
+                  Style="{StaticResource AudioSegmentActiveStyle}"
+                  Click="OnSelectWavClick" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </Border>
+</Window>

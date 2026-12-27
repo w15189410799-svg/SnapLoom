@@ -7,6 +7,7 @@ using ScreenshotApp.Core.Geometry;
 using ScreenshotApp.Core.Queue;
 using ScreenshotApp.Platform.Abstractions.Models;
 using ScreenshotApp.Platform.Abstractions.Primitives;
+using ScreenshotApp.Platform.Abstractions.Recording;
 using ScreenshotApp.Platform.Abstractions.Services;
 using ScreenshotApp.Platform.Windows.Diagnostics;
 using ScreenshotApp.Platform.Windows.Tray;
@@ -40,7 +41,8 @@ public partial class App
             dispatcher: Dispatcher);
         _recordingCoordinator.CanStartSessionGuard = () =>
             _overlayCoordinator is not { IsSessionActive: true } &&
-            _scrollingCaptureCoordinator is not { IsSessionActive: true };
+            _scrollingCaptureCoordinator is not { IsSessionActive: true } &&
+            !IsAudioRecordingSessionActive;
         _recordingCoordinator.BeforeRecordingSession += OnBeforeRecordingSession;
         _recordingCoordinator.RecordingSessionEnded += OnRecordingSessionEnded;
         _recordingCoordinator.PreferencesChanged += OnRecordingPreferencesChanged;
@@ -110,7 +112,10 @@ public partial class App
     {
         PersistConfigMutation(config => config with
         {
-            Recording = preferences.Normalize()
+            Recording = (preferences with
+            {
+                AudioRecordingHotkey = config.Recording.AudioRecordingHotkey
+            }).Normalize()
         });
         NotifySettingsWindowStateChanged();
     }
@@ -143,8 +148,9 @@ public partial class App
         catch (Exception ex)
         {
             HandleBackgroundCallbackError(ex);
+            string fallbackTitle = info.Format.IsAudioOnly() ? "系统内录已完成" : "录屏已完成";
             ShowTrayBalloonSafe(
-                "录屏已完成",
+                fallbackTitle,
                 $"已保存 {Path.GetFileName(info.OutputFilePath)} 并复制到剪贴板。",
                 TrayBalloonIcon.Info);
         }

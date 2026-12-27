@@ -71,7 +71,7 @@ public partial class RecordingSettingsSection : UserControl
         _isBinding = true;
         try
         {
-            RecordingActiveBanner.Visibility = snapshot.IsRecordingSessionActive
+            RecordingActiveBanner.Visibility = snapshot.IsRecordingSessionActive || snapshot.IsAudioRecordingSessionActive
                 ? Visibility.Visible
                 : Visibility.Collapsed;
 
@@ -112,6 +112,12 @@ public partial class RecordingSettingsSection : UserControl
             CaptureCursorToggle.IsChecked = _currentPreferences.CaptureCursor;
             CaptureCursorToggle.IsEnabled = canEdit;
 
+            AudioFormatM4aRadio.IsChecked = _currentPreferences.DefaultAudioOnlyFormat != RecordingFormat.Wav;
+            AudioFormatWavRadio.IsChecked = _currentPreferences.DefaultAudioOnlyFormat == RecordingFormat.Wav;
+            AudioFormatM4aRadio.IsEnabled = canEdit;
+            AudioFormatWavRadio.IsEnabled = canEdit;
+            ApplyAudioHotkeyPresentation(_currentPreferences, snapshot);
+
             FileNameTemplateTextBox.IsEnabled = canEdit;
             ResetTemplateButton.IsEnabled = canEdit &&
                 !string.Equals(
@@ -147,6 +153,8 @@ public partial class RecordingSettingsSection : UserControl
     {
         _isCleanedUp = true;
         _isProbingEnvironment = false;
+        CancelAudioHotkeyRecording();
+        AudioHotkeyModifiersProviderOverride = null;
         _ = Interlocked.Increment(ref _probeRequestGeneration);
         CancelAndDetachProbeCts();
         SamplePreviewTimestampOverrideForTesting = null;

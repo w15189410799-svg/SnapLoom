@@ -174,9 +174,10 @@
           Padding="12,10"
           Margin="4">
     <StackPanel Orientation="Vertical">
-      <!-- 顶部栏：格式徽章 + 时长/体积 + 倒计时与关闭 -->
+      <!-- 顶部栏：格式徽章 + 标题 + 时长/体积 + 倒计时与关闭 -->
       <Grid Margin="0,0,0,7">
         <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
@@ -195,9 +196,9 @@
                      FontWeight="Bold" />
         </Border>
 
-        <TextBlock x:Name="MetricsSummaryText"
+        <TextBlock x:Name="HeaderTitleText"
                    Grid.Column="1"
-                   Text="0.0s · 0 KB"
+                   Text="录屏已完成"
                    Foreground="#FFF8FAFC"
                    FontFamily="Segoe UI, Microsoft YaHei UI"
                    FontSize="12"
@@ -205,7 +206,18 @@
                    Margin="8,0,6,0"
                    VerticalAlignment="Center" />
 
-        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+        <TextBlock x:Name="MetricsSummaryText"
+                   Grid.Column="2"
+                   Text="0.0s · 0 KB"
+                   Foreground="#FFCBD5E1"
+                   FontFamily="Consolas, Segoe UI, Microsoft YaHei UI"
+                   FontSize="11.5"
+                   FontWeight="SemiBold"
+                   Margin="0,0,6,0"
+                   TextTrimming="CharacterEllipsis"
+                   VerticalAlignment="Center" />
+
+        <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
           <TextBlock x:Name="CountdownText"
                      Text="10s"
                      Foreground="#FF64748B"

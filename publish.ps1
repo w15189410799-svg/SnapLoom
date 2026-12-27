@@ -7,7 +7,7 @@ param(
     [ValidateSet('Release', 'Debug')]
     [string]$Configuration = 'Release',
 
-    [string]$Version = '2.2.0',
+    [string]$Version = '2.3.0',
 
     [switch]$SelfContained,
 

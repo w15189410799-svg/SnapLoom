@@ -150,7 +150,8 @@ public partial class HistorySettingsSection
         SettingsHotkeyValidationResult validation = SettingsHotkeyValidator.ValidateHistoryHotkey(
             modifiers,
             virtualKey,
-            _lastSnapshot?.CaptureHotkey);
+            _lastSnapshot?.CaptureHotkey,
+            _lastSnapshot?.RecordingPreferences.AudioRecordingHotkey?.ToHotkeyBinding());
         if (!validation.IsValid || validation.Binding is null)
         {
             ShowHotkeyFeedback(validation.ErrorMessage ?? "无效的历史热键组合。", isError: true, isSuccess: false);
@@ -183,7 +184,8 @@ public partial class HistorySettingsSection
             SettingsHotkeyValidationResult validation = SettingsHotkeyValidator.ValidateHistoryHotkey(
                 candidate.Modifiers,
                 candidate.VirtualKey,
-                _lastSnapshot?.CaptureHotkey);
+                _lastSnapshot?.CaptureHotkey,
+                _lastSnapshot?.RecordingPreferences.AudioRecordingHotkey?.ToHotkeyBinding());
             if (!validation.IsValid)
             {
                 ShowHotkeyFeedback(validation.ErrorMessage ?? "无效的历史热键组合。", isError: true, isSuccess: false);

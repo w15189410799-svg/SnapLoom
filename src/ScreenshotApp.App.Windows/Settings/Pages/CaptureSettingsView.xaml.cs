@@ -1,8 +1,10 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using ScreenshotApp.Core.Collage;
 using ScreenshotApp.Core.Configuration;
 using ScreenshotApp.Core.Delivery;
+using ScreenshotApp.Core.Lifecycle;
 using ScreenshotApp.Core.Settings;
 
 namespace ScreenshotApp.App.Windows.Settings.Pages;
@@ -80,6 +82,17 @@ public partial class CaptureSettingsView : UserControl
         _exportSection?.ApplySnapshot(snapshot);
         _recordingSection?.ApplySnapshot(snapshot);
     }
+
+    public void CancelHotkeyRecording() => _recordingSection?.CancelAudioHotkeyRecording();
+
+    internal bool HandleWindowPreviewKeyDown(KeyEventArgs e) =>
+        _recordingSection is not null && _recordingSection.HandleWindowPreviewKeyDown(e);
+
+    internal bool HandleWindowPreviewKeyUp(KeyEventArgs e) =>
+        _recordingSection is not null && _recordingSection.HandleWindowPreviewKeyUp(e);
+
+    internal bool ProcessInterceptedGlobalHotkey(HotkeyBinding binding) =>
+        _recordingSection is not null && _recordingSection.ProcessInterceptedGlobalHotkey(binding);
 
     public void Cleanup()
     {

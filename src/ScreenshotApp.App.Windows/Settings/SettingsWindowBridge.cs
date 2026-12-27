@@ -142,6 +142,10 @@ public sealed class SettingsWindowBridge
 
     public Func<bool, CancellationToken, Task<RecordingEnvironmentSnapshot>>? ProbeRecordingEnvironmentAsync { get; init; }
 
+    public Func<HotkeyBinding?, (bool Succeeded, string Message)>? TryApplyAudioRecordingHotkey { get; init; }
+
+    public Func<(bool Succeeded, string Message)>? TryRebindAudioRecordingHotkey { get; init; }
+
     internal bool HasStateChangedSubscribers => StateChanged is not null;
 
     internal bool HasRecordedGlobalHotkeySubscribers => RecordedGlobalHotkeyIntercepted is not null;

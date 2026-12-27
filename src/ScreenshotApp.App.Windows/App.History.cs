@@ -41,7 +41,8 @@ public partial class App
             isCaptureOrScrollingActive: IsActiveCaptureOrScrollingSession,
             openHistoryGallery: ShowOrActivateHistoryGallery,
             persistHistoryHotkey: PersistHistoryHotkeyChange,
-            notifyStateChanged: NotifySettingsWindowStateChanged);
+            notifyStateChanged: NotifySettingsWindowStateChanged,
+            audioRecordingHotkeyProvider: () => _audioRecordingHotkeyController?.CurrentBinding);
     }
 
     private void InitializeHistoryHotkeyOnStartup(HotkeyRegistrationMode registrationMode)

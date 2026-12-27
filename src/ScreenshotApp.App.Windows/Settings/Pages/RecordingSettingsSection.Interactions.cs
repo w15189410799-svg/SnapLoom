@@ -168,6 +168,22 @@ public partial class RecordingSettingsSection
         }
     }
 
+    private void OnAudioOnlyFormatChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isBinding)
+        {
+            return;
+        }
+
+        RecordingFormat nextFormat = AudioFormatWavRadio.IsChecked == true
+            ? RecordingFormat.Wav
+            : RecordingFormat.M4a;
+        if (nextFormat != _currentPreferences.DefaultAudioOnlyFormat)
+        {
+            PublishPreferences(_currentPreferences with { DefaultAudioOnlyFormat = nextFormat });
+        }
+    }
+
     private void OnTemplateTextChanged(object sender, TextChangedEventArgs e)
     {
         if (_isBinding)

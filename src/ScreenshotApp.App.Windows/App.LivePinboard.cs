@@ -112,7 +112,7 @@ public partial class App
         return IsLivePinGlobalActionBlockedByActiveSession(
             _overlayCoordinator is { IsSessionActive: true },
             _scrollingCaptureCoordinator is { IsSessionActive: true },
-            IsRecordingSessionActive);
+            IsAnyRecordingSessionActive);
     }
 
     private void OnToggleAllPinsVisibilityHotkeyTriggered()

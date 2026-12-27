@@ -89,6 +89,7 @@ public partial class SettingsWindow : Window
         }
 
         _generalView?.CancelHotkeyRecording();
+        _captureView?.CancelHotkeyRecording();
         _privacyView?.CancelHotkeyRecording();
         _activeSection = section;
 
@@ -382,6 +383,7 @@ public partial class SettingsWindow : Window
     protected override void OnDeactivated(EventArgs e)
     {
         _generalView?.CancelHotkeyRecording();
+        _captureView?.CancelHotkeyRecording();
         _privacyView?.CancelHotkeyRecording();
         base.OnDeactivated(e);
     }
@@ -390,6 +392,7 @@ public partial class SettingsWindow : Window
     {
         _isClosed = true;
         _generalView?.CancelHotkeyRecording();
+        _captureView?.CancelHotkeyRecording();
         _captureView?.Cleanup();
         _privacyView?.Cleanup();
         _pipelineView?.Cleanup();
@@ -454,6 +457,11 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        if (_captureView is not null && _captureView.HandleWindowPreviewKeyDown(e))
+        {
+            return;
+        }
+
         if (_privacyView is not null && _privacyView.HandleWindowPreviewKeyDown(e))
         {
             return;
@@ -471,6 +479,11 @@ public partial class SettingsWindow : Window
     private void OnWindowPreviewKeyUp(object sender, KeyEventArgs e)
     {
         if (_generalView is not null && _generalView.HandleWindowPreviewKeyUp(e))
+        {
+            return;
+        }
+
+        if (_captureView is not null && _captureView.HandleWindowPreviewKeyUp(e))
         {
             return;
         }
@@ -503,7 +516,8 @@ public partial class SettingsWindow : Window
 
         if (Dispatcher.CheckAccess())
         {
-            if (_generalView?.ProcessInterceptedGlobalHotkey(binding) != true)
+            if (_generalView?.ProcessInterceptedGlobalHotkey(binding) != true &&
+                _captureView?.ProcessInterceptedGlobalHotkey(binding) != true)
             {
                 _ = _privacyView?.ProcessInterceptedGlobalHotkey(binding);
             }
@@ -513,7 +527,9 @@ public partial class SettingsWindow : Window
 
         _ = Dispatcher.BeginInvoke(() =>
         {
-            if (!_isClosed && _generalView?.ProcessInterceptedGlobalHotkey(binding) != true)
+            if (!_isClosed &&
+                _generalView?.ProcessInterceptedGlobalHotkey(binding) != true &&
+                _captureView?.ProcessInterceptedGlobalHotkey(binding) != true)
             {
                 _ = _privacyView?.ProcessInterceptedGlobalHotkey(binding);
             }
@@ -550,7 +566,7 @@ public partial class SettingsWindow : Window
         SidebarBrandText.Text = brand;
         Title = $"{brand} 设置";
 
-        string version = string.IsNullOrWhiteSpace(snapshot.AppVersion) ? "2.2.0" : snapshot.AppVersion.Trim();
+        string version = string.IsNullOrWhiteSpace(snapshot.AppVersion) ? "2.3.0" : snapshot.AppVersion.Trim();
         VersionBadgeText.Text = version.StartsWith('v') || version.StartsWith('V') ? version : $"v{version}";
     }
 

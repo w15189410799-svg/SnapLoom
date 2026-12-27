@@ -150,7 +150,7 @@ public partial class App : Application, IDisposable
         _overlayCoordinator.StagingQueueCountProvider = () => _queueDockManager?.QueueCount ?? 0;
         _overlayCoordinator.SingleCustomActionsProvider = GetEnabledSingleCustomActions;
         _overlayCoordinator.CanStartCaptureGuard = () =>
-            _scrollingCaptureCoordinator is not { IsSessionActive: true } && !IsRecordingSessionActive;
+            _scrollingCaptureCoordinator is not { IsSessionActive: true } && !IsAnyRecordingSessionActive;
         _overlayCoordinator.CopyTextToClipboard = CopyTextToClipboard;
         _overlayCoordinator.SelectionCompleted += OnSelectionCompleted;
         _overlayCoordinator.SessionCancelled += OnMcpOverlaySessionCancelled;
@@ -171,7 +171,7 @@ public partial class App : Application, IDisposable
             dispatcher: Dispatcher,
             initialPreferences: _appConfig.Scrolling);
         _scrollingCaptureCoordinator.CanStartSessionGuard = () =>
-            _overlayCoordinator is not { IsSessionActive: true } && !IsRecordingSessionActive;
+            _overlayCoordinator is not { IsSessionActive: true } && !IsAnyRecordingSessionActive;
         _scrollingCaptureCoordinator.BeforeScrollingCapture += OnBeforeScrollingCapture;
         _scrollingCaptureCoordinator.ScrollingSessionEnded += OnScrollingSessionEnded;
         _scrollingCaptureCoordinator.ScrollingCompleted += OnScrollingCompleted;
@@ -179,6 +179,7 @@ public partial class App : Application, IDisposable
         _scrollingCaptureCoordinator.PreferencesChanged += OnScrollingPreferencesChanged;
 
         InitializeRecordingSubsystem(monitorService);
+        InitializeAudioRecordingSubsystem(monitorService);
         InitializeMcpSubsystem(queueStore, stagingQueue, monitorService);
 
         _hotkeyService = new Win32HotkeyService(HandleBackgroundCallbackError);
@@ -204,6 +205,7 @@ public partial class App : Application, IDisposable
             registrationMode: startupHotkeyMode);
         TryBindLivePinHotkeys(startupHotkeyMode);
         InitializeHistoryHotkeyOnStartup(startupHotkeyMode);
+        InitializeAudioRecordingHotkeyOnStartup(startupHotkeyMode);
 
         (string Title, string Message, TrayBalloonIcon Icon)? startupNotice = BuildStartupNotification(
             _isRestartHandoff,
@@ -265,11 +267,13 @@ public partial class App : Application, IDisposable
 
         DisposeLivePinHotkeys();
         DisposeHistoryHotkey();
+        DisposeAudioRecordingHotkey();
 
         _hotkeyService?.Dispose();
         _hotkeyService = null;
 
         DisposeMcpSubsystem();
+        DisposeAudioRecordingSubsystem();
         DisposeRecordingSubsystem();
 
         if (_scrollingCaptureCoordinator is not null)
@@ -368,7 +372,7 @@ public partial class App : Application, IDisposable
 
         if (TryDispatchGlobalPinHotkeyToHistoryGallery(
             _isRecordingCaptureHotkey,
-            _scrollingCaptureCoordinator is { IsSessionActive: true } || IsRecordingSessionActive,
+            _scrollingCaptureCoordinator is { IsSessionActive: true } || IsAnyRecordingSessionActive,
             _overlayCoordinator is { IsSessionActive: true },
             _historyWindow))
         {
@@ -383,6 +387,15 @@ public partial class App : Application, IDisposable
         _ = CloseActiveTrayMenuIfOpen(flushDwmIfClosed: true);
         if (_isRecordingCaptureHotkey)
         {
+            return;
+        }
+
+        if (IsAudioRecordingSessionActive)
+        {
+            _trayIcon?.ShowBalloonTip(
+                "系统内录进行中",
+                "请先在悬浮系统内录胶囊或托盘菜单中停止或取消当前系统内录。",
+                TrayBalloonIcon.Info);
             return;
         }
 
@@ -424,7 +437,7 @@ public partial class App : Application, IDisposable
     {
         if (_isRecordingCaptureHotkey ||
             _scrollingCaptureCoordinator is { IsSessionActive: true } ||
-            IsRecordingSessionActive)
+            IsAnyRecordingSessionActive)
         {
             return;
         }
@@ -637,7 +650,8 @@ public partial class App : Application, IDisposable
             onOpenSettings: () => OpenSettingsWindow(),
             onExit: RequestApplicationShutdown,
             historyItems: BuildHistoryTrayMenuItems(),
-            recordingItems: BuildRecordingTrayMenuItems());
+            recordingItems: BuildRecordingTrayMenuItems(),
+            audioRecordingItems: BuildAudioRecordingTrayMenuItems());
     }
 
     internal static List<TrayMenuItem> CreateSlimTrayMenuItems(
@@ -657,13 +671,37 @@ public partial class App : Application, IDisposable
         Action onOpenSettings,
         Action onExit,
         IReadOnlyList<TrayMenuItem>? historyItems = null,
-        IReadOnlyList<TrayMenuItem>? recordingItems = null)
+        IReadOnlyList<TrayMenuItem>? recordingItems = null,
+        IReadOnlyList<TrayMenuItem>? audioRecordingItems = null)
     {
         List<TrayMenuItem> menu = [];
+        List<TrayMenuItem> activeTopControlItems = [];
+        List<TrayMenuItem> idleAudioEntryItems = [];
 
         if (recordingItems is { Count: > 0 })
         {
-            menu.AddRange(recordingItems);
+            activeTopControlItems.AddRange(recordingItems);
+        }
+
+        if (audioRecordingItems is { Count: > 0 })
+        {
+            for (int i = 0; i < audioRecordingItems.Count; i++)
+            {
+                TrayMenuItem audioItem = audioRecordingItems[i];
+                if (string.Equals(audioItem.Text, "录制系统声音", StringComparison.Ordinal))
+                {
+                    idleAudioEntryItems.Add(audioItem);
+                }
+                else
+                {
+                    activeTopControlItems.Add(audioItem);
+                }
+            }
+        }
+
+        if (activeTopControlItems.Count > 0)
+        {
+            menu.AddRange(activeTopControlItems);
             menu.Add(TrayMenuItem.Separator());
         }
 
@@ -681,6 +719,11 @@ public partial class App : Application, IDisposable
             onPinFromClipboard,
             iconKey: "IconPinGeometry",
             shortcutText: pinShortcut));
+
+        if (idleAudioEntryItems.Count > 0)
+        {
+            menu.AddRange(idleAudioEntryItems);
+        }
 
         if (!pinState.IsRegistered)
         {

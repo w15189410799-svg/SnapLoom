@@ -14,6 +14,7 @@ internal sealed class HistoryHotkeyController : IDisposable
 {
     private readonly Func<IHotkeyService?> _hotkeyServiceProvider;
     private readonly Func<HotkeyBinding> _captureHotkeyProvider;
+    private readonly Func<HotkeyBinding?>? _audioRecordingHotkeyProvider;
     private readonly Func<HotkeyBinding, bool> _tryForwardRecordedHotkey;
     private readonly Func<bool> _isCaptureOrScrollingActive;
     private readonly Action _openHistoryGallery;
@@ -34,7 +35,8 @@ internal sealed class HistoryHotkeyController : IDisposable
         Action openHistoryGallery,
         Action<HotkeyConfig?> persistHistoryHotkey,
         Action notifyStateChanged,
-        Func<HotkeyModifiers, int, string, Action, IDisposable>? customRegistrar = null)
+        Func<HotkeyModifiers, int, string, Action, IDisposable>? customRegistrar = null,
+        Func<HotkeyBinding?>? audioRecordingHotkeyProvider = null)
     {
         ArgumentNullException.ThrowIfNull(hotkeyServiceProvider);
         ArgumentNullException.ThrowIfNull(captureHotkeyProvider);
@@ -46,6 +48,7 @@ internal sealed class HistoryHotkeyController : IDisposable
 
         _hotkeyServiceProvider = hotkeyServiceProvider;
         _captureHotkeyProvider = captureHotkeyProvider;
+        _audioRecordingHotkeyProvider = audioRecordingHotkeyProvider;
         _tryForwardRecordedHotkey = tryForwardRecordedHotkey;
         _isCaptureOrScrollingActive = isCaptureOrScrollingActive;
         _openHistoryGallery = openHistoryGallery;
@@ -76,7 +79,8 @@ internal sealed class HistoryHotkeyController : IDisposable
         SettingsHotkeyValidationResult validation = SettingsHotkeyValidator.ValidateHistoryHotkey(
             binding.Modifiers,
             binding.VirtualKey,
-            _captureHotkeyProvider());
+            _captureHotkeyProvider(),
+            _audioRecordingHotkeyProvider?.Invoke());
         if (!validation.IsValid || validation.Binding is not { } validated)
         {
             _currentBinding = binding;
@@ -119,7 +123,8 @@ internal sealed class HistoryHotkeyController : IDisposable
         SettingsHotkeyValidationResult validation = SettingsHotkeyValidator.ValidateHistoryHotkey(
             requested.Modifiers,
             requested.VirtualKey,
-            _captureHotkeyProvider());
+            _captureHotkeyProvider(),
+            _audioRecordingHotkeyProvider?.Invoke());
         if (!validation.IsValid || validation.Binding is not { } validated)
         {
             return (false, validation.ErrorMessage ?? "无效的历史热键组合。");
@@ -207,7 +212,8 @@ internal sealed class HistoryHotkeyController : IDisposable
         SettingsHotkeyValidationResult validation = SettingsHotkeyValidator.ValidateHistoryHotkey(
             target.Modifiers,
             target.VirtualKey,
-            _captureHotkeyProvider());
+            _captureHotkeyProvider(),
+            _audioRecordingHotkeyProvider?.Invoke());
         if (!validation.IsValid || validation.Binding is not { } validated)
         {
             _notifyStateChanged();

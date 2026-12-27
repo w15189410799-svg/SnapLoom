@@ -135,7 +135,7 @@ public partial class App
     private TrayMenuItem BuildPrivilegeTrayMenuItem()
     {
         bool canRestartExecutable = ProcessPrivilegeHelper.IsSupportedExecutableForRestart(Environment.ProcessPath)
-            && !IsRecordingSessionActive;
+            && !IsAnyRecordingSessionActive;
         return CreatePrivilegeTrayMenuItem(
             _isProcessElevated,
             canRestartExecutable,
@@ -173,11 +173,13 @@ public partial class App
             return;
         }
 
-        if (IsRecordingSessionActive)
+        if (IsAnyRecordingSessionActive)
         {
             ShowTrayBalloonSafe(
-                "录屏进行中，无法切换权限模式",
-                "请先停止或取消当前录屏后再以管理员身份重启。",
+                IsAudioRecordingSessionActive ? "系统内录进行中，无法切换权限模式" : "录屏进行中，无法切换权限模式",
+                IsAudioRecordingSessionActive
+                    ? "请先停止或取消当前系统内录后再以管理员身份重启。"
+                    : "请先停止或取消当前录屏后再以管理员身份重启。",
                 TrayBalloonIcon.Info);
             return;
         }
@@ -220,11 +222,13 @@ public partial class App
             return;
         }
 
-        if (IsRecordingSessionActive)
+        if (IsAnyRecordingSessionActive)
         {
             ShowTrayBalloonSafe(
-                "录屏进行中，无法切换权限模式",
-                "请先停止或取消当前录屏后再切换回普通模式。",
+                IsAudioRecordingSessionActive ? "系统内录进行中，无法切换权限模式" : "录屏进行中，无法切换权限模式",
+                IsAudioRecordingSessionActive
+                    ? "请先停止或取消当前系统内录后再切换回普通模式。"
+                    : "请先停止或取消当前录屏后再切换回普通模式。",
                 TrayBalloonIcon.Info);
             return;
         }
@@ -272,14 +276,16 @@ public partial class App
                 _pinHotkeyState = HotkeyBindState.Unbound;
             },
             disposeLivePinHotkeys: DisposeLivePinHotkeys,
-            disposeHistoryHotkey: DisposeHistoryHotkey);
+            disposeHistoryHotkey: DisposeHistoryHotkey,
+            disposeAudioRecordingHotkey: DisposeAudioRecordingHotkey);
     }
 
     internal static void ReleaseHotkeysForHandoffCore(
         Action disposeCaptureHotkey,
         Action disposePinHotkey,
         Action disposeLivePinHotkeys,
-        Action disposeHistoryHotkey)
+        Action disposeHistoryHotkey,
+        Action? disposeAudioRecordingHotkey = null)
     {
         ArgumentNullException.ThrowIfNull(disposeCaptureHotkey);
         ArgumentNullException.ThrowIfNull(disposePinHotkey);
@@ -290,6 +296,7 @@ public partial class App
         disposePinHotkey();
         disposeLivePinHotkeys();
         disposeHistoryHotkey();
+        disposeAudioRecordingHotkey?.Invoke();
     }
 
     private void ReleaseSingleInstanceMutex()

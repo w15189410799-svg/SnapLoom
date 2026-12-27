@@ -246,7 +246,7 @@ public static partial class RemoteZipEntryExtractor
     private static HttpRequestMessage CreateRequest(HttpMethod method, Uri uri)
     {
         HttpRequestMessage request = new(method, uri);
-        request.Headers.UserAgent.ParseAdd("SnapLoom/2.2.0");
+        request.Headers.UserAgent.ParseAdd("SnapLoom/2.3.0");
         return request;
     }
 

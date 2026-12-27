@@ -151,10 +151,12 @@ public partial class GeneralSettingsView
         ExitHotkeyRecording();
 
         HotkeyBinding? currentHistoryHotkey = _lastSnapshot?.HistoryPreferences.OpenHistoryHotkey?.ToHotkeyBinding();
+        HotkeyBinding? currentAudioHotkey = _lastSnapshot?.RecordingPreferences.AudioRecordingHotkey?.ToHotkeyBinding();
         SettingsHotkeyValidationResult validation = SettingsHotkeyValidator.ValidateCaptureHotkey(
             modifiers,
             virtualKey,
-            currentHistoryHotkey);
+            currentHistoryHotkey,
+            currentAudioHotkey);
         if (!validation.IsValid || validation.Binding is null)
         {
             ShowHotkeyFeedback(validation.ErrorMessage ?? "无效的截屏热键组合。", isError: true, isSuccess: false);
@@ -206,10 +208,12 @@ public partial class GeneralSettingsView
     {
         CancelHotkeyRecording();
         HotkeyBinding? currentHistoryHotkey = _lastSnapshot?.HistoryPreferences.OpenHistoryHotkey?.ToHotkeyBinding();
+        HotkeyBinding? currentAudioHotkey = _lastSnapshot?.RecordingPreferences.AudioRecordingHotkey?.ToHotkeyBinding();
         SettingsHotkeyValidationResult validation = SettingsHotkeyValidator.ValidateCaptureHotkey(
             binding.Modifiers,
             binding.VirtualKey,
-            currentHistoryHotkey);
+            currentHistoryHotkey,
+            currentAudioHotkey);
         if (!validation.IsValid)
         {
             ShowHotkeyFeedback(validation.ErrorMessage ?? "无效的截屏热键组合。", isError: true, isSuccess: false);

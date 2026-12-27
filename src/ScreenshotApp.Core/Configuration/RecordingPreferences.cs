@@ -1,3 +1,4 @@
+using ScreenshotApp.Core.Settings;
 using ScreenshotApp.Platform.Abstractions.Recording;
 
 namespace ScreenshotApp.Core.Configuration;
@@ -50,6 +51,11 @@ public sealed record RecordingPreferences
 
     public int MaxAudioDurationSeconds { get; init; } = DefaultMaxAudioDurationSeconds;
 
+    /// <summary>
+    /// 可选全局独立系统内录启停热键；默认 null 表示未绑定（零系统抢键风险）。
+    /// </summary>
+    public HotkeyConfig? AudioRecordingHotkey { get; init; }
+
     public string FileNameTemplate { get; init; } = DefaultFileNameTemplate;
 
     public string? OutputDirectory { get; init; }
@@ -73,9 +79,30 @@ public sealed record RecordingPreferences
                 ? DefaultAudioOnlyFormat
                 : DefaultAudioOnlyFormatValue,
             MaxAudioDurationSeconds = Math.Clamp(MaxAudioDurationSeconds, MinMaxAudioDurationSeconds, MaxMaxAudioDurationSeconds),
+            AudioRecordingHotkey = NormalizeOptionalAudioRecordingHotkey(AudioRecordingHotkey),
             FileNameTemplate = NormalizeFileNameTemplate(FileNameTemplate),
             OutputDirectory = ExportPreferences.NormalizeQuickSaveDirectory(OutputDirectory)
         };
+    }
+
+    private static HotkeyConfig? NormalizeOptionalAudioRecordingHotkey(HotkeyConfig? raw)
+    {
+        if (raw is null)
+        {
+            return null;
+        }
+
+        SettingsHotkeyValidationResult validation = SettingsHotkeyValidator.ValidateAudioRecordingHotkey(
+            raw.Modifiers,
+            raw.VirtualKey,
+            currentCaptureHotkey: null,
+            currentHistoryHotkey: null);
+        if (!validation.IsValid || validation.Binding is not { } validBinding)
+        {
+            return null;
+        }
+
+        return HotkeyConfig.FromHotkeyBinding(validBinding);
     }
 
     public static int NormalizeMp4Fps(int fps)

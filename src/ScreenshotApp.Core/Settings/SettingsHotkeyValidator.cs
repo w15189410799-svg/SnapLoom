@@ -83,7 +83,7 @@ public static class SettingsHotkeyValidator
         HotkeyModifiers modifiers,
         int virtualKey)
     {
-        return ValidateCaptureHotkey(modifiers, virtualKey, currentHistoryHotkey: null);
+        return ValidateCaptureHotkey(modifiers, virtualKey, currentHistoryHotkey: null, currentAudioRecordingHotkey: null);
     }
 
     /// <summary>
@@ -94,36 +94,74 @@ public static class SettingsHotkeyValidator
         int virtualKey,
         HotkeyBinding? currentHistoryHotkey)
     {
+        return ValidateCaptureHotkey(modifiers, virtualKey, currentHistoryHotkey, currentAudioRecordingHotkey: null);
+    }
+
+    /// <summary>
+    /// 校验自定义截屏热键是否安全合法且不与内置贴图热键、历史热键或系统内录热键冲突。
+    /// </summary>
+    public static SettingsHotkeyValidationResult ValidateCaptureHotkey(
+        HotkeyModifiers modifiers,
+        int virtualKey,
+        HotkeyBinding? currentHistoryHotkey,
+        HotkeyBinding? currentAudioRecordingHotkey)
+    {
         return ValidateHotkeyCore(
             modifiers,
             virtualKey,
             targetRoleName: "截屏热键",
-            conflictingBinding: currentHistoryHotkey,
-            conflictingRoleLabel: "本地历史热键");
+            firstConflictingBinding: currentHistoryHotkey,
+            firstConflictingRoleLabel: "本地历史热键",
+            secondConflictingBinding: currentAudioRecordingHotkey,
+            secondConflictingRoleLabel: "系统内录热键");
     }
 
     /// <summary>
-    /// 校验可选全局历史热键是否安全合法，且不与内置贴图热键或当前全局截屏热键冲突。
+    /// 校验可选全局历史热键是否安全合法，且不与内置贴图热键、全局截屏热键或系统内录热键冲突。
     /// </summary>
     public static SettingsHotkeyValidationResult ValidateHistoryHotkey(
         HotkeyModifiers modifiers,
         int virtualKey,
-        HotkeyBinding? currentCaptureHotkey = null)
+        HotkeyBinding? currentCaptureHotkey = null,
+        HotkeyBinding? currentAudioRecordingHotkey = null)
     {
         return ValidateHotkeyCore(
             modifiers,
             virtualKey,
             targetRoleName: "历史热键",
-            conflictingBinding: currentCaptureHotkey,
-            conflictingRoleLabel: "全局截屏热键");
+            firstConflictingBinding: currentCaptureHotkey,
+            firstConflictingRoleLabel: "全局截屏热键",
+            secondConflictingBinding: currentAudioRecordingHotkey,
+            secondConflictingRoleLabel: "系统内录热键");
+    }
+
+    /// <summary>
+    /// 校验可选全局系统内录热键是否安全合法，且不与内置贴图热键、全局截屏热键或本地历史热键冲突。
+    /// </summary>
+    public static SettingsHotkeyValidationResult ValidateAudioRecordingHotkey(
+        HotkeyModifiers modifiers,
+        int virtualKey,
+        HotkeyBinding? currentCaptureHotkey = null,
+        HotkeyBinding? currentHistoryHotkey = null)
+    {
+        return ValidateHotkeyCore(
+            modifiers,
+            virtualKey,
+            targetRoleName: "系统内录热键",
+            firstConflictingBinding: currentCaptureHotkey,
+            firstConflictingRoleLabel: "全局截屏热键",
+            secondConflictingBinding: currentHistoryHotkey,
+            secondConflictingRoleLabel: "本地历史热键");
     }
 
     private static SettingsHotkeyValidationResult ValidateHotkeyCore(
         HotkeyModifiers modifiers,
         int virtualKey,
         string targetRoleName,
-        HotkeyBinding? conflictingBinding,
-        string conflictingRoleLabel)
+        HotkeyBinding? firstConflictingBinding,
+        string firstConflictingRoleLabel,
+        HotkeyBinding? secondConflictingBinding,
+        string secondConflictingRoleLabel)
     {
         if ((modifiers & ~ValidModifierMask) != 0)
         {
@@ -157,15 +195,14 @@ public static class SettingsHotkeyValidator
                 ErrorMessage: BuiltinPinHotkeyConflictMessage);
         }
 
-        if (conflictingBinding is { } occupied && IsSameBinding(modifiers, virtualKey, occupied))
+        if (TryCreateOccupiedConflictResult(modifiers, virtualKey, firstConflictingBinding, firstConflictingRoleLabel) is { } firstConflict)
         {
-            string occupiedDisplay = string.IsNullOrWhiteSpace(occupied.DisplayName)
-                ? HotkeyConfig.FromHotkeyBinding(occupied).DisplayName
-                : occupied.DisplayName;
-            return new SettingsHotkeyValidationResult(
-                IsValid: false,
-                Binding: null,
-                ErrorMessage: $"该组合键已被{conflictingRoleLabel}（{occupiedDisplay}）占用，请选择其他组合键。");
+            return firstConflict;
+        }
+
+        if (TryCreateOccupiedConflictResult(modifiers, virtualKey, secondConflictingBinding, secondConflictingRoleLabel) is { } secondConflict)
+        {
+            return secondConflict;
         }
 
         if (TryGetDangerousSystemHotkeyMessage(modifiers, virtualKey, targetRoleName) is { } systemConflictMessage)
@@ -224,6 +261,26 @@ public static class SettingsHotkeyValidator
             IsValid: true,
             Binding: normalizedBinding,
             ErrorMessage: null);
+    }
+
+    private static SettingsHotkeyValidationResult? TryCreateOccupiedConflictResult(
+        HotkeyModifiers modifiers,
+        int virtualKey,
+        HotkeyBinding? conflictingBinding,
+        string conflictingRoleLabel)
+    {
+        if (conflictingBinding is not { } occupied || !IsSameBinding(modifiers, virtualKey, occupied))
+        {
+            return null;
+        }
+
+        string occupiedDisplay = string.IsNullOrWhiteSpace(occupied.DisplayName)
+            ? HotkeyConfig.FromHotkeyBinding(occupied).DisplayName
+            : occupied.DisplayName;
+        return new SettingsHotkeyValidationResult(
+            IsValid: false,
+            Binding: null,
+            ErrorMessage: $"该组合键已被{conflictingRoleLabel}（{occupiedDisplay}）占用，请选择其他组合键。");
     }
 
     private static bool IsBuiltinPinHotkeyConflict(HotkeyModifiers modifiers, int virtualKey)

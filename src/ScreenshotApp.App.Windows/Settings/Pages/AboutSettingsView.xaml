@@ -38,7 +38,7 @@
                   BorderThickness="1"
                   Margin="0,0,8,0">
             <TextBlock x:Name="AboutVersionBadgeText"
-                       Text="v2.2.0"
+                       Text="v2.3.0"
                        FontSize="11"
                        FontWeight="SemiBold"
                        Foreground="{StaticResource SettingsAccentHoverBrush}" />

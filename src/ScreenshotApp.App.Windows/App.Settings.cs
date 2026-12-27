@@ -218,7 +218,9 @@ public partial class App
         BrowseRecordingOutputDirectory = BrowseRecordingOutputDirectoryFromSettings,
         OpenRecordingOutputDirectory = OpenRecordingOutputDirectoryFromSettings,
         ProbeRecordingEnvironment = ProbeRecordingEnvironmentFromSettings,
-        ProbeRecordingEnvironmentAsync = ProbeRecordingEnvironmentAsyncFromSettings
+        ProbeRecordingEnvironmentAsync = ProbeRecordingEnvironmentAsyncFromSettings,
+        TryApplyAudioRecordingHotkey = TryApplyAudioRecordingHotkey,
+        TryRebindAudioRecordingHotkey = TryRebindAudioRecordingHotkey
     };
 
     private AppSettingsSnapshot BuildSettingsSnapshot()
@@ -245,6 +247,13 @@ public partial class App
             : _appConfig.History with { OpenHistoryHotkey = null };
         bool isHistoryHotkeyRegistered = _historyHotkeyController?.IsRegistered == true;
         bool isHistoryHotkeyConflict = effectiveHistoryHotkey is not null && !isHistoryHotkeyRegistered;
+        HotkeyBinding? effectiveAudioHotkey = _audioRecordingHotkeyController?.CurrentBinding
+            ?? _appConfig.Recording.AudioRecordingHotkey?.ToHotkeyBinding();
+        RecordingPreferences snapshotRecordingPrefs = effectiveAudioHotkey is { } audioBinding
+            ? _appConfig.Recording with { AudioRecordingHotkey = HotkeyConfig.FromHotkeyBinding(audioBinding) }
+            : _appConfig.Recording with { AudioRecordingHotkey = null };
+        bool isAudioHotkeyRegistered = _audioRecordingHotkeyController?.IsRegistered == true;
+        bool isAudioHotkeyConflict = effectiveAudioHotkey is not null && !isAudioHotkeyRegistered;
 
         return new AppSettingsSnapshot
         {
@@ -271,13 +280,16 @@ public partial class App
             DefaultQuickSaveDirectoryPath = ResolveQuickSaveDirectory(
                 _appConfig.Export with { QuickSaveDirectory = null },
                 _lastSaveDirectory),
-            RecordingPreferences = _appConfig.Recording,
+            RecordingPreferences = snapshotRecordingPrefs,
             DefaultRecordingOutputDirectoryPath = (_appConfig.Recording with { OutputDirectory = null })
                 .ResolveEffectiveOutputDirectory(_appConfig.Export),
             RecordingEnvironment = TryGetCachedRecordingEnvironment(out RecordingEnvironmentSnapshot cachedRecEnv)
                 ? cachedRecEnv
                 : new RecordingEnvironmentSnapshot(),
             IsRecordingSessionActive = IsRecordingSessionActive,
+            IsAudioRecordingSessionActive = IsAudioRecordingSessionActive,
+            IsAudioRecordingHotkeyRegistered = isAudioHotkeyRegistered,
+            IsAudioRecordingHotkeyConflict = isAudioHotkeyConflict,
             PinPreferences = _appConfig.Pin,
             ActivePinCount = _pinWindowManager?.ActiveCount ?? 0,
             DockedPinCount = _pinWindowManager?.DockedCount ?? 0,
@@ -318,7 +330,8 @@ public partial class App
         SettingsHotkeyValidationResult validation = SettingsHotkeyValidator.ValidateCaptureHotkey(
             binding.Modifiers,
             binding.VirtualKey,
-            _historyHotkeyController?.CurrentBinding);
+            _historyHotkeyController?.CurrentBinding,
+            _audioRecordingHotkeyController?.CurrentBinding);
         if (!validation.IsValid || validation.Binding is not { } validated)
         {
             NotifySettingsWindowStateChanged();
@@ -547,8 +560,15 @@ public partial class App
     private void ApplyRecordingPreferencesFromSettings(RecordingPreferences preferences)
     {
         ArgumentNullException.ThrowIfNull(preferences);
-        PersistConfigMutation(config => config with { Recording = preferences.Normalize() });
+        PersistConfigMutation(config => config with
+        {
+            Recording = (preferences with
+            {
+                AudioRecordingHotkey = config.Recording.AudioRecordingHotkey
+            }).Normalize()
+        });
         _recordingCoordinator?.ApplyPreferences(_appConfig.Recording);
+        _audioRecordingCoordinator?.ApplyPreferences(_appConfig.Recording);
         NotifySettingsWindowStateChanged();
     }
 
@@ -665,7 +685,7 @@ public partial class App
         }
 
         Version? version = assembly.GetName().Version;
-        return version is not null ? $"{version.Major}.{version.Minor}.{version.Build}" : "2.2.0";
+        return version is not null ? $"{version.Major}.{version.Minor}.{version.Build}" : "2.3.0";
     }
 
     private string? BrowseCustomActionExecutableFileFromSettings()

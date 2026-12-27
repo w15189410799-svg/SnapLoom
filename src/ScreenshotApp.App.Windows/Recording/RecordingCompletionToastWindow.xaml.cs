@@ -28,6 +28,8 @@ public sealed partial class RecordingCompletionToastWindow : Window
 
     private static readonly SolidColorBrush Mp4BadgeBrush = CreateFrozenBrush(Color.FromRgb(59, 110, 240));
     private static readonly SolidColorBrush GifBadgeBrush = CreateFrozenBrush(Color.FromRgb(15, 118, 110));
+    private static readonly SolidColorBrush M4aBadgeBrush = CreateFrozenBrush(Color.FromRgb(14, 116, 144));
+    private static readonly SolidColorBrush WavBadgeBrush = CreateFrozenBrush(Color.FromRgb(67, 56, 202));
 
     private readonly RecordingCompletedInfo _completedInfo;
     private readonly Func<string, bool> _copyFileAction;
@@ -101,6 +103,8 @@ public sealed partial class RecordingCompletionToastWindow : Window
     internal IReadOnlyList<CustomActionConfig> CompatiblePipelineActions => _compatibleActions;
 
     internal string DisplayedFormatBadge => FormatBadgeText.Text;
+
+    internal string DisplayedTitle => HeaderTitleText.Text;
 
     internal string DisplayedMetrics => MetricsSummaryText.Text;
 
@@ -206,6 +210,15 @@ public sealed partial class RecordingCompletionToastWindow : Window
         return $"{durationText} · {FormatFileSize(fileSizeBytes)}";
     }
 
+    internal static string FormatAudioDurationAndSize(long elapsedMs, long fileSizeBytes)
+    {
+        long totalSeconds = Math.Max(0L, elapsedMs / 1000L);
+        long minutes = totalSeconds / 60L;
+        long seconds = totalSeconds % 60L;
+        string durationText = string.Create(CultureInfo.InvariantCulture, $"{minutes:00}:{seconds:00}");
+        return $"{durationText} · {FormatFileSize(fileSizeBytes)}";
+    }
+
     internal static string FormatFileSize(long bytes)
     {
         long safe = Math.Max(0L, bytes);
@@ -243,14 +256,37 @@ public sealed partial class RecordingCompletionToastWindow : Window
 
     private void BindInitialContent()
     {
-        bool isGif = _completedInfo.Format == RecordingFormat.Gif;
-        FormatBadgeText.Text = isGif ? "GIF" : "MP4";
-        FormatBadgeBorder.Background = isGif ? GifBadgeBrush : Mp4BadgeBrush;
-        MetricsSummaryText.Text = FormatDurationAndSize(_completedInfo.ElapsedMs, _completedInfo.FileSizeBytes);
+        bool isAudioOnly = _completedInfo.Format.IsAudioOnly();
+        (string badgeText, SolidColorBrush badgeBrush) = _completedInfo.Format switch
+        {
+            RecordingFormat.Gif => ("GIF", GifBadgeBrush),
+            RecordingFormat.M4a => ("M4A", M4aBadgeBrush),
+            RecordingFormat.Wav => ("WAV", WavBadgeBrush),
+            _ => ("MP4", Mp4BadgeBrush)
+        };
+
+        FormatBadgeText.Text = badgeText;
+        FormatBadgeBorder.Background = badgeBrush;
+        string titleText = isAudioOnly ? "系统内录已完成" : "录屏已完成";
+        HeaderTitleText.Text = titleText;
+        Title = titleText;
+
+        MetricsSummaryText.Text = isAudioOnly
+            ? FormatAudioDurationAndSize(_completedInfo.ElapsedMs, _completedInfo.FileSizeBytes)
+            : FormatDurationAndSize(_completedInfo.ElapsedMs, _completedInfo.FileSizeBytes);
         FileNameText.Text = Path.GetFileName(_completedInfo.OutputFilePath);
         StatusMessageText.Text = _completedInfo.CopiedToClipboard
             ? "已复制到剪贴板，按 Ctrl+V 粘贴 · 可直接拖拽发送"
-            : "录屏已保存（剪贴板被占用，可点下方复制）";
+            : isAudioOnly
+                ? "系统内录已保存（剪贴板被占用，可点下方复制）"
+                : "录屏已保存（剪贴板被占用，可点下方复制）";
+        if (isAudioOnly)
+        {
+            DragFileArea.ToolTip = "按住拖动即可将系统内录音频文件拖入网页、微信/飞书或桌面";
+            OpenLocationButton.ToolTip = "在资源管理器中选中此系统内录音频文件";
+            CopyPathButton.ToolTip = "复制音频文件完整绝对路径，可直接粘贴给 AI 或终端";
+        }
+
         CopyPathButton.IsEnabled = _copyPathAction is not null;
         UpdateCountdownLabel();
 

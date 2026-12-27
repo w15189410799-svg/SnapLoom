@@ -3,7 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:chrome="clr-namespace:ScreenshotApp.App.Windows.Chrome"
              Foreground="#FFF1F5F9"
-             FontFamily="Segoe UI, Microsoft YaHei UI">
+             FontFamily="Segoe UI, Microsoft YaHei UI"
+             PreviewMouseDown="OnSectionPreviewMouseDown">
   <UserControl.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
@@ -14,8 +15,8 @@
 
   <Border Style="{StaticResource SettingsCardStyle}">
     <StackPanel>
-      <TextBlock Text="区域录屏与动态截屏（MP4 / GIF · 零 FFmpeg）" Style="{StaticResource SettingsCardTitleStyle}" />
-      <TextBlock Text="选区按 R 键一键启动原生 WGC 区域录屏，采用短生命周期独立子进程隔离硬件驱动，MP4 支持原生 WASAPI 系统声音内录。"
+      <TextBlock Text="区域录屏与系统内录（MP4 / GIF / M4A / WAV · 零 FFmpeg）" Style="{StaticResource SettingsCardTitleStyle}" />
+      <TextBlock Text="选区按 R 键一键启动原生 WGC 区域录屏（MP4 支持 WASAPI 系统内录）；独立纯系统内录通过托盘菜单或下方可选热键呼出，绝不访问麦克风。"
                  Style="{StaticResource SettingsHintTextStyle}"
                  Margin="0,4,0,12" />
 
@@ -193,7 +194,76 @@
 
       <Border Height="1" Background="{StaticResource SettingsDividerBrush}" Margin="0,0,0,12" />
 
-      <!-- 5. 录制鼠标光标 -->
+      <!-- 5. 独立系统内录（纯声音） -->
+      <TextBlock Text="独立系统内录（纯声音）" Style="{StaticResource SettingsRowLabelStyle}" Margin="0,0,0,4" />
+      <TextBlock Text="仅通过托盘「录制系统声音」或下方可选全局热键唤起炭黑悬浮胶囊，一键启停录制电脑播放的声音（不访问麦克风）。"
+                 Style="{StaticResource SettingsHintTextStyle}" Margin="0,0,0,10" />
+
+      <TextBlock Text="独立内录默认格式" Style="{StaticResource SettingsRowLabelStyle}" Margin="0,0,0,7" />
+      <WrapPanel Margin="0,0,0,12">
+        <RadioButton x:Name="AudioFormatM4aRadio" GroupName="AudioOnlyFormatGroup" Content="M4A (AAC 推荐)"
+                     Style="{StaticResource SettingsSegmentRadioStyle}" Checked="OnAudioOnlyFormatChanged" />
+        <RadioButton x:Name="AudioFormatWavRadio" GroupName="AudioOnlyFormatGroup" Content="WAV (无损)"
+                     Style="{StaticResource SettingsSegmentRadioStyle}" Checked="OnAudioOnlyFormatChanged" />
+      </WrapPanel>
+
+      <Border Background="{StaticResource SettingsSubCardBgBrush}"
+              BorderBrush="{StaticResource SettingsCardBorderBrush}"
+              BorderThickness="1"
+              CornerRadius="6"
+              Padding="12,10"
+              Margin="0,0,0,12">
+        <StackPanel>
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+              <TextBlock Text="独立系统内录全局热键（可选）" Style="{StaticResource SettingsRowLabelStyle}" />
+              <TextBlock Text="默认未绑定（零抢键风险）；绑定后可一键唤起胶囊、开始内录并再次按下停止保存。"
+                         Style="{StaticResource SettingsHintTextStyle}" Margin="0,2,12,0" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+              <Border Background="{StaticResource SettingsCardBgBrush}"
+                      BorderBrush="{StaticResource SettingsCardBorderBrush}"
+                      BorderThickness="1" CornerRadius="6" Padding="10,4" Margin="0,0,8,0">
+                <TextBlock x:Name="AudioHotkeyBadgeText" Text="未绑定" FontSize="12" FontWeight="SemiBold"
+                           Foreground="{StaticResource SettingsTextPrimaryBrush}" />
+              </Border>
+              <Border x:Name="AudioHotkeyStatusBadge" Style="{StaticResource SettingsBadgeBorderStyle}"
+                      Background="#1FFFFFFF">
+                <TextBlock x:Name="AudioHotkeyStatusText" Text="未绑定" FontSize="11.5" FontWeight="SemiBold"
+                           Foreground="{StaticResource SettingsTextSecondaryBrush}" />
+              </Border>
+              <Button x:Name="RebindAudioHotkeyButton" Content="重试注册" Visibility="Collapsed"
+                      Style="{StaticResource SettingsSecondaryButtonStyle}" Padding="10,4" Margin="8,0,0,0"
+                      Click="OnRebindAudioHotkeyClick" />
+            </StackPanel>
+          </Grid>
+
+          <WrapPanel Margin="0,10,0,0">
+            <Button x:Name="RecordAudioHotkeyButton" Content="录制热键"
+                    Style="{StaticResource SettingsSecondaryButtonStyle}" Margin="0,0,8,0"
+                    Click="OnRecordAudioHotkeyClick"
+                    PreviewKeyDown="OnAudioRecordButtonPreviewKeyDown"
+                    PreviewKeyUp="OnAudioRecordButtonPreviewKeyUp"
+                    LostKeyboardFocus="OnAudioRecordButtonLostKeyboardFocus" />
+            <Button x:Name="ClearAudioHotkeyButton" Content="清除热键"
+                    Style="{StaticResource SettingsSecondaryButtonStyle}"
+                    Click="OnClearAudioHotkeyClick" />
+          </WrapPanel>
+
+          <Border x:Name="AudioHotkeyFeedbackBorder" Visibility="Collapsed"
+                  BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,8,0,0">
+            <TextBlock x:Name="AudioHotkeyFeedbackText" FontSize="12" TextWrapping="Wrap" />
+          </Border>
+        </StackPanel>
+      </Border>
+
+      <Border Height="1" Background="{StaticResource SettingsDividerBrush}" Margin="0,0,0,12" />
+
+      <!-- 6. 录制鼠标光标 -->
       <Grid Margin="0,0,0,12">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
