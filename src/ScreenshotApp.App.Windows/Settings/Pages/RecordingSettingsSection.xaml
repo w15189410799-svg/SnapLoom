@@ -15,7 +15,7 @@
   <Border Style="{StaticResource SettingsCardStyle}">
     <StackPanel>
       <TextBlock Text="区域录屏与动态截屏（MP4 / GIF · 零 FFmpeg）" Style="{StaticResource SettingsCardTitleStyle}" />
-      <TextBlock Text="选区按 R 键一键启动原生 WGC 区域录屏，采用短生命周期独立子进程隔离硬件驱动（V2.0.0 专注纯粹无声动态截屏）。"
+      <TextBlock Text="选区按 R 键一键启动原生 WGC 区域录屏，采用短生命周期独立子进程隔离硬件驱动，MP4 支持原生 WASAPI 系统声音内录。"
                  Style="{StaticResource SettingsHintTextStyle}"
                  Margin="0,4,0,12" />
 
@@ -141,6 +141,22 @@
               IsMoveToPointEnabled="True"
               Margin="0,2,0,12"
               ValueChanged="OnMaxMp4DurationSliderValueChanged" />
+
+      <Grid Margin="0,0,0,12">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <StackPanel>
+          <TextBlock Text="MP4 默认录制电脑系统声音（内录）" Style="{StaticResource SettingsRowLabelStyle}" />
+          <TextBlock x:Name="CaptureSystemAudioHintText"
+                     Text="采用原生 WASAPI 系统内录，不访问麦克风，不影响蓝牙耳机音质；仅对 MP4 生效。"
+                     Style="{StaticResource SettingsHintTextStyle}" Margin="0,2,12,0" />
+        </StackPanel>
+        <CheckBox x:Name="CaptureSystemAudioToggle" Grid.Column="1"
+                  Style="{StaticResource SettingsToggleSwitchStyle}"
+                  Checked="OnCaptureSystemAudioChanged" Unchecked="OnCaptureSystemAudioChanged" />
+      </Grid>
 
       <Border Height="1" Background="{StaticResource SettingsDividerBrush}" Margin="0,0,0,12" />
 

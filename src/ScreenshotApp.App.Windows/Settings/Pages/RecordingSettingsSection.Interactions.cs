@@ -154,6 +154,20 @@ public partial class RecordingSettingsSection
         }
     }
 
+    private void OnCaptureSystemAudioChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isBinding)
+        {
+            return;
+        }
+
+        bool captureSystemAudio = CaptureSystemAudioToggle.IsChecked == true;
+        if (captureSystemAudio != _currentPreferences.CaptureSystemAudio)
+        {
+            PublishPreferences(_currentPreferences with { CaptureSystemAudio = captureSystemAudio });
+        }
+    }
+
     private void OnTemplateTextChanged(object sender, TextChangedEventArgs e)
     {
         if (_isBinding)

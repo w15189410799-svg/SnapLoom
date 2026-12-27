@@ -23,6 +23,11 @@ public sealed partial class RecordingControlBarWindow : Window
     private static readonly SolidColorBrush NoticeWarningBrush = CreateFrozenBrush(Color.FromRgb(251, 191, 36));
     private static readonly SolidColorBrush CursorOnForeground = CreateFrozenBrush(Color.FromRgb(125, 211, 252));
     private static readonly SolidColorBrush CursorOffForeground = CreateFrozenBrush(Color.FromRgb(148, 163, 184));
+    private static readonly SolidColorBrush AudioOnBackground = CreateFrozenBrush(Color.FromArgb(0x36, 0x00, 0xA8, 0xFF));
+    private static readonly SolidColorBrush AudioOnBorderBrush = CreateFrozenBrush(Color.FromArgb(0x99, 0x38, 0xBD, 0xF8));
+    private static readonly SolidColorBrush AudioOffBackground = CreateFrozenBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF));
+    private static readonly Thickness AudioOnBorderThickness = new(1);
+    private static readonly Thickness AudioOffBorderThickness = new(0);
 
     private readonly IRecordingControlBarCallbacks _callbacks;
     private readonly Func<nint, bool, bool> _tryExcludeFromCapture;
@@ -82,6 +87,12 @@ public sealed partial class RecordingControlBarWindow : Window
     internal Button FormatGifButtonControl => FormatGifButton;
 
     internal Button CursorToggleButtonControl => CursorToggleButton;
+
+    internal Button SystemAudioToggleButtonControl => SystemAudioToggleButton;
+
+    internal System.Windows.Shapes.Path SystemAudioIconPathControl => SystemAudioIconPath;
+
+    internal TextBlock SystemAudioToggleTextControl => SystemAudioToggleText;
 
     internal Button StopRecordButtonControl => StopRecordButton;
 
@@ -154,6 +165,24 @@ public sealed partial class RecordingControlBarWindow : Window
 
         CursorToggleButton.Content = snapshot.CaptureCursor ? "光标 开" : "光标 关";
         CursorToggleButton.Foreground = snapshot.CaptureCursor ? CursorOnForeground : CursorOffForeground;
+
+        bool isMp4 = snapshot.Format == RecordingFormat.Mp4;
+        bool isAacAvailable = snapshot.IsAacAvailable && !snapshot.MissingMediaFeaturePack;
+        bool systemAudioActive = isMp4 && isAacAvailable && snapshot.CaptureSystemAudio;
+        SystemAudioToggleButton.Visibility = isMp4 ? Visibility.Visible : Visibility.Collapsed;
+        SystemAudioToggleButton.IsEnabled = isAacAvailable;
+        SystemAudioToggleButton.Foreground = systemAudioActive ? CursorOnForeground : CursorOffForeground;
+        SystemAudioToggleButton.Background = systemAudioActive ? AudioOnBackground : AudioOffBackground;
+        SystemAudioToggleButton.BorderBrush = systemAudioActive ? AudioOnBorderBrush : Brushes.Transparent;
+        SystemAudioToggleButton.BorderThickness = systemAudioActive ? AudioOnBorderThickness : AudioOffBorderThickness;
+        SystemAudioIconPath.Data = (Geometry)FindResource(systemAudioActive ? "IconVolumeOnGeometry" : "IconVolumeOffGeometry");
+        SystemAudioToggleText.Text = "系统声";
+        SystemAudioToggleButton.ToolTip = !isAacAvailable
+            ? "当前系统缺少 Media Foundation AAC 音频编码器，暂无法开启 MP4 系统内录"
+            : systemAudioActive
+                ? "系统声音：已开启（录制电脑播放的声音，不访问麦克风）"
+                : "系统声音：已关闭（点击开启电脑系统内录，不访问麦克风）";
+
         StartRecordButton.IsEnabled = snapshot.CanStartRecording;
         StartRecordButton.ToolTip = snapshot.CanStartRecording
             ? "开始录制当前选区"
@@ -166,9 +195,10 @@ public sealed partial class RecordingControlBarWindow : Window
             CultureInfo.InvariantCulture,
             $"{snapshot.Width}×{snapshot.Height} · {snapshot.Fps}fps");
         TimerText.Text = FormatElapsedTimer(snapshot.ElapsedMs);
-        RecordingMetaText.Text = string.Create(
-            CultureInfo.InvariantCulture,
-            $"{formatTag} · {snapshot.Fps}fps");
+        bool showAudioMetaTag = isMp4 && snapshot.HasAudioTrack;
+        RecordingMetaText.Text = showAudioMetaTag
+            ? string.Create(CultureInfo.InvariantCulture, $"{formatTag} · {snapshot.Fps}fps · 内录")
+            : string.Create(CultureInfo.InvariantCulture, $"{formatTag} · {snapshot.Fps}fps");
 
         int pct = Math.Clamp(snapshot.EncodingPercent, 0, 100);
         EncodingProgressBar.Value = pct;
@@ -297,6 +327,8 @@ public sealed partial class RecordingControlBarWindow : Window
     private void OnSelectGifClick(object sender, RoutedEventArgs e) => _callbacks.RequestSwitchFormat(RecordingFormat.Gif);
 
     private void OnToggleCursorClick(object sender, RoutedEventArgs e) => _callbacks.RequestToggleCaptureCursor();
+
+    private void OnToggleSystemAudioClick(object sender, RoutedEventArgs e) => _callbacks.RequestToggleCaptureSystemAudio();
 
     private static SolidColorBrush CreateFrozenBrush(Color color)
     {

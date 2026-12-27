@@ -30,7 +30,10 @@ public sealed record RecordingControlBarSnapshot(
     bool MissingMediaFeaturePack,
     string? NoticeText,
     bool IsNoticeWarning,
-    bool CanStartRecording);
+    bool CanStartRecording,
+    bool CaptureSystemAudio = false,
+    bool IsAacAvailable = true,
+    bool HasAudioTrack = false);
 
 /// <summary>
 /// 录屏完成交付信息（供交付胶囊与兼容 CLI 管道消费，严禁写入静图历史库）。
@@ -71,6 +74,8 @@ public interface IRecordingControlBarCallbacks
     void RequestSwitchFormat(RecordingFormat format);
 
     void RequestToggleCaptureCursor();
+
+    void RequestToggleCaptureSystemAudio();
 
     void CommitDraggedControlBarBounds(ScreenshotApp.Platform.Abstractions.Primitives.PixelRect draggedBounds);
 

@@ -22,6 +22,8 @@ public sealed partial class RecordingSessionCoordinator
 
     void IRecordingControlBarCallbacks.RequestToggleCaptureCursor() => ToggleCaptureCursor();
 
+    void IRecordingControlBarCallbacks.RequestToggleCaptureSystemAudio() => ToggleCaptureSystemAudio();
+
     void IRecordingControlBarCallbacks.CommitDraggedControlBarBounds(PixelRect draggedBounds)
     {
         if (!IsSessionActive || draggedBounds.IsEmpty || _controlBarWindow is null)
@@ -132,6 +134,9 @@ public sealed partial class RecordingSessionCoordinator
         _alignedRegion = default;
         _wasCrossMonitorCropped = false;
         _probeResult = null;
+        _activeHasAudioTrack = false;
+        _runtimeAudioNotice = null;
+        _isRuntimeAudioNoticeWarning = false;
         _elapsedMs = 0;
         _encodingPercent = 0;
         _sourceWindowTitle = string.Empty;
@@ -174,6 +179,7 @@ public sealed partial class RecordingSessionCoordinator
     private RecordingControlBarSnapshot BuildControlBarSnapshot()
     {
         bool missingPack = _probeResult is { MissingMediaFeaturePack: true };
+        bool isAacAvailable = IsAacAvailableForCurrentSession();
         bool canStart = !(_selectedFormat == RecordingFormat.Mp4 && missingPack)
             && !_isStartingWorker
             && !_isCancelling
@@ -193,6 +199,11 @@ public sealed partial class RecordingSessionCoordinator
                 noticeText = "选区跨屏，已自动对齐至主覆盖显示器边界。";
             }
         }
+        else if (_state == RecordingSessionState.Recording && !string.IsNullOrWhiteSpace(_runtimeAudioNotice))
+        {
+            noticeText = _runtimeAudioNotice;
+            isWarning = _isRuntimeAudioNoticeWarning;
+        }
 
         return new RecordingControlBarSnapshot(
             State: _state,
@@ -207,7 +218,15 @@ public sealed partial class RecordingSessionCoordinator
             MissingMediaFeaturePack: missingPack,
             NoticeText: noticeText,
             IsNoticeWarning: isWarning,
-            CanStartRecording: canStart);
+            CanStartRecording: canStart,
+            CaptureSystemAudio: _captureSystemAudio,
+            IsAacAvailable: isAacAvailable,
+            HasAudioTrack: _activeHasAudioTrack);
+    }
+
+    private bool IsAacAvailableForCurrentSession()
+    {
+        return _probeResult is { IsAacAvailable: true, MissingMediaFeaturePack: false };
     }
 
     private PixelRect ComputeControlBarBounds(
@@ -345,6 +364,11 @@ public sealed partial class RecordingSessionCoordinator
                 code,
                 "画面采集受限",
                 string.IsNullOrEmpty(safeDetail) ? "无法捕获目标区域画面（可能处于锁屏或受保护界面）。" : safeDetail,
+                CanFallbackToGif: false),
+            RecordingErrorCode.AudioDeviceUnavailable => new RecordingSessionFailureInfo(
+                code,
+                "音频输出设备不可用",
+                string.IsNullOrEmpty(safeDetail) ? "未检测到可用的系统默认音频播放设备。" : safeDetail,
                 CanFallbackToGif: false),
             _ => new RecordingSessionFailureInfo(
                 code,

@@ -31,7 +31,16 @@ internal static class RecordingUiTestHelpers
         HasHardwareH264Encoder: true,
         HasSoftwareH264Encoder: true,
         MissingMediaFeaturePack: false,
-        DiagnosticSummary: "Media Foundation H.264 可用（测试桩）。");
+        DiagnosticSummary: "Media Foundation H.264 可用（测试桩）。",
+        IsAacAvailable: true);
+
+    public static MediaFoundationProbeResult HealthyMediaProbeWithoutAac => new(
+        IsMp4Available: true,
+        HasHardwareH264Encoder: true,
+        HasSoftwareH264Encoder: true,
+        MissingMediaFeaturePack: false,
+        DiagnosticSummary: "Media Foundation H.264 可用，但未检测到 AAC 编码器（测试桩）。",
+        IsAacAvailable: false);
 
     public static MediaFoundationProbeResult MissingMediaPackProbe => new(
         IsMp4Available: false,
@@ -107,6 +116,7 @@ internal sealed class FakeRecordingSessionClient : IRecordingSessionClient
     public event Action<RecordingWorkerEvent>? EventReceived;
     public event Action<RecordingWorkerEvent>? Ready;
     public event Action<RecordingWorkerEvent>? Progress;
+    public event Action<RecordingWorkerEvent>? AudioLevel;
     public event Action<RecordingWorkerEvent>? EncodingProgress;
     public event Action<RecordingWorkerEvent>? Completed;
     public event Action<RecordingWorkerEvent>? Cancelled;
@@ -129,6 +139,12 @@ internal sealed class FakeRecordingSessionClient : IRecordingSessionClient
     public bool CreateFakeOutputFileOnComplete { get; set; } = true;
 
     public bool ThrowOnStart { get; set; }
+
+    public bool AutoEmitReadyOnStart { get; set; } = true;
+
+    public bool? ReadyHasAudioTrackOverride { get; set; }
+
+    public string? ReadyAudioNoticeOverride { get; set; }
 
     public Task StartAsync(RecordingStartRequest request, CancellationToken cancellationToken = default)
     {
@@ -157,7 +173,14 @@ internal sealed class FakeRecordingSessionClient : IRecordingSessionClient
             File.WriteAllBytes(Path.Combine(request.TempDirectory, "frames.tmp"), [0xAA, 0xBB]);
         }
 
-        Emit(RecordingWorkerEvent.CreateReady(usedHardwareEncoder: true));
+        if (AutoEmitReadyOnStart)
+        {
+            Emit(RecordingWorkerEvent.CreateReady(
+                usedHardwareEncoder: true,
+                hasAudioTrack: ReadyHasAudioTrackOverride ?? request.CaptureSystemAudio,
+                audioNotice: ReadyAudioNoticeOverride));
+        }
+
         return Task.CompletedTask;
     }
 
@@ -184,6 +207,11 @@ internal sealed class FakeRecordingSessionClient : IRecordingSessionClient
     public void EmitProgress(long elapsedMs, long frames = 30, long dropped = 0, long bytes = 4096)
     {
         Emit(RecordingWorkerEvent.CreateProgress(elapsedMs, frames, dropped, bytes));
+    }
+
+    public void EmitAudioLevel(long elapsedMs, float rms, float peak, string? audioNotice = null)
+    {
+        Emit(RecordingWorkerEvent.CreateAudioLevel(elapsedMs, rms, peak, audioNotice));
     }
 
     public void EmitEncodingProgress(int percent)
@@ -234,6 +262,9 @@ internal sealed class FakeRecordingSessionClient : IRecordingSessionClient
                 break;
             case RecordingEventKind.Progress:
                 Progress?.Invoke(evt);
+                break;
+            case RecordingEventKind.AudioLevel:
+                AudioLevel?.Invoke(evt);
                 break;
             case RecordingEventKind.EncodingProgress:
                 EncodingProgress?.Invoke(evt);

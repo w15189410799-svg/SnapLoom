@@ -313,6 +313,7 @@ public sealed class RecordingFloatingWindowsTests
         public void RequestCancelSession() { }
         public void RequestSwitchFormat(RecordingFormat format) { }
         public void RequestToggleCaptureCursor() { }
+        public void RequestToggleCaptureSystemAudio() { }
         public void CommitDraggedControlBarBounds(PixelRect draggedBounds) { }
         public void AlignControlBarAfterLayout(PixelRect actualBounds) { }
         public void HandleControlBarClosedExternally(RecordingControlBarWindow closedWindow) { }

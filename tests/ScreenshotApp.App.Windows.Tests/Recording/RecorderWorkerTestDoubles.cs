@@ -77,6 +77,7 @@ internal sealed class FakeRecordingFrameSource : IRecordingFrameSource
 
 internal sealed class StubMp4Nv12Encoder : IMp4Nv12Encoder
 {
+    private readonly object _gate = new();
     private readonly string _outputPath;
 
     public StubMp4Nv12Encoder(string outputPath, bool usedHardware = false)
@@ -90,9 +91,13 @@ internal sealed class StubMp4Nv12Encoder : IMp4Nv12Encoder
 
     public bool HasAudioStream { get; init; }
 
+    public int AudioBitrateBytesPerSecond { get; init; }
+
     public List<(int ByteLength, long SampleTimeHns, long DurationHns)> WrittenFrames { get; } = [];
 
     public List<(int ByteLength, long SampleTimeHns, long DurationHns)> WrittenAudioPackets { get; } = [];
+
+    public List<byte[]> WrittenAudioBytes { get; } = [];
 
     public bool Finalized { get; private set; }
 
@@ -100,7 +105,10 @@ internal sealed class StubMp4Nv12Encoder : IMp4Nv12Encoder
 
     public void WriteNv12Frame(ReadOnlySpan<byte> nv12Bytes, long sampleTimeHns, long sampleDurationHns)
     {
-        WrittenFrames.Add((nv12Bytes.Length, sampleTimeHns, sampleDurationHns));
+        lock (_gate)
+        {
+            WrittenFrames.Add((nv12Bytes.Length, sampleTimeHns, sampleDurationHns));
+        }
     }
 
     public void WritePcm16Audio(ReadOnlySpan<byte> pcm16Bytes, long sampleTimeHns, long sampleDurationHns)
@@ -110,7 +118,11 @@ internal sealed class StubMp4Nv12Encoder : IMp4Nv12Encoder
             throw new InvalidOperationException("StubMp4Nv12Encoder audio stream is disabled.");
         }
 
-        WrittenAudioPackets.Add((pcm16Bytes.Length, sampleTimeHns, sampleDurationHns));
+        lock (_gate)
+        {
+            WrittenAudioPackets.Add((pcm16Bytes.Length, sampleTimeHns, sampleDurationHns));
+            WrittenAudioBytes.Add(pcm16Bytes.ToArray());
+        }
     }
 
     public void FinalizeVideo()

@@ -38,7 +38,8 @@ public sealed record RecordingEnvironmentSnapshot(
     bool HasHardwareH264Encoder = false,
     bool HasSoftwareH264Encoder = false,
     bool MissingMediaFeaturePack = false,
-    string DiagnosticSummary = "");
+    string DiagnosticSummary = "",
+    bool IsAacAvailable = false);
 
 /// <summary>
 /// 设置中心只读状态快照模型（纯 Core 不可变 record，汇总全部页签配置态与运行态数据）。

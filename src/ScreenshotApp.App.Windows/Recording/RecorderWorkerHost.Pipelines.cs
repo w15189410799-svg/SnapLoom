@@ -3,6 +3,7 @@ using ScreenshotApp.Core.Recording;
 using ScreenshotApp.Core.Recording.Gif;
 using ScreenshotApp.Platform.Abstractions.Recording;
 using ScreenshotApp.Platform.Windows.Recording;
+using ScreenshotApp.Platform.Windows.Recording.Audio;
 
 namespace ScreenshotApp.App.Windows.Recording;
 
@@ -16,9 +17,17 @@ public sealed partial class RecorderWorkerHost
         TextWriter output,
         CancellationToken outerToken)
     {
+        if (request.Format.IsAudioOnly())
+        {
+            await ExecuteAudioOnlySessionAsync(request, fullOutputPath, input, output, outerToken)
+                .ConfigureAwait(false);
+            return;
+        }
+
+        MediaFoundationProbeResult? probe = null;
         if (request.Format == RecordingFormat.Mp4)
         {
-            MediaFoundationProbeResult probe = _deps.ProbeMediaFoundation();
+            probe = _deps.ProbeMediaFoundation();
             if (probe.MissingMediaFeaturePack)
             {
                 await EmitEventAsync(
@@ -45,10 +54,16 @@ public sealed partial class RecorderWorkerHost
         }
 
         IRecordingFrameSource? frameSource = null;
+        ISystemAudioCaptureSource? audioSource = null;
+        SystemAudioCapturePump? audioPump = null;
         IMp4Nv12Encoder? mp4Encoder = null;
         StreamingGifEncoderSession? gifSession = null;
+        CancellationTokenSource? audioStopCts = null;
+        Task? audioLoopTask = null;
         string? tempMp4OutputPath = null;
         string? tempGifOutputPath = null;
+        bool hasAudioTrack = false;
+        string? audioDegradeNotice = null;
         bool completedSuccessfully = false;
 
         using SessionControlState control = new(outerToken);
@@ -75,13 +90,89 @@ public sealed partial class RecorderWorkerHost
 
                 nv12Buffer = new byte[Bt709Nv12Converter.GetRequiredNv12ByteLength(width, height)];
                 tempMp4OutputPath = $"{fullOutputPath}.{Guid.NewGuid():N}.tmp.mp4";
-                mp4Encoder = _deps.CreateMp4Encoder(
-                    tempMp4OutputPath,
-                    width,
-                    height,
-                    request.Fps,
-                    Math.Clamp(request.Mp4Quality, 1, 100));
+                int clampedQuality = Math.Clamp(request.Mp4Quality, 1, 100);
+                int audioBitrate = AudioEncodingSpec.NormalizeAacBitrateBytesPerSecond(request.AudioBitrateBytesPerSecond);
+
+                if (request.CaptureSystemAudio)
+                {
+                    if (probe is not { IsAacAvailable: true })
+                    {
+                        audioDegradeNotice = "当前系统未检测到可用的 AAC 音频编码器，已自动切换为静音录制。";
+                    }
+                    else
+                    {
+                        try
+                        {
+                            audioSource = _deps.CreateAudioCaptureSource();
+                        }
+                        catch
+                        {
+                            audioDegradeNotice = "未检测到可用音频输出设备，已自动切换为静音录制。";
+                        }
+                    }
+                }
+
+                if (audioSource is not null)
+                {
+                    try
+                    {
+                        mp4Encoder = _deps.CreateMp4EncoderInternal(
+                            tempMp4OutputPath,
+                            width,
+                            height,
+                            request.Fps,
+                            clampedQuality,
+                            enableAudio: true,
+                            audioBitrateBytesPerSecond: audioBitrate);
+                    }
+                    catch (RecordingOperationException ex) when (ex.ErrorCode == RecordingErrorCode.EncoderInitFailed)
+                    {
+                        audioSource.Dispose();
+                        audioSource = null;
+                        TryDeleteFileQuietly(tempMp4OutputPath);
+                        audioDegradeNotice = "系统音频编码器初始化失败，已自动切换为静音录制。";
+                        mp4Encoder = _deps.CreateMp4EncoderInternal(
+                            tempMp4OutputPath,
+                            width,
+                            height,
+                            request.Fps,
+                            clampedQuality,
+                            enableAudio: false,
+                            audioBitrateBytesPerSecond: audioBitrate);
+                    }
+                }
+                else
+                {
+                    mp4Encoder = _deps.CreateMp4EncoderInternal(
+                        tempMp4OutputPath,
+                        width,
+                        height,
+                        request.Fps,
+                        clampedQuality,
+                        enableAudio: false,
+                        audioBitrateBytesPerSecond: audioBitrate);
+                }
+
                 usedHardwareEncoder = mp4Encoder.UsedHardwareEncoder;
+                hasAudioTrack = audioSource is not null && mp4Encoder.HasAudioStream;
+                if (!hasAudioTrack && audioSource is not null)
+                {
+                    audioSource.Dispose();
+                    audioSource = null;
+                }
+
+                if (hasAudioTrack)
+                {
+                    IMp4Nv12Encoder capturedEncoder = mp4Encoder;
+                    audioPump = new SystemAudioCapturePump(
+                        _deps,
+                        audioSource!,
+                        (pcm, timing) => capturedEncoder.WritePcm16Audio(pcm, timing.SampleTimeHns, timing.DurationHns),
+                        emitAudioLevelAsync: null,
+                        emitNoticeAsync: (notice, elapsedMs, token) =>
+                            TryEmitEventAsync(output, RecordingWorkerEvent.CreateAudioLevel(elapsedMs, 0f, 0f, notice)),
+                        emitProgressAsync: null);
+                }
             }
             else
             {
@@ -89,8 +180,10 @@ public sealed partial class RecorderWorkerHost
             }
 
             frameSource.Start();
-            await EmitEventAsync(output, RecordingWorkerEvent.CreateReady(usedHardwareEncoder), outerToken)
-                .ConfigureAwait(false);
+            await EmitEventAsync(
+                output,
+                RecordingWorkerEvent.CreateReady(usedHardwareEncoder, hasAudioTrack, audioDegradeNotice),
+                outerToken).ConfigureAwait(false);
 
             controlListenerTask = Task.Run(
                 () => ListenForControlCommandsAsync(input, control),
@@ -107,9 +200,38 @@ public sealed partial class RecorderWorkerHost
                 tempMp4OutputPath,
                 output,
                 control,
-                outerToken).ConfigureAwait(false);
+                outerToken,
+                onFirstFrameCaptured: audioPump is null
+                    ? null
+                    : startHns =>
+                    {
+                        audioStopCts = new CancellationTokenSource();
+                        audioPump.StartSynchronized(startHns);
+                        CancellationToken stopToken = audioStopCts.Token;
+                        audioLoopTask = Task.Run(
+                            async () =>
+                            {
+                                try
+                                {
+                                    await audioPump.RunLoopAsync(0L, stopToken, control.CancelToken, outerToken)
+                                        .ConfigureAwait(false);
+                                }
+                                catch (Exception ex) when (ex is not OperationCanceledException)
+                                {
+                                    control.RequestStop();
+                                    throw;
+                                }
+                            },
+                            CancellationToken.None);
+                    }).ConfigureAwait(false);
 
-            // 先释放采集源（立刻归零 D3D11/DXGI/WGC 句柄）
+            // 严格先停音频采集循环并等待收尾，再释放采集源（归零 WASAPI + D3D11/DXGI/WGC 句柄）
+            await StopAndAwaitAudioLoopAsync(audioStopCts, audioLoopTask, suppressExceptions: control.IsCancelRequested)
+                .ConfigureAwait(false);
+            audioLoopTask = null;
+
+            audioSource?.Dispose();
+            audioSource = null;
             frameSource.Dispose();
             frameSource = null;
 
@@ -147,6 +269,11 @@ public sealed partial class RecorderWorkerHost
 
             if (request.Format == RecordingFormat.Mp4)
             {
+                if (audioPump is not null && hasAudioTrack)
+                {
+                    audioPump.WriteTrailingSilence(metrics.FinalVideoDurationHns, control.CancelToken);
+                }
+
                 await EmitEventAsync(output, RecordingWorkerEvent.CreateEncodingProgress(50), outerToken)
                     .ConfigureAwait(false);
                 mp4Encoder!.FinalizeVideo();
@@ -201,14 +328,22 @@ public sealed partial class RecorderWorkerHost
                     metrics.CapturedFrames,
                     metrics.DroppedFrames,
                     finalBytes,
-                    usedHardwareEncoder),
+                    usedHardwareEncoder,
+                    hasAudioTrack,
+                    audioDegradeNotice),
                 outerToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (control.IsCancelRequested && !outerToken.IsCancellationRequested)
         {
+            await StopAndAwaitAudioLoopAsync(audioStopCts, audioLoopTask, suppressExceptions: true)
+                .ConfigureAwait(false);
+            audioLoopTask = null;
+
+            audioSource?.Dispose();
             frameSource?.Dispose();
             mp4Encoder?.Dispose();
             gifSession?.Dispose();
+            audioSource = null;
             frameSource = null;
             mp4Encoder = null;
             gifSession = null;
@@ -222,6 +357,10 @@ public sealed partial class RecorderWorkerHost
         finally
         {
             control.StopListening();
+            await StopAndAwaitAudioLoopAsync(audioStopCts, audioLoopTask, suppressExceptions: true)
+                .ConfigureAwait(false);
+            audioStopCts?.Dispose();
+            audioSource?.Dispose();
             frameSource?.Dispose();
             mp4Encoder?.Dispose();
             gifSession?.Dispose();
@@ -245,6 +384,43 @@ public sealed partial class RecorderWorkerHost
         }
     }
 
+    private static async Task StopAndAwaitAudioLoopAsync(
+        CancellationTokenSource? audioStopCts,
+        Task? audioLoopTask,
+        bool suppressExceptions)
+    {
+        if (audioStopCts is not null)
+        {
+            try
+            {
+                audioStopCts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+
+        if (audioLoopTask is null)
+        {
+            return;
+        }
+
+        if (suppressExceptions)
+        {
+            try
+            {
+                await audioLoopTask.ConfigureAwait(false);
+            }
+            catch
+            {
+            }
+
+            return;
+        }
+
+        await audioLoopTask.ConfigureAwait(false);
+    }
+
     private const int MaxMp4CatchUpFramesPerTick = 8;
 
     private async Task<CaptureLoopMetrics> RunCfrCaptureLoopAsync(
@@ -258,14 +434,15 @@ public sealed partial class RecorderWorkerHost
         string? activeMp4OutputPath,
         TextWriter output,
         SessionControlState control,
-        CancellationToken outerToken)
+        CancellationToken outerToken,
+        Action<long>? onFirstFrameCaptured = null)
     {
-        long waitStartMs = _deps.GetMonotonicMilliseconds();
+        long waitStartMs = _deps.ReadMonotonicMilliseconds();
         long waitTimeoutMs = Math.Max(50L, (long)_deps.FirstFrameWaitTimeout.TotalMilliseconds);
 
         while (!frameSource.HasFrame && !control.IsCancelRequested && !control.IsStopRequested)
         {
-            if (_deps.GetMonotonicMilliseconds() - waitStartMs >= waitTimeoutMs)
+            if (_deps.ReadMonotonicMilliseconds() - waitStartMs >= waitTimeoutMs)
             {
                 throw new RecordingOperationException(
                     RecordingErrorCode.CaptureAccessDenied,
@@ -278,7 +455,7 @@ public sealed partial class RecorderWorkerHost
 
         if (control.IsCancelRequested)
         {
-            return new CaptureLoopMetrics(0, 0, 0);
+            return new CaptureLoopMetrics(0, 0, 0, 0);
         }
 
         int width = frameSource.Width;
@@ -288,7 +465,13 @@ public sealed partial class RecorderWorkerHost
         long maxDurationMs = (long)request.MaxDurationSeconds * 1000L;
         long progressIntervalMs = Math.Max(50L, (long)_deps.ProgressReportInterval.TotalMilliseconds);
 
-        long recordStartMs = _deps.GetMonotonicMilliseconds();
+        long recordStartHns = _deps.ReadMonotonicHns();
+        long recordStartMs = _deps.ReadMonotonicMilliseconds();
+        if (frameSource.HasFrame)
+        {
+            onFirstFrameCaptured?.Invoke(recordStartHns);
+        }
+
         long lastProgressMs = recordStartMs - progressIntervalMs;
         long capturedFrames = 0;
         long slotIndex = 0;
@@ -299,7 +482,7 @@ public sealed partial class RecorderWorkerHost
 
         while (!control.IsCancelRequested)
         {
-            long elapsedMs = Math.Max(0L, _deps.GetMonotonicMilliseconds() - recordStartMs);
+            long elapsedMs = Math.Max(0L, _deps.ReadMonotonicMilliseconds() - recordStartMs);
             if (capturedFrames > 0 && (control.IsStopRequested || elapsedMs >= maxDurationMs))
             {
                 break;
@@ -322,7 +505,7 @@ public sealed partial class RecorderWorkerHost
                 continue;
             }
 
-            long afterCopyMs = Math.Max(0L, _deps.GetMonotonicMilliseconds() - recordStartMs);
+            long afterCopyMs = Math.Max(0L, _deps.ReadMonotonicMilliseconds() - recordStartMs);
             long afterEncodeMs;
 
             if (request.Format == RecordingFormat.Mp4)
@@ -332,7 +515,7 @@ public sealed partial class RecorderWorkerHost
                 slotIndex++;
                 capturedFrames++;
 
-                afterEncodeMs = Math.Max(0L, _deps.GetMonotonicMilliseconds() - recordStartMs);
+                afterEncodeMs = Math.Max(0L, _deps.ReadMonotonicMilliseconds() - recordStartMs);
                 if (!control.IsCancelRequested)
                 {
                     long clampedAfterMs = Math.Min(afterEncodeMs, maxDurationMs);
@@ -349,7 +532,7 @@ public sealed partial class RecorderWorkerHost
                             droppedFrames++;
                         }
 
-                        afterEncodeMs = Math.Max(0L, _deps.GetMonotonicMilliseconds() - recordStartMs);
+                        afterEncodeMs = Math.Max(0L, _deps.ReadMonotonicMilliseconds() - recordStartMs);
                     }
                 }
             }
@@ -366,7 +549,7 @@ public sealed partial class RecorderWorkerHost
                 gifSession!.AddFrame(bgraBuffer, stride, delayCs);
                 capturedFrames++;
 
-                afterEncodeMs = Math.Max(0L, _deps.GetMonotonicMilliseconds() - recordStartMs);
+                afterEncodeMs = Math.Max(0L, _deps.ReadMonotonicMilliseconds() - recordStartMs);
                 long clampedAfterMs = Math.Min(afterEncodeMs, maxDurationMs);
                 long expectedSlots = (long)Math.Floor((clampedAfterMs * (double)fps) / 1000.0);
                 if (expectedSlots > slotIndex)
@@ -403,8 +586,11 @@ public sealed partial class RecorderWorkerHost
             }
         }
 
-        long finalElapsedMs = Math.Max(0L, _deps.GetMonotonicMilliseconds() - recordStartMs);
-        return new CaptureLoopMetrics(finalElapsedMs, capturedFrames, droppedFrames);
+        long finalElapsedMs = Math.Max(0L, _deps.ReadMonotonicMilliseconds() - recordStartMs);
+        long finalVideoDurationHns = request.Format == RecordingFormat.Mp4 && fps > 0
+            ? (slotIndex * 10_000_000L) / fps
+            : 0L;
+        return new CaptureLoopMetrics(finalElapsedMs, capturedFrames, droppedFrames, finalVideoDurationHns);
     }
 
     private static void WriteMp4Slot(IMp4Nv12Encoder encoder, ReadOnlySpan<byte> nv12Buffer, long slotIndex, int fps)
@@ -497,7 +683,11 @@ public sealed partial class RecorderWorkerHost
         }
     }
 
-    private readonly record struct CaptureLoopMetrics(long ElapsedMs, long CapturedFrames, long DroppedFrames);
+    private readonly record struct CaptureLoopMetrics(
+        long ElapsedMs,
+        long CapturedFrames,
+        long DroppedFrames,
+        long FinalVideoDurationHns);
 
     private sealed class SynchronousProgress<T>(Action<T> onReport) : IProgress<T>
     {
@@ -526,6 +716,8 @@ public sealed partial class RecorderWorkerHost
         public bool IsStopRequested => Volatile.Read(ref _stopRequested) != 0;
 
         public bool IsCancelRequested => Volatile.Read(ref _cancelRequested) != 0 || _cancelCts.IsCancellationRequested;
+
+        public CancellationToken StopToken => _stopCts.Token;
 
         public CancellationToken CancelToken => _cancelCts.Token;
 

@@ -165,4 +165,65 @@ public sealed class RecordingIpcProtocolTests
         BoundedLineReadResult eof = await RecordingIpcJsonProtocol.ReadBoundedLineAsync(reader, maxChars: 64);
         Assert.True(eof.ReachedEof);
     }
+
+    [Fact]
+    public void IpcProtocol_AudioExtensionsAndLegacyPayloadCompatibility_RoundTripCorrectly()
+    {
+        Assert.False(RecordingFormat.Mp4.IsAudioOnly());
+        Assert.False(RecordingFormat.Gif.IsAudioOnly());
+        Assert.True(RecordingFormat.M4a.IsAudioOnly());
+        Assert.True(RecordingFormat.Wav.IsAudioOnly());
+
+        RecordingWorkerCommand m4aStart = RecordingWorkerCommand.CreateStart(new RecordingStartRequest
+        {
+            Format = RecordingFormat.M4a,
+            Region = default,
+            Fps = 0,
+            CaptureSystemAudio = true,
+            AudioBitrateBytesPerSecond = AudioEncodingSpec.HighAacBitrateBytesPerSecond,
+            OutputFilePath = @"C:\Audio\clip.m4a",
+            TempDirectory = @"C:\Temp",
+            MaxDurationSeconds = 1800
+        });
+
+        string cmdJson = RecordingIpcJsonProtocol.SerializeCommand(m4aStart);
+        Assert.True(RecordingIpcJsonProtocol.TryDeserializeCommand(cmdJson, out RecordingWorkerCommand? parsedCmd, out string? cmdErr), cmdErr);
+        Assert.Equal(m4aStart, parsedCmd);
+
+        // 旧版 JSON 缺少 capture_system_audio 与 audio_bitrate_bytes_per_second 时必须向后兼容
+        const string legacyStartJson =
+            """{"kind":"start","start":{"format":"mp4","region":{"left":0,"top":0,"width":640,"height":360},"fps":30,"mp4_quality":78,"capture_cursor":true,"output_file_path":"C:\\a.mp4","temp_directory":"C:\\tmp","max_duration_seconds":300}}""";
+        Assert.True(RecordingIpcJsonProtocol.TryDeserializeCommand(legacyStartJson, out RecordingWorkerCommand? legacyCmd, out string? legacyErr), legacyErr);
+        Assert.NotNull(legacyCmd?.Start);
+        Assert.False(legacyCmd!.Start!.CaptureSystemAudio);
+        Assert.Equal(AudioEncodingSpec.DefaultAacBitrateBytesPerSecond, legacyCmd.Start.AudioBitrateBytesPerSecond);
+
+        RecordingWorkerEvent[] audioEvents =
+        [
+            RecordingWorkerEvent.CreateReady(usedHardwareEncoder: true, hasAudioTrack: true, audioNotice: "系统内录就绪"),
+            RecordingWorkerEvent.CreateAudioLevel(elapsedMs: 250, rms: 0.35f, peak: 0.82f, audioNotice: "设备已重连"),
+            RecordingWorkerEvent.CreateAudioLevel(elapsedMs: 300, rms: float.NaN, peak: float.PositiveInfinity),
+            RecordingWorkerEvent.CreateCompleted(@"C:\Audio\clip.wav", 5000, 240_000, 0, 960_044, usedHardwareEncoder: false, hasAudioTrack: true, audioNotice: "完成"),
+            RecordingWorkerEvent.CreateError(RecordingErrorCode.AudioDeviceUnavailable, "无可用默认音频播放设备")
+        ];
+
+        Assert.Equal(0f, audioEvents[2].AudioRms);
+        Assert.Equal(0f, audioEvents[2].AudioPeak);
+
+        foreach (RecordingWorkerEvent evt in audioEvents)
+        {
+            string line = RecordingIpcJsonProtocol.SerializeEvent(evt);
+            Assert.True(RecordingIpcJsonProtocol.TryDeserializeEvent(line, out RecordingWorkerEvent? parsedEvt, out string? err), err);
+            Assert.Equal(evt, parsedEvt);
+        }
+
+        // 旧版事件 JSON 缺少新音频字段时向后兼容
+        const string legacyReadyJson = """{"kind":"ready","used_hardware_encoder":true}""";
+        Assert.True(RecordingIpcJsonProtocol.TryDeserializeEvent(legacyReadyJson, out RecordingWorkerEvent? legacyReady, out string? lrErr), lrErr);
+        Assert.NotNull(legacyReady);
+        Assert.False(legacyReady!.HasAudioTrack);
+        Assert.Null(legacyReady.AudioNotice);
+        Assert.Equal(0f, legacyReady.AudioRms);
+        Assert.Equal(0f, legacyReady.AudioPeak);
+    }
 }

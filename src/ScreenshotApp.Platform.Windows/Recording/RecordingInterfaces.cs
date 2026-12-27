@@ -78,6 +78,8 @@ public interface IRecordingSessionClient : IAsyncDisposable, IDisposable
 
     event Action<RecordingWorkerEvent>? Progress;
 
+    event Action<RecordingWorkerEvent>? AudioLevel;
+
     event Action<RecordingWorkerEvent>? EncodingProgress;
 
     event Action<RecordingWorkerEvent>? Completed;

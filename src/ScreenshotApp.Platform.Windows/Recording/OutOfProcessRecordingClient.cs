@@ -47,6 +47,8 @@ public sealed class OutOfProcessRecordingClient : IRecordingSessionClient
 
     public event Action<RecordingWorkerEvent>? Progress;
 
+    public event Action<RecordingWorkerEvent>? AudioLevel;
+
     public event Action<RecordingWorkerEvent>? EncodingProgress;
 
     public event Action<RecordingWorkerEvent>? Completed;
@@ -704,6 +706,9 @@ public sealed class OutOfProcessRecordingClient : IRecordingSessionClient
                     break;
                 case RecordingEventKind.Progress:
                     Progress?.Invoke(evt);
+                    break;
+                case RecordingEventKind.AudioLevel:
+                    AudioLevel?.Invoke(evt);
                     break;
                 case RecordingEventKind.EncodingProgress:
                     EncodingProgress?.Invoke(evt);

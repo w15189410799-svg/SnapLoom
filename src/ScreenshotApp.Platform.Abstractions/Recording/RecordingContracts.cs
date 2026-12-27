@@ -8,7 +8,20 @@ namespace ScreenshotApp.Platform.Abstractions.Recording;
 public enum RecordingFormat
 {
     Mp4 = 0,
-    Gif = 1
+    Gif = 1,
+    M4a = 2,
+    Wav = 3
+}
+
+/// <summary>
+/// <see cref="RecordingFormat"/> 分类辅助扩展方法。
+/// </summary>
+public static class RecordingFormatExtensions
+{
+    public static bool IsAudioOnly(this RecordingFormat format)
+    {
+        return format is RecordingFormat.M4a or RecordingFormat.Wav;
+    }
 }
 
 /// <summary>
@@ -24,7 +37,8 @@ public enum RecordingErrorCode
     RegionOutOfBounds = 5,
     DiskFull = 6,
     WorkerCrashed = 7,
-    Unknown = 8
+    Unknown = 8,
+    AudioDeviceUnavailable = 9
 }
 
 /// <summary>
@@ -98,6 +112,12 @@ public sealed record RecordingStartRequest
 
     [JsonPropertyName("source_window_title")]
     public string? SourceWindowTitle { get; init; }
+
+    [JsonPropertyName("capture_system_audio")]
+    public bool CaptureSystemAudio { get; init; }
+
+    [JsonPropertyName("audio_bitrate_bytes_per_second")]
+    public int AudioBitrateBytesPerSecond { get; init; } = AudioEncodingSpec.DefaultAacBitrateBytesPerSecond;
 }
 
 /// <summary>
@@ -153,7 +173,8 @@ public enum RecordingEventKind
     EncodingProgress = 2,
     Completed = 3,
     Cancelled = 4,
-    Error = 5
+    Error = 5,
+    AudioLevel = 6
 }
 
 /// <summary>
@@ -192,12 +213,29 @@ public sealed record RecordingWorkerEvent
     [JsonPropertyName("error_message")]
     public string? ErrorMessage { get; init; }
 
-    public static RecordingWorkerEvent CreateReady(bool usedHardwareEncoder = false)
+    [JsonPropertyName("audio_rms")]
+    public float AudioRms { get; init; }
+
+    [JsonPropertyName("audio_peak")]
+    public float AudioPeak { get; init; }
+
+    [JsonPropertyName("has_audio_track")]
+    public bool HasAudioTrack { get; init; }
+
+    [JsonPropertyName("audio_notice")]
+    public string? AudioNotice { get; init; }
+
+    public static RecordingWorkerEvent CreateReady(
+        bool usedHardwareEncoder = false,
+        bool hasAudioTrack = false,
+        string? audioNotice = null)
     {
         return new RecordingWorkerEvent
         {
             Kind = RecordingEventKind.Ready,
-            UsedHardwareEncoder = usedHardwareEncoder
+            UsedHardwareEncoder = usedHardwareEncoder,
+            HasAudioTrack = hasAudioTrack,
+            AudioNotice = audioNotice
         };
     }
 
@@ -226,13 +264,31 @@ public sealed record RecordingWorkerEvent
         };
     }
 
+    public static RecordingWorkerEvent CreateAudioLevel(
+        long elapsedMs,
+        float rms,
+        float peak,
+        string? audioNotice = null)
+    {
+        return new RecordingWorkerEvent
+        {
+            Kind = RecordingEventKind.AudioLevel,
+            ElapsedMs = Math.Max(0, elapsedMs),
+            AudioRms = float.IsFinite(rms) ? Math.Clamp(rms, 0f, 1f) : 0f,
+            AudioPeak = float.IsFinite(peak) ? Math.Clamp(peak, 0f, 1f) : 0f,
+            AudioNotice = audioNotice
+        };
+    }
+
     public static RecordingWorkerEvent CreateCompleted(
         string outputFilePath,
         long elapsedMs,
         long capturedFrames,
         long droppedFrames,
         long approximateBytes,
-        bool usedHardwareEncoder)
+        bool usedHardwareEncoder,
+        bool hasAudioTrack = false,
+        string? audioNotice = null)
     {
         return new RecordingWorkerEvent
         {
@@ -243,7 +299,9 @@ public sealed record RecordingWorkerEvent
             DroppedFrames = Math.Max(0, droppedFrames),
             ApproximateBytes = Math.Max(0, approximateBytes),
             EncodingPercent = 100,
-            UsedHardwareEncoder = usedHardwareEncoder
+            UsedHardwareEncoder = usedHardwareEncoder,
+            HasAudioTrack = hasAudioTrack,
+            AudioNotice = audioNotice
         };
     }
 

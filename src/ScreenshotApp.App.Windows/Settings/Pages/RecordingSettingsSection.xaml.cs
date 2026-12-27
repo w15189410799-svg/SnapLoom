@@ -95,6 +95,9 @@ public partial class RecordingSettingsSection : UserControl
             MaxMp4DurationSlider.IsEnabled = canEdit;
             MaxMp4DurationValueText.Text = FormatDurationDisplay(_currentPreferences.MaxMp4DurationSeconds);
 
+            CaptureSystemAudioToggle.IsChecked = _currentPreferences.CaptureSystemAudio;
+            CaptureSystemAudioToggle.IsEnabled = canEdit;
+
             GifFps10Radio.IsChecked = _currentPreferences.GifFps == RecordingPreferences.LowGifFps;
             GifFps12Radio.IsChecked = _currentPreferences.GifFps == RecordingPreferences.DefaultGifFps;
             GifFps15Radio.IsChecked = _currentPreferences.GifFps == RecordingPreferences.HighGifFps;
@@ -307,9 +310,13 @@ public partial class RecordingSettingsSection : UserControl
             EnvironmentStatusBadge.Background = (Brush)FindResource("SettingsSuccessBgBrush");
             EnvironmentStatusBadge.BorderBrush = HardwareBadgeBorderBrush;
             EnvironmentStatusBadgeText.Foreground = (Brush)FindResource("SettingsSuccessBrush");
-            EnvironmentStatusBadgeText.Text = "H.264 硬件加速就绪";
+            EnvironmentStatusBadgeText.Text = env.IsAacAvailable
+                ? "H.264 硬件加速 + AAC 系统内录就绪"
+                : "H.264 硬件加速就绪";
             EnvironmentSummaryText.Text = string.IsNullOrWhiteSpace(env.DiagnosticSummary)
-                ? "已检测到 Media Foundation H.264 硬件编码器，支持高质量 MP4 流畅录制。"
+                ? (env.IsAacAvailable
+                    ? "已检测到 Media Foundation H.264 硬件编码器与 AAC 音频编码器，支持高质量 MP4 流畅录制与系统声音内录。"
+                    : "已检测到 Media Foundation H.264 硬件编码器，支持高质量 MP4 流畅录制。")
                 : env.DiagnosticSummary;
             return;
         }
@@ -319,9 +326,13 @@ public partial class RecordingSettingsSection : UserControl
             EnvironmentStatusBadge.Background = (Brush)FindResource("SettingsAccentSoftBrush");
             EnvironmentStatusBadge.BorderBrush = SoftwareBadgeBorderBrush;
             EnvironmentStatusBadgeText.Foreground = (Brush)FindResource("SettingsAccentBrush");
-            EnvironmentStatusBadgeText.Text = "H.264 软件编码可用";
+            EnvironmentStatusBadgeText.Text = env.IsAacAvailable
+                ? "H.264 软件编码 + AAC 系统内录可用"
+                : "H.264 软件编码可用";
             EnvironmentSummaryText.Text = string.IsNullOrWhiteSpace(env.DiagnosticSummary)
-                ? "未检测到硬件 H.264 编码器，将自动使用系统软件编码器录制 MP4。"
+                ? (env.IsAacAvailable
+                    ? "未检测到硬件 H.264 编码器，将自动使用系统软件编码器录制 MP4，并支持 AAC 系统声音内录。"
+                    : "未检测到硬件 H.264 编码器，将自动使用系统软件编码器录制 MP4。")
                 : env.DiagnosticSummary;
             return;
         }

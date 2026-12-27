@@ -129,6 +129,142 @@ public sealed class RecordingControlBarAnchorTests
         }
     }
 
+    [Fact]
+    public void SystemAudioToggle_Mp4VisibilityGifHidePersistenceAacGuardAndRuntimeNotice_WorkEndToEnd()
+    {
+        string tempRoot = RecordingUiTestHelpers.CreateTempTestDir("rec_sysaudio_ui");
+        string outputDir = Path.Combine(tempRoot, "out");
+        Directory.CreateDirectory(outputDir);
+
+        try
+        {
+            RecordingUiTestHelpers.RunOnStaThread(dispatcher =>
+            {
+                FakeMonitorService monitors = new(RecordingUiTestHelpers.Primary150);
+                RecordingFakeClipboardService clipboard = new();
+                FakeRecordingSessionClient fakeClient = new() { AutoCompleteOnStop = false };
+                RecordingPreferences prefs = new()
+                {
+                    DefaultFormat = RecordingFormat.Mp4,
+                    Mp4Fps = 30,
+                    CaptureSystemAudio = false,
+                    OutputDirectory = outputDir
+                };
+
+                List<RecordingPreferences> savedPrefs = [];
+                using RecordingSessionCoordinator coordinator = new(
+                    monitors,
+                    clipboard,
+                    () => prefs,
+                    () => new ExportPreferences(),
+                    clientFactory: () => fakeClient,
+                    mediaFoundationProbe: () => RecordingUiTestHelpers.HealthyMediaProbe,
+                    dispatcher: dispatcher,
+                    flushDwmAction: static () => { },
+                    tempRootDirectory: Path.Combine(tempRoot, "work"),
+                    tryExcludeFromCapture: static (_, _) => true);
+                coordinator.PreferencesChanged += updated =>
+                {
+                    prefs = updated;
+                    savedPrefs.Add(updated);
+                };
+
+                Assert.True(coordinator.BeginReadySession(new PixelRect(200, 120, 800, 480)));
+                RecordingControlBarWindow bar = coordinator.ControlBarWindow!;
+                bar.UpdateLayout();
+
+                // 1. MP4 默认关闭系统内录，按钮可见且可用
+                Assert.Equal(Visibility.Visible, bar.SystemAudioToggleButtonControl.Visibility);
+                Assert.True(bar.SystemAudioToggleButtonControl.IsEnabled);
+                Assert.False(coordinator.CaptureSystemAudio);
+
+                // 2. 切换开启系统内录并持久化记住
+                coordinator.ToggleCaptureSystemAudio();
+                Assert.True(coordinator.CaptureSystemAudio);
+                Assert.True(prefs.CaptureSystemAudio);
+                Assert.Contains(savedPrefs, p => p.CaptureSystemAudio);
+
+                // 3. 切到 GIF 自动隐藏按钮，切回 MP4 保持记忆
+                Assert.True(coordinator.SetFormat(RecordingFormat.Gif));
+                Assert.Equal(Visibility.Collapsed, bar.SystemAudioToggleButtonControl.Visibility);
+                Assert.True(coordinator.CaptureSystemAudio);
+
+                Assert.True(coordinator.SetFormat(RecordingFormat.Mp4));
+                Assert.Equal(Visibility.Visible, bar.SystemAudioToggleButtonControl.Visibility);
+                Assert.True(coordinator.CaptureSystemAudio);
+
+                // 4. 启动 MP4 录制：传递 CaptureSystemAudio=true、显示「MP4 · 30fps · 内录」，主按钮首位 96px 且锚定零位移
+                bar.UpdateLayout();
+                Assert.True(Win32WindowHelper.TryGetWindowPhysicalRect(bar.WindowHandle, out PixelRect readyRect));
+                Assert.True(coordinator.StartRecordingAsync().GetAwaiter().GetResult());
+                Assert.NotNull(fakeClient.LastStartRequest);
+                Assert.True(fakeClient.LastStartRequest!.CaptureSystemAudio);
+                Assert.Equal("MP4 · 30fps · 内录", bar.DisplayedRecordingMeta);
+                Assert.Same(bar.StopRecordButtonControl, bar.RecordingControlsPanelControl.Children[0]);
+                Assert.Equal(96.0, bar.StopRecordButtonControl.Width);
+
+                bar.UpdateLayout();
+                Assert.True(Win32WindowHelper.TryGetWindowPhysicalRect(bar.WindowHandle, out PixelRect recordingRect));
+                Assert.Equal(readyRect.X, recordingRect.X);
+                Assert.Equal(readyRect.Y, recordingRect.Y);
+
+                // 5. 录制期收到设备热插拔 AudioNotice 弱提示自动展示
+                fakeClient.EmitAudioLevel(500, 0f, 0f, "系统音频设备已断开或变更，已切换静音保底并尝试自动重连…");
+                RecordingUiTestHelpers.PumpDispatcher(dispatcher);
+                Assert.True(bar.IsNoticeVisible);
+                Assert.Contains("静音保底", bar.DisplayedNotice, StringComparison.Ordinal);
+
+                Task stopTask = coordinator.StopRecordingAsync();
+                fakeClient.EmitCompleted(elapsedMs: 1200, bytes: 2048);
+                stopTask.GetAwaiter().GetResult();
+            });
+
+            // 6. 无 AAC 编码器时按钮置灰禁用并展示中文 Tooltip，启动 MP4 强制 CaptureSystemAudio=false
+            RecordingUiTestHelpers.RunOnStaThread(dispatcher =>
+            {
+                FakeMonitorService monitors = new(RecordingUiTestHelpers.Primary150);
+                RecordingFakeClipboardService clipboard = new();
+                FakeRecordingSessionClient fakeClient = new() { AutoCompleteOnStop = false };
+                RecordingPreferences prefs = new()
+                {
+                    DefaultFormat = RecordingFormat.Mp4,
+                    CaptureSystemAudio = true,
+                    OutputDirectory = outputDir
+                };
+
+                using RecordingSessionCoordinator coordinator = new(
+                    monitors,
+                    clipboard,
+                    () => prefs,
+                    () => new ExportPreferences(),
+                    clientFactory: () => fakeClient,
+                    mediaFoundationProbe: () => RecordingUiTestHelpers.HealthyMediaProbeWithoutAac,
+                    dispatcher: dispatcher,
+                    flushDwmAction: static () => { },
+                    tempRootDirectory: Path.Combine(tempRoot, "work2"),
+                    tryExcludeFromCapture: static (_, _) => true);
+
+                Assert.True(coordinator.BeginReadySession(new PixelRect(100, 100, 640, 360)));
+                RecordingControlBarWindow bar = coordinator.ControlBarWindow!;
+                Assert.Equal(Visibility.Visible, bar.SystemAudioToggleButtonControl.Visibility);
+                Assert.False(bar.SystemAudioToggleButtonControl.IsEnabled);
+                Assert.Contains("AAC", bar.SystemAudioToggleButtonControl.ToolTip as string, StringComparison.Ordinal);
+
+                Assert.True(coordinator.StartRecordingAsync().GetAwaiter().GetResult());
+                Assert.False(fakeClient.LastStartRequest!.CaptureSystemAudio);
+                Assert.Equal("MP4 · 30fps", bar.DisplayedRecordingMeta);
+
+                Task stopTask = coordinator.StopRecordingAsync();
+                fakeClient.EmitCompleted(elapsedMs: 800, bytes: 1024);
+                stopTask.GetAwaiter().GetResult();
+            });
+        }
+        finally
+        {
+            RecordingUiTestHelpers.DeleteDirQuietly(tempRoot);
+        }
+    }
+
     private sealed class StubCallbacks : IRecordingControlBarCallbacks
     {
         public void RequestStartRecording() { }
@@ -140,6 +276,8 @@ public sealed class RecordingControlBarAnchorTests
         public void RequestSwitchFormat(RecordingFormat format) { }
 
         public void RequestToggleCaptureCursor() { }
+
+        public void RequestToggleCaptureSystemAudio() { }
 
         public void CommitDraggedControlBarBounds(PixelRect draggedBounds) { }
 

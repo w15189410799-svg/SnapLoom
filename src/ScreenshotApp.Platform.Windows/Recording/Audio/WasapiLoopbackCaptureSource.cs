@@ -42,7 +42,7 @@ public sealed unsafe class WasapiLoopbackCaptureSource : ISystemAudioCaptureSour
         {
             Dispose();
             RecordingErrorCode code = hr == WasapiInterop.HResultNotFound
-                ? RecordingErrorCode.CaptureAccessDenied
+                ? RecordingErrorCode.AudioDeviceUnavailable
                 : RecordingErrorCode.EncoderInitFailed;
             throw new RecordingOperationException(
                 code,

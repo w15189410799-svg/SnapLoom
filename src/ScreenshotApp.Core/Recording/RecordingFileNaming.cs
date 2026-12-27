@@ -11,6 +11,8 @@ namespace ScreenshotApp.Core.Recording;
 public static class RecordingFileNaming
 {
     public const string DefaultFallbackPrefix = "SnapLoom_Rec";
+    public const string DefaultAudioFileNameTemplate = "SnapLoom_Audio_{yyyyMMdd}_{HHmmss}";
+    public const string DefaultAudioFallbackPrefix = "SnapLoom_Audio";
 
     public static string GetDefaultExtension(RecordingFormat format)
     {
@@ -18,6 +20,8 @@ public static class RecordingFileNaming
         {
             RecordingFormat.Mp4 => ".mp4",
             RecordingFormat.Gif => ".gif",
+            RecordingFormat.M4a => ".m4a",
+            RecordingFormat.Wav => ".wav",
             _ => ".mp4"
         };
     }
@@ -50,6 +54,32 @@ public static class RecordingFileNaming
         string baseName = FormatBaseName(template, timestamp, width, height, sourceWindowTitle);
         string extension = GetDefaultExtension(format);
         return baseName + extension;
+    }
+
+    public static string FormatAudioBaseName(
+        string? template,
+        DateTimeOffset timestamp,
+        string? sourceWindowTitle = null)
+    {
+        return ExportFileNameTemplate.FormatBaseName(
+            template,
+            timestamp,
+            width: 0,
+            height: 0,
+            sourceWindowTitle,
+            DefaultAudioFileNameTemplate,
+            DefaultAudioFallbackPrefix);
+    }
+
+    public static string FormatAudioFileName(
+        string? template,
+        RecordingFormat format,
+        DateTimeOffset timestamp,
+        string? sourceWindowTitle = null)
+    {
+        RecordingFormat effectiveFormat = format.IsAudioOnly() ? format : RecordingFormat.M4a;
+        string baseName = FormatAudioBaseName(template, timestamp, sourceWindowTitle);
+        return baseName + GetDefaultExtension(effectiveFormat);
     }
 
     public static string FormatSamplePreview(

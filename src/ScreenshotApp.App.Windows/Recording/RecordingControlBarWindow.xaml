@@ -220,6 +220,23 @@
                   Style="{StaticResource RecCapsuleButtonStyle}"
                   Click="OnToggleCursorClick" />
 
+          <Button x:Name="SystemAudioToggleButton"
+                  ToolTip="切换是否录制电脑系统声音（内录）"
+                  Margin="6,0,0,0"
+                  Padding="7,0"
+                  Style="{StaticResource RecCapsuleButtonStyle}"
+                  Click="OnToggleSystemAudioClick">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Path x:Name="SystemAudioIconPath"
+                    Data="{StaticResource IconVolumeOffGeometry}"
+                    Style="{StaticResource VectorStrokeIcon16Style}"
+                    Margin="0,0,4,0" />
+              <TextBlock x:Name="SystemAudioToggleText"
+                         Text="系统声"
+                         VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+
           <TextBlock x:Name="ReadySummaryText"
                      Text="0×0 · 30fps"
                      Foreground="#FF9A9AA6"

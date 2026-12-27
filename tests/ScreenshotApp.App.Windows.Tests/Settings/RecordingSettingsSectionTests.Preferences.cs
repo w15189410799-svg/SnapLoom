@@ -154,4 +154,83 @@ public sealed partial class RecordingSettingsSectionTests
             Assert.False(MediaResourceTracker.HasAnyLiveResources);
         });
     }
+
+    [Fact]
+    public void RecordingSettingsSection_SystemAudioToggleAndAacEnvironmentStatus_SyncBidirectionally()
+    {
+        RunOnStaThread(() =>
+        {
+            int liveDibsBefore = GdiResourceTracker.LiveDIBs;
+            RecordingEnvironmentSnapshot[] probes =
+            [
+                new(
+                    IsProbed: true,
+                    IsMp4Available: true,
+                    HasHardwareH264Encoder: true,
+                    HasSoftwareH264Encoder: true,
+                    MissingMediaFeaturePack: false,
+                    DiagnosticSummary: "Media Foundation H.264 可用（硬件编码器: 1，软件编码器: 1，AAC 编码器: 1）。",
+                    IsAacAvailable: true),
+                new(
+                    IsProbed: true,
+                    IsMp4Available: true,
+                    HasHardwareH264Encoder: false,
+                    HasSoftwareH264Encoder: true,
+                    MissingMediaFeaturePack: false,
+                    DiagnosticSummary: "Media Foundation H.264 可用（硬件编码器: 0，软件编码器: 1，AAC 编码器: 1）。",
+                    IsAacAvailable: true)
+            ];
+            int probeIdx = 0;
+
+            RecordingTestHost host = new(
+                new AppSettingsSnapshot
+                {
+                    RecordingPreferences = new RecordingPreferences
+                    {
+                        DefaultFormat = RecordingFormat.Mp4,
+                        CaptureSystemAudio = false
+                    },
+                    DefaultRecordingOutputDirectoryPath = @"C:\Users\Demo\Videos\SnapLoom"
+                },
+                probeHandler: () => probes[Math.Min(probeIdx++, probes.Length - 1)]);
+
+            SettingsWindow window = new(host.Bridge, SettingsNavigationSection.Capture);
+            try
+            {
+                window.Show();
+                CaptureSettingsView capture = Assert.IsType<CaptureSettingsView>(window.CurrentCaptureView);
+                RecordingSettingsSection section = Assert.IsType<RecordingSettingsSection>(capture.RecordingSection);
+                PumpUntilTaskCompletes(section.ActiveEnvironmentProbeTaskForTesting);
+
+                // 1. 硬件 H.264 + AAC 徽章状态与提示文案
+                Assert.Equal("H.264 硬件加速 + AAC 系统内录就绪", section.EnvironmentStatusBadgeText.Text);
+                Assert.Contains("WASAPI", section.CaptureSystemAudioHintText.Text, StringComparison.Ordinal);
+                Assert.False(section.CaptureSystemAudioToggle.IsChecked);
+
+                // 2. 开启系统内录开关 -> 回写偏好为 true
+                section.CaptureSystemAudioToggle.IsChecked = true;
+                Assert.True(host.UpdatedPreferences[^1].CaptureSystemAudio);
+
+                // 3. 外部控制条更改偏好回 false -> 设置页实时双向同步
+                host.Snapshot = host.Snapshot with
+                {
+                    RecordingPreferences = host.Snapshot.RecordingPreferences with { CaptureSystemAudio = false }
+                };
+                host.Bridge.NotifyStateChanged();
+                Assert.False(section.CaptureSystemAudioToggle.IsChecked);
+
+                // 4. 重探切换到软件 H.264 + AAC
+                Click(section.ReprobeEnvironmentButton);
+                PumpUntilTaskCompletes(section.ActiveEnvironmentProbeTaskForTesting);
+                Assert.Equal("H.264 软件编码 + AAC 系统内录可用", section.EnvironmentStatusBadgeText.Text);
+            }
+            finally
+            {
+                window.Close();
+            }
+
+            Assert.Equal(liveDibsBefore, GdiResourceTracker.LiveDIBs);
+            Assert.False(MediaResourceTracker.HasAnyLiveResources);
+        });
+    }
 }

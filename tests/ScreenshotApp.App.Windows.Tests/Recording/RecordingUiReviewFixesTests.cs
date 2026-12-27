@@ -366,6 +366,7 @@ public sealed class RecordingUiReviewFixesTests
         public event Action<RecordingWorkerEvent>? EventReceived;
         public event Action<RecordingWorkerEvent>? Ready;
         public event Action<RecordingWorkerEvent>? Progress;
+        event Action<RecordingWorkerEvent>? IRecordingSessionClient.AudioLevel { add { } remove { } }
         public event Action<RecordingWorkerEvent>? EncodingProgress;
         public event Action<RecordingWorkerEvent>? Completed;
         public event Action<RecordingWorkerEvent>? Cancelled;

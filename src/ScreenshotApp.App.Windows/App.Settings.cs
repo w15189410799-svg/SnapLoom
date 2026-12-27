@@ -650,7 +650,8 @@ public partial class App
             HasHardwareH264Encoder: result.HasHardwareH264Encoder,
             HasSoftwareH264Encoder: result.HasSoftwareH264Encoder,
             MissingMediaFeaturePack: result.MissingMediaFeaturePack,
-            DiagnosticSummary: result.DiagnosticSummary);
+            DiagnosticSummary: result.DiagnosticSummary,
+            IsAacAvailable: result.IsAacAvailable);
     }
 
     private static string ResolveAppVersion()

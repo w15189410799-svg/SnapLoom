@@ -23,6 +23,11 @@ public sealed record RecordingPreferences
     public const int MinMaxMp4DurationSeconds = 30;
     public const int MaxMaxMp4DurationSeconds = 1800;
     public const bool DefaultCaptureCursor = true;
+    public const bool DefaultCaptureSystemAudio = false;
+    public const RecordingFormat DefaultAudioOnlyFormatValue = RecordingFormat.M4a;
+    public const int DefaultMaxAudioDurationSeconds = 1800;
+    public const int MinMaxAudioDurationSeconds = 60;
+    public const int MaxMaxAudioDurationSeconds = 7200;
     public const string DefaultFileNameTemplate = "SnapLoom_Rec_{yyyyMMdd}_{HHmmss}";
 
     public RecordingFormat DefaultFormat { get; init; } = DefaultFormatValue;
@@ -39,6 +44,12 @@ public sealed record RecordingPreferences
 
     public bool CaptureCursor { get; init; } = DefaultCaptureCursor;
 
+    public bool CaptureSystemAudio { get; init; } = DefaultCaptureSystemAudio;
+
+    public RecordingFormat DefaultAudioOnlyFormat { get; init; } = DefaultAudioOnlyFormatValue;
+
+    public int MaxAudioDurationSeconds { get; init; } = DefaultMaxAudioDurationSeconds;
+
     public string FileNameTemplate { get; init; } = DefaultFileNameTemplate;
 
     public string? OutputDirectory { get; init; }
@@ -47,13 +58,21 @@ public sealed record RecordingPreferences
     {
         return new RecordingPreferences
         {
-            DefaultFormat = Enum.IsDefined(DefaultFormat) ? DefaultFormat : DefaultFormatValue,
+            // 防污染守卫：区域视频录屏默认格式严格限定仅允许 Mp4 / Gif，若 JSON 误写 M4a/Wav 则安全回退 Mp4。
+            DefaultFormat = DefaultFormat is RecordingFormat.Mp4 or RecordingFormat.Gif
+                ? DefaultFormat
+                : DefaultFormatValue,
             Mp4Fps = NormalizeMp4Fps(Mp4Fps),
             Mp4Quality = Math.Clamp(Mp4Quality, MinMp4Quality, MaxMp4Quality),
             GifFps = NormalizeGifFps(GifFps),
             MaxGifDurationSeconds = Math.Clamp(MaxGifDurationSeconds, MinMaxGifDurationSeconds, MaxMaxGifDurationSeconds),
             MaxMp4DurationSeconds = Math.Clamp(MaxMp4DurationSeconds, MinMaxMp4DurationSeconds, MaxMaxMp4DurationSeconds),
             CaptureCursor = CaptureCursor,
+            CaptureSystemAudio = CaptureSystemAudio,
+            DefaultAudioOnlyFormat = DefaultAudioOnlyFormat is RecordingFormat.M4a or RecordingFormat.Wav
+                ? DefaultAudioOnlyFormat
+                : DefaultAudioOnlyFormatValue,
+            MaxAudioDurationSeconds = Math.Clamp(MaxAudioDurationSeconds, MinMaxAudioDurationSeconds, MaxMaxAudioDurationSeconds),
             FileNameTemplate = NormalizeFileNameTemplate(FileNameTemplate),
             OutputDirectory = ExportPreferences.NormalizeQuickSaveDirectory(OutputDirectory)
         };

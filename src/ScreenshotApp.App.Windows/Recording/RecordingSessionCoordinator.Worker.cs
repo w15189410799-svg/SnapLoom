@@ -9,7 +9,9 @@ namespace ScreenshotApp.App.Windows.Recording;
 
 public sealed partial class RecordingSessionCoordinator
 {
+    private Action<RecordingWorkerEvent>? _boundReadyHandler;
     private Action<RecordingWorkerEvent>? _boundProgressHandler;
+    private Action<RecordingWorkerEvent>? _boundAudioLevelHandler;
     private Action<RecordingWorkerEvent>? _boundEncodingHandler;
     private Action<RecordingWorkerEvent>? _boundCompletedHandler;
     private Action<RecordingWorkerEvent>? _boundCancelledHandler;
@@ -63,6 +65,10 @@ public sealed partial class RecordingSessionCoordinator
                 ? prefs.MaxMp4DurationSeconds
                 : prefs.MaxGifDurationSeconds;
 
+            bool effectiveCaptureSystemAudio = _selectedFormat == RecordingFormat.Mp4
+                && _captureSystemAudio
+                && IsAacAvailableForCurrentSession();
+
             RecordingStartRequest request = new()
             {
                 Format = _selectedFormat,
@@ -70,6 +76,7 @@ public sealed partial class RecordingSessionCoordinator
                 Fps = fps,
                 Mp4Quality = prefs.Mp4Quality,
                 CaptureCursor = _captureCursor,
+                CaptureSystemAudio = effectiveCaptureSystemAudio,
                 OutputFilePath = outputPath,
                 TempDirectory = tempDir,
                 MaxDurationSeconds = maxDurationSeconds,
@@ -77,6 +84,9 @@ public sealed partial class RecordingSessionCoordinator
             };
 
             _activeFps = fps;
+            _activeHasAudioTrack = effectiveCaptureSystemAudio;
+            _runtimeAudioNotice = null;
+            _isRuntimeAudioNoticeWarning = false;
             _elapsedMs = 0;
             _encodingPercent = 0;
             _activeOutputFilePath = outputPath;
@@ -446,13 +456,17 @@ public sealed partial class RecordingSessionCoordinator
 
     private void AttachClientEvents(IRecordingSessionClient client, long generation)
     {
+        _boundReadyHandler = evt => MarshalToUiThread(() => HandleReadyOnUiThread(generation, evt));
         _boundProgressHandler = evt => MarshalToUiThread(() => HandleProgressOnUiThread(generation, evt));
+        _boundAudioLevelHandler = evt => MarshalToUiThread(() => HandleAudioLevelOnUiThread(generation, evt));
         _boundEncodingHandler = evt => MarshalToUiThread(() => HandleEncodingProgressOnUiThread(generation, evt));
         _boundCompletedHandler = evt => MarshalToUiThread(() => HandleWorkerTerminalEventOnUiThread(generation, evt));
         _boundCancelledHandler = evt => MarshalToUiThread(() => HandleWorkerTerminalEventOnUiThread(generation, evt));
         _boundErrorHandler = evt => MarshalToUiThread(() => HandleWorkerTerminalEventOnUiThread(generation, evt));
 
+        client.Ready += _boundReadyHandler;
         client.Progress += _boundProgressHandler;
+        client.AudioLevel += _boundAudioLevelHandler;
         client.EncodingProgress += _boundEncodingHandler;
         client.Completed += _boundCompletedHandler;
         client.Cancelled += _boundCancelledHandler;
@@ -461,10 +475,22 @@ public sealed partial class RecordingSessionCoordinator
 
     private void DetachClientEvents(IRecordingSessionClient client)
     {
+        if (_boundReadyHandler is not null)
+        {
+            client.Ready -= _boundReadyHandler;
+            _boundReadyHandler = null;
+        }
+
         if (_boundProgressHandler is not null)
         {
             client.Progress -= _boundProgressHandler;
             _boundProgressHandler = null;
+        }
+
+        if (_boundAudioLevelHandler is not null)
+        {
+            client.AudioLevel -= _boundAudioLevelHandler;
+            _boundAudioLevelHandler = null;
         }
 
         if (_boundEncodingHandler is not null)
@@ -490,6 +516,62 @@ public sealed partial class RecordingSessionCoordinator
             client.Error -= _boundErrorHandler;
             _boundErrorHandler = null;
         }
+    }
+
+    private void HandleReadyOnUiThread(long generation, RecordingWorkerEvent evt)
+    {
+        if (Volatile.Read(ref _disposed) != 0 ||
+            generation != _sessionGeneration ||
+            _isCancelling ||
+            _isFinalizingTerminal ||
+            (_state != RecordingSessionState.Recording && !(_state == RecordingSessionState.Ready && _isStartingWorker)))
+        {
+            return;
+        }
+
+        _activeHasAudioTrack = evt.HasAudioTrack;
+        if (!string.IsNullOrWhiteSpace(evt.AudioNotice))
+        {
+            _runtimeAudioNotice = evt.AudioNotice.Trim();
+            _isRuntimeAudioNoticeWarning = !evt.HasAudioTrack || IsAudioNoticeWarningText(_runtimeAudioNotice);
+        }
+
+        if (_state == RecordingSessionState.Recording)
+        {
+            RefreshControlBarUi();
+        }
+    }
+
+    private void HandleAudioLevelOnUiThread(long generation, RecordingWorkerEvent evt)
+    {
+        if (Volatile.Read(ref _disposed) != 0 ||
+            generation != _sessionGeneration ||
+            _isCancelling ||
+            _isFinalizingTerminal ||
+            (_state != RecordingSessionState.Recording && !(_state == RecordingSessionState.Ready && _isStartingWorker)))
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(evt.AudioNotice))
+        {
+            return;
+        }
+
+        _runtimeAudioNotice = evt.AudioNotice.Trim();
+        _isRuntimeAudioNoticeWarning = IsAudioNoticeWarningText(_runtimeAudioNotice);
+        if (_state == RecordingSessionState.Recording)
+        {
+            RefreshControlBarUi();
+        }
+    }
+
+    private static bool IsAudioNoticeWarningText(string notice)
+    {
+        return notice.Contains("断开", StringComparison.Ordinal)
+            || notice.Contains("失败", StringComparison.Ordinal)
+            || notice.Contains("静音", StringComparison.Ordinal)
+            || notice.Contains("未检测到", StringComparison.Ordinal);
     }
 
     private void HandleProgressOnUiThread(long generation, RecordingWorkerEvent evt)

@@ -138,16 +138,19 @@ public sealed partial class RecorderWorkerHost : IDisposable
             return false;
         }
 
-        if (!request.Region.IsValid)
+        if (!request.Format.IsAudioOnly())
         {
-            error = $"录制选区尺寸无效（{request.Region.Width}×{request.Region.Height}）。";
-            return false;
-        }
+            if (!request.Region.IsValid)
+            {
+                error = $"录制选区尺寸无效（{request.Region.Width}×{request.Region.Height}）。";
+                return false;
+            }
 
-        if (request.Fps is < 1 or > 120)
-        {
-            error = $"录制帧率必须在 [1, 120] 范围内，实际为 {request.Fps}。";
-            return false;
+            if (request.Fps is < 1 or > 120)
+            {
+                error = $"录制帧率必须在 [1, 120] 范围内，实际为 {request.Fps}。";
+                return false;
+            }
         }
 
         if (request.MaxDurationSeconds <= 0)

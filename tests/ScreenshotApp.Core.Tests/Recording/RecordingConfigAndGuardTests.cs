@@ -246,4 +246,69 @@ public sealed class RecordingConfigAndGuardTests
         CustomActionConfig copyWithDiffScope = validRecording with { MediaScope = CustomActionMediaScope.All };
         Assert.NotEqual(validRecording, copyWithDiffScope);
     }
+
+    [Fact]
+    public void RecordingPreferences_SystemAudioAndAudioOnlyBounds_GuardAgainstFormatPollution()
+    {
+        RecordingPreferences defaults = new RecordingPreferences().Normalize();
+        Assert.False(defaults.CaptureSystemAudio);
+        Assert.Equal(RecordingFormat.M4a, defaults.DefaultAudioOnlyFormat);
+        Assert.Equal(1800, defaults.MaxAudioDurationSeconds);
+
+        // 防污染守卫：DefaultFormat 误写 M4a/Wav 必须回退 Mp4；DefaultAudioOnlyFormat 误写 Mp4/Gif 必须回退 M4a
+        RecordingPreferences pollutedM4a = new RecordingPreferences
+        {
+            DefaultFormat = RecordingFormat.M4a,
+            DefaultAudioOnlyFormat = RecordingFormat.Mp4,
+            MaxAudioDurationSeconds = 10,
+            CaptureSystemAudio = true
+        }.Normalize();
+
+        Assert.Equal(RecordingFormat.Mp4, pollutedM4a.DefaultFormat);
+        Assert.Equal(RecordingFormat.M4a, pollutedM4a.DefaultAudioOnlyFormat);
+        Assert.Equal(60, pollutedM4a.MaxAudioDurationSeconds);
+        Assert.True(pollutedM4a.CaptureSystemAudio);
+
+        RecordingPreferences pollutedWav = new RecordingPreferences
+        {
+            DefaultFormat = RecordingFormat.Wav,
+            DefaultAudioOnlyFormat = RecordingFormat.Wav,
+            MaxAudioDurationSeconds = 99_999
+        }.Normalize();
+
+        Assert.Equal(RecordingFormat.Mp4, pollutedWav.DefaultFormat);
+        Assert.Equal(RecordingFormat.Wav, pollutedWav.DefaultAudioOnlyFormat);
+        Assert.Equal(7200, pollutedWav.MaxAudioDurationSeconds);
+
+        RecordingPreferences pollutedGifAudio = new RecordingPreferences
+        {
+            DefaultFormat = RecordingFormat.Gif,
+            DefaultAudioOnlyFormat = RecordingFormat.Gif
+        }.Normalize();
+
+        Assert.Equal(RecordingFormat.Gif, pollutedGifAudio.DefaultFormat);
+        Assert.Equal(RecordingFormat.M4a, pollutedGifAudio.DefaultAudioOnlyFormat);
+    }
+
+    [Fact]
+    public void RecordingFileNaming_AudioFormatsAndTemplates_FormatCorrectExtensions()
+    {
+        DateTimeOffset ts = new(2026, 12, 27, 8, 9, 10, TimeSpan.Zero);
+
+        Assert.Equal(".m4a", RecordingFileNaming.GetDefaultExtension(RecordingFormat.M4a));
+        Assert.Equal(".wav", RecordingFileNaming.GetDefaultExtension(RecordingFormat.Wav));
+
+        string defaultM4a = RecordingFileNaming.FormatAudioFileName(null, RecordingFormat.M4a, ts);
+        Assert.Equal("SnapLoom_Audio_20261227_080910.m4a", defaultM4a);
+
+        string defaultWav = RecordingFileNaming.FormatAudioFileName(
+            RecordingFileNaming.DefaultAudioFileNameTemplate,
+            RecordingFormat.Wav,
+            ts);
+        Assert.Equal("SnapLoom_Audio_20261227_080910.wav", defaultWav);
+
+        // 非音频格式传给纯内录命名方法时安全回退 .m4a
+        string fallbackAudio = RecordingFileNaming.FormatAudioFileName("Meeting_{HHmmss}", RecordingFormat.Mp4, ts);
+        Assert.Equal("Meeting_080910.m4a", fallbackAudio);
+    }
 }

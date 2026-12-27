@@ -96,6 +96,64 @@ public sealed class OutOfProcessRecordingClientTests : IDisposable
     }
 
     [Fact]
+    public async Task AudioLevelEvent_RoutedToAudioLevelSubscriberWithRmsPeakAndNotice()
+    {
+        string scriptPath = WriteMockScript("""
+            [Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)
+            [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+            $startLine = [Console]::In.ReadLine()
+            if (-not $startLine) { exit 2 }
+            $start = $startLine | ConvertFrom-Json
+            [Console]::Out.WriteLine('{"kind":"ready","used_hardware_encoder":false,"has_audio_track":true}')
+            [Console]::Out.WriteLine('{"kind":"audioLevel","elapsed_ms":150,"audio_rms":0.42,"audio_peak":0.88,"audio_notice":"\u8bbe\u5907\u5df2\u81ea\u52a8\u91cd\u8fde"}')
+            [Console]::Out.Flush()
+            $stopLine = [Console]::In.ReadLine()
+            $payload = @{
+                kind = 'completed'
+                output_file_path = $start.start.output_file_path
+                elapsed_ms = 200
+                captured_frames = 9600
+                dropped_frames = 0
+                approximate_bytes = 38444
+                encoding_percent = 100
+                used_hardware_encoder = $false
+                has_audio_track = $true
+            } | ConvertTo-Json -Compress
+            [Console]::Out.WriteLine($payload)
+            [Console]::Out.Flush()
+            """);
+
+        await using OutOfProcessRecordingClient client = CreateClientForScript(scriptPath);
+        TaskCompletionSource<RecordingWorkerEvent> levelTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<RecordingWorkerEvent> readyTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        client.Ready += e => readyTcs.TrySetResult(e);
+        client.AudioLevel += e => levelTcs.TrySetResult(e);
+
+        await client.StartAsync(new RecordingStartRequest
+        {
+            Format = RecordingFormat.Wav,
+            CaptureSystemAudio = true,
+            OutputFilePath = Path.Combine(_tempDir, "audio.wav"),
+            TempDirectory = _tempDir
+        });
+
+        RecordingWorkerEvent ready = await readyTcs.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True(ready.HasAudioTrack);
+
+        RecordingWorkerEvent level = await levelTcs.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(RecordingEventKind.AudioLevel, level.Kind);
+        Assert.Equal(150, level.ElapsedMs);
+        Assert.InRange(level.AudioRms, 0.41f, 0.43f);
+        Assert.InRange(level.AudioPeak, 0.87f, 0.89f);
+        Assert.Equal("设备已自动重连", level.AudioNotice);
+
+        RecordingWorkerEvent completed = await client.StopAsync(CancellationToken.None);
+        Assert.Equal(RecordingEventKind.Completed, completed.Kind);
+        Assert.True(completed.HasAudioTrack);
+    }
+
+    [Fact]
     public async Task InvalidRequestEvent_SurfacesStructuredErrorCode()
     {
         string scriptPath = WriteMockScript("""

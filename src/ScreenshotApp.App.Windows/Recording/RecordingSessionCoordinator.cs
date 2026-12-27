@@ -49,6 +49,10 @@ public sealed partial class RecordingSessionCoordinator : IRecordingControlBarCa
     private MediaFoundationProbeResult? _probeResult;
     private RecordingFormat _selectedFormat = RecordingFormat.Mp4;
     private bool _captureCursor = true;
+    private bool _captureSystemAudio;
+    private bool _activeHasAudioTrack;
+    private string? _runtimeAudioNotice;
+    private bool _isRuntimeAudioNoticeWarning;
     private int _activeFps = RecordingPreferences.DefaultMp4Fps;
     private long _elapsedMs;
     private int _encodingPercent;
@@ -130,6 +134,8 @@ public sealed partial class RecordingSessionCoordinator : IRecordingControlBarCa
 
     public bool CaptureCursor => _captureCursor;
 
+    public bool CaptureSystemAudio => _captureSystemAudio;
+
     public RecordingRegion ActiveRegion => _alignedRegion;
 
     public bool WasCrossMonitorCropped => _wasCrossMonitorCropped;
@@ -189,6 +195,10 @@ public sealed partial class RecordingSessionCoordinator : IRecordingControlBarCa
         _probeResult = probeResult;
         _selectedFormat = prefs.DefaultFormat;
         _captureCursor = prefs.CaptureCursor;
+        _captureSystemAudio = prefs.CaptureSystemAudio;
+        _activeHasAudioTrack = false;
+        _runtimeAudioNotice = null;
+        _isRuntimeAudioNoticeWarning = false;
         _activeFps = ResolveFpsForFormat(_selectedFormat, prefs);
         _elapsedMs = 0;
         _encodingPercent = 0;
@@ -238,7 +248,7 @@ public sealed partial class RecordingSessionCoordinator : IRecordingControlBarCa
             _isStartingWorker ||
             _isCancelling ||
             _isFinalizingTerminal ||
-            !Enum.IsDefined(format) ||
+            format is not (RecordingFormat.Mp4 or RecordingFormat.Gif) ||
             _selectedFormat == format)
         {
             return false;
@@ -281,6 +291,37 @@ public sealed partial class RecordingSessionCoordinator : IRecordingControlBarCa
         _ = SetCaptureCursor(!_captureCursor);
     }
 
+    public bool SetCaptureSystemAudio(bool captureSystemAudio)
+    {
+        if (_state != RecordingSessionState.Ready ||
+            _isStartingWorker ||
+            _isCancelling ||
+            _isFinalizingTerminal ||
+            _captureSystemAudio == captureSystemAudio)
+        {
+            return false;
+        }
+
+        if (captureSystemAudio && !IsAacAvailableForCurrentSession())
+        {
+            return false;
+        }
+
+        _captureSystemAudio = captureSystemAudio;
+        RecordingPreferences updated = ((_preferencesProvider() ?? new RecordingPreferences()) with
+        {
+            CaptureSystemAudio = captureSystemAudio
+        }).Normalize();
+        PreferencesChanged?.Invoke(updated);
+        RefreshControlBarUi();
+        return true;
+    }
+
+    public void ToggleCaptureSystemAudio()
+    {
+        _ = SetCaptureSystemAudio(!_captureSystemAudio);
+    }
+
     public void ApplyPreferences(RecordingPreferences preferences)
     {
         ArgumentNullException.ThrowIfNull(preferences);
@@ -296,6 +337,7 @@ public sealed partial class RecordingSessionCoordinator : IRecordingControlBarCa
         RecordingPreferences normalized = preferences.Normalize();
         _selectedFormat = normalized.DefaultFormat;
         _captureCursor = normalized.CaptureCursor;
+        _captureSystemAudio = normalized.CaptureSystemAudio;
         _activeFps = ResolveFpsForFormat(_selectedFormat, normalized);
         RefreshControlBarUi();
     }
